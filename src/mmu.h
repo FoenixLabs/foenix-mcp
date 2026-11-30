@@ -1,7 +1,7 @@
 /**
  * @file mmu.h
  *
- * 2.2.0: the 68040 MMU (build flag MMU=1 while it is being built; see mmu.c).
+ * 2.2.0: the 68040 MMU (in every Calypsi build for a 68040 machine; MMU=0 leaves it out; see mmu.c).
  *
  * The MMU protects the MCP from programs: programs (user mode) go through page tables, the MCP
  * (supervisor mode) runs on the transparent translation registers (TTRs) as before. All mappings

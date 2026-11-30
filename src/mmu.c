@@ -1,8 +1,9 @@
 /**
  * @file mmu.c
  *
- * 2.2.0: the 68040 MMU: page tables (step 8 of the 2.2.0 plan), the MMU set-up restored after
- * every program (step 9), and the protection (step 10): for programs page 0 is closed, the memory
+ * 2.2.0: the 68040 MMU: page tables, the MMU set-up restored after every program, and the
+ * protection (2.2.0 plan steps 8-10; a fault in a program ends only that program, step 11, see
+ * log.c program_fault): for programs page 0 is closed, the memory
  * from the top of RAM up (reserved memory, the MCP's RAM) read-only, the MCP's SDRAM blocks closed
  * (supervisor-only); the rest, free SDRAM included, stays open. See mmu.h.
  *
@@ -260,7 +261,7 @@ void mmu_restore(void) {
 
 #else
 
-/* Not an MMU build (MMU=1 not given): the MMU stays off, as in every MCP before 2.2.0 */
+/* Not an MMU build (a 68000 or VBCC build, or MMU=0): the MMU stays off, as before 2.2.0 */
 short mmu_init(void) {
     return ERR_NOT_SUPPORTED;
 }

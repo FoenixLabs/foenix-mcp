@@ -1,9 +1,10 @@
 /*
  * mmutest.c - check the MMU protection of MCP 2.2.0 (2.2.0 plan, step 10)
  *
- * MMUTEST <case>: each case touches one kind of memory, as a program in user mode does, and says
- * what should happen. A case that should fail stops the program (an access error); with MMU 2.2.0
- * step 10 that is still the red panic screen, from step 11 on one line and back to the prompt.
+ * MMUTEST <case>: each case touches one kind of memory, or makes one kind of fault, as a program in
+ * user mode does, and says what should happen. A case that should stop ends the program: MCP 2.2.0
+ * prints one line ("Program stopped: ...") and the prompt comes back (before step 11: the red
+ * panic screen).
  * Where a case writes, it writes back the value it just read, so nothing changes even when the
  * protection is off (SET MMU OFF).
  *
@@ -14,14 +15,23 @@
  *   5  write free SDRAM                         should work (older programs use it)
  *   6  read the MCP's SDRAM block ($0500_0000)  should stop: FELINC, closed
  *   7  write VRAM A ($0040_0000)                should work
+ *   8  divide by zero                           should stop
+ *   9  an illegal instruction                   should stop
+ *  10  a privileged instruction (MOVE to SR)    should stop
+ *  11  take 64 KB of SDRAM, then read page 0    should stop; MEM afterwards: the block is gone
  *
- * Start it from the MCP: MMUTEST 1 ... MMUTEST 7.
+ * Start it from the MCP: MMUTEST 1 ... MMUTEST 11.
  */
 
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <mcp/syscalls.h>
+
+/* faults.s */
+extern void fault_div0( void );
+extern void fault_illegal( void );
+extern void fault_privileged( void );
 
 #define KFN_MEM_ALLOC   0x46
 #define KFN_MEM_FREE    0x47
@@ -79,8 +89,17 @@ int main( int argc, char *argv[] )
 		break;
 	case 6: printf( "6: should STOP\n" ); touch( "read the MCP's SDRAM block (FELINC)", 0x05000000UL, 0 ); break;
 	case 7: printf( "7: should work\n" ); touch( "write VRAM A", 0x00400000UL, 1 ); break;
+	case 8: printf( "8: should STOP: dividing by zero ...\n" ); fault_div0(); printf( "  no stop\n" ); break;
+	case 9: printf( "9: should STOP: illegal instruction ...\n" ); fault_illegal(); printf( "  no stop\n" ); break;
+	case 10: printf( "10: should STOP: MOVE to SR ...\n" ); fault_privileged(); printf( "  no stop\n" ); break;
+	case 11:
+		printf( "11: should STOP; MEM afterwards shows no block of 64 KB\n" );
+		block = (uint32_t)call2( KFN_MEM_ALLOC, 65536, 0 );
+		printf( "  took 64 KB at $%08lX\n", (unsigned long)block );
+		touch( "read page 0", 0x00000004UL, 0 );
+		break;
 	default:
-		printf( "USAGE: MMUTEST <1-7> (see mmutest.c)\n" );
+		printf( "USAGE: MMUTEST <1-11> (see mmutest.c)\n" );
 		break;
 	}
 	return 0;

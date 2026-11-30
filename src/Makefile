@@ -162,17 +162,16 @@ endif
 # Switching COMPILER needs a clean build: make ... clean first (the .o files have the same names).
 COMPILER ?= calypsi
 
-# 2.2.0: MMU=1 builds an MCP that uses the 68040 MMU (src/mmu.c; Calypsi build of the A2560K only),
-# while it is being built (2.2.0 plan steps 8-11). Without it the MMU stays off, as before.
+# 2.2.0: the 68040 MMU (src/mmu.c) protects the MCP from programs. It is in every Calypsi build for
+# a 68040 machine (UNIT=a2560k); MMU=0 leaves it out (as before 2.2.0). On the running MCP,
+# SET MMU OFF switches it off. Other builds have no MMU: MMU=1 there stops with a message.
 # Switching MMU needs a clean build: make ... clean first.
-ifeq ("$(MMU)","1")
- ifneq ("$(CPU)","m68040")
-  $(error MMU=1 needs a 68040 machine (UNIT=a2560k); this is CPU=$(CPU))
+ifeq ("$(CPU)$(COMPILER)","m68040calypsi")
+ ifneq ("$(MMU)","0")
+  DEFINES := $(DEFINES) -DMMU_ON
  endif
- ifneq ("$(COMPILER)","calypsi")
-  $(error MMU=1 needs COMPILER=calypsi (the MMU routines are in the Calypsi start-up only))
- endif
- DEFINES := $(DEFINES) -DMMU_ON
+else ifeq ("$(MMU)","1")
+ $(error MMU=1 needs the Calypsi build of a 68040 machine (UNIT=a2560k); this is CPU=$(CPU) COMPILER=$(COMPILER))
 endif
 ifeq ($(CPU),w65816)
 	TOOLCHAIN = calypsi

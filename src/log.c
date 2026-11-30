@@ -94,6 +94,7 @@ void log_init(void) {
 unsigned short panic_number;        /* The number of the kernel panic */
 unsigned long panic_pc;             /* The PC where the issue occurred */
 unsigned long panic_address;        /* The address that was accessed (for some exceptions) */
+unsigned short panic_ssw;           /* 2.2.0: the special status word of an access error (68040) */
 
 const char * err_messages[] = {
     "OK",
@@ -368,6 +369,64 @@ void panic(void) {
         chan_read_b(0);
     }
     chan_read_b(0);
+}
+
+/* The program's way out (startup_m68040.s); the return point of the running program (proc.c) */
+extern ASMCALL void proc_return(int result);
+extern void * proc_return_point;
+
+/*
+ * program_fault - 2.2.0: an exception in a program (user mode) ends only that program
+ *
+ * Input:  none (panic_number, panic_pc, panic_address, panic_ssw are set by the start-up code)
+ * Output: does not return for a program fault: the program ends as through sys_exit (its SDRAM
+ *         blocks freed, its sockets closed, the MCP's caches and MMU set up again) and the command
+ *         line goes on. Returns for anything else (a spurious interrupt, or no program running):
+ *         the start-up code then shows the panic screen.
+ *
+ * Called by call_panic only when the exception came from user mode. A fault in the MCP itself, in
+ * an interrupt handler or in a program in supervisor mode (sys_proc_elevate) still panics: the
+ * MCP may be broken then.
+ */
+void program_fault(void) {
+    char message[120];
+    const char * what;
+
+    if (proc_return_point == 0 || panic_number == 24) {
+        return;     /* no program to end, or not the program's fault (a spurious interrupt) */
+    }
+
+    switch (panic_number) {
+        case 2:
+            /* 68040 SSW bit 8 (RW): 1 = the access was a read */
+            what = (panic_ssw & 0x0100) ? "read" : "wrote";
+            sprintf(message, "\nProgram stopped: access error, it %s $%08lX (PC $%08lX)\n", what,
+                    panic_address, panic_pc);
+            break;
+        case 3:
+            sprintf(message, "\nProgram stopped: address error at $%08lX (PC $%08lX)\n", panic_address, panic_pc);
+            break;
+        case 4:  what = "illegal instruction"; break;
+        case 5:  what = "division by zero"; break;
+        case 6:  what = "CHK out of bounds"; break;
+        case 7:  what = "TRAPV overflow"; break;
+        case 8:  what = "privileged instruction (it runs in user mode)"; break;
+        default: what = "exception"; break;
+    }
+    if (panic_number > 3) {
+        sprintf(message, "\nProgram stopped: %s (PC $%08lX)\n", what, panic_pc);
+    }
+
+    log_num(LOG_ERROR, "Program fault, exception ", panic_number);
+    log_num(LOG_ERROR, "Program fault, PC ", (int)panic_pc);
+
+    /* The text layer must be visible, also over graphics the program may have switched on */
+    if (!(*VKY3_B_MCR & VKY3_B_MCR_TEXT)) {
+        *VKY3_B_MCR = *VKY3_B_MCR | VKY3_B_MCR_TEXT | VKY3_B_MCR_TXT_OVR;
+    }
+    print(0, message);
+
+    proc_return(-1);        /* back to proc_run, as if the program had called sys_exit(-1) */
 }
 #else
 void panic(void) {

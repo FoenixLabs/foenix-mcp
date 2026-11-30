@@ -19,7 +19,7 @@
             .extern main
             .extern cli_rerepl
             .extern panic
-            .extern panic_number, panic_pc, panic_address
+            .extern panic_number, panic_pc, panic_address, panic_ssw, program_fault
             .extern proc_return_point
             .extern g_int_handler
             .extern int_vicky_channel_a, int_vicky_channel_b
@@ -370,6 +370,7 @@ handle_bus_err:
             move.w #2,(a0)
             move.l (2,a7),(a1)
             move.l (0x14,a7),(a2)
+            move.w (0x0C,a7),(panic_ssw).l ; 2.2.0: the SSW (read or write) for program_fault
             bra call_panic
 
 handle_addr_err:
@@ -426,7 +427,14 @@ handle_spurious:
 ; 2.1.0: panic shows the error in the top bar and waits for a key; then back to the command line
 ; with a new supervisor stack (restart_cli), in supervisor mode with all interrupts allowed (the
 ; exception may have come in the middle of an interrupt handler)
-call_panic: jsr (panic).l
+call_panic:
+            ; 2.2.0: from user mode (a program) it is the program's fault: program_fault ends only
+            ; the program (it does not come back). From supervisor mode (the MCP, an interrupt, a
+            ; program after sys_proc_elevate), or when program_fault comes back, the panic screen.
+            btst #5,(a7)            ; S bit of the saved status register (bit 13: bit 5 of byte 0)
+            bne cp_panic
+            jsr (program_fault).l
+cp_panic:   jsr (panic).l
             move.w #0x2000,sr
             bra restart_cli
 
