@@ -1436,6 +1436,16 @@ static bool loader_exists(const char * extension) {
 }
 
 /*
+ * is_batch_extension - 2.2.0: is this the extension of a batch file (.MCP)? Batch files are run by
+ * the command line (cli_run_batch), not by a loader, but count as runnable files.
+ *
+ * Input:  extension = in upper case   Output: true or false
+ */
+static bool is_batch_extension(const char * extension) {
+    return strcmp(extension, "MCP") == 0;
+}
+
+/*
  * Find where the file name starts in a path: after the last '/'
  *
  * 2.0.34. The loader looked for the extension and searched for programs using the whole path, so
@@ -1622,11 +1632,17 @@ static short fsys_load_file(const char * path, long destination, long * start) {
             return ERR_NOT_FOUND;
         }
 
-        /* The folder to search: "" = the current one; "/" stays "/"; else without the final '/' */
+        /* The folder to search: "" = the current one; "/" stays "/"; else without the final '/'.
+         * 2.2.0: the current folder by its full name. In FatFS (with "/sd" drive names) an empty
+         * folder name is the root of the current drive, so a name typed in a subfolder was looked
+         * for in the root (and then loaded from the current folder, where it was not). */
         memcpy(spath, path, dir_len);
         spath[dir_len] = 0;
         if (dir_len > 1) {
             spath[dir_len - 1] = 0;
+        }
+        if (dir_len == 0) {
+            fsys_get_cwd(spath, MAX_PATH_LEN);
         }
 
         strcpy(pattern, name);
@@ -1669,9 +1685,26 @@ static short fsys_load_file(const char * path, long destination, long * start) {
 }
 
 /*
+ * join_found - put "<folder>/<file>" (or only the file, for the current folder) in found
+ * Input:  found = room for the path (checked by the caller); folder ("" = current); file
+ * Output: 0
+ */
+static short join_found(char * found, const char * folder, const char * file) {
+    if (folder[0] != 0) {
+        strcpy(found, folder);
+        strcat(found, "/");
+        strcat(found, file);
+    } else {
+        strcpy(found, file);
+    }
+    return 0;
+}
+
+/*
  * fsys_find_runnable - is there a file in this folder the MCP can run under this name?
  *
- * Input:  folder = the folder ("" = the current one); name = the name as typed, with or without
+ * Input:  folder = the folder (a full path; "" would be the root of the current drive, see path_find);
+ *         name = the name as typed, with or without
  *         its extension ("hello" or "hello.pgz"); found = where to put the path of the file;
  *         size = the room in found
  * Output: 0 and the path in found ("<folder>/<file>", or just the file in the current folder), or
@@ -1679,10 +1712,13 @@ static short fsys_load_file(const char * path, long destination, long * start) {
  *
  * 2.2.0, for the search path (path.c). The same rule as fsys_load: a name without an extension
  * matches "<name>.*" with a known loader; a name with an extension must have a loader for it.
+ * Batch files (.MCP) count too, but a program with the same name comes first.
  */
 short fsys_find_runnable(const char * folder, const char * name, char * found, short size) {
     char extension[MAX_EXT];
     char pattern[MAX_PATH_LEN];
+    char batch[MAX_PATH_LEN];
+    char search[MAX_PATH_LEN];
     short folder_len = (short)strlen(folder);
     DIR dj;
     FILINFO fno;
@@ -1695,7 +1731,7 @@ short fsys_find_runnable(const char * folder, const char * name, char * found, s
     if (get_app_ext(name, extension)) {
         /* With an extension: the file itself, if a loader knows that extension */
         t_file_info info;
-        if (!loader_exists(extension)) {
+        if (!loader_exists(extension) && !is_batch_extension(extension)) {
             return ERR_NOT_FOUND;
         }
         if (folder_len > 0) {
@@ -1708,26 +1744,36 @@ short fsys_find_runnable(const char * folder, const char * name, char * found, s
         return (fsys_stat(found, &info) == 0 && (info.attributes & AM_DIR) == 0) ? 0 : ERR_NOT_FOUND;
     }
 
-    /* Without one: the first "<name>.*" whose extension has a loader */
+    /* Without one: the first "<name>.*" whose extension has a loader. 2.2.0: a batch file
+       ("<name>.MCP") only when no program has that name (a program comes first). */
     strcpy(pattern, name);
     strcat(pattern, ".*");
-    fr = f_findfirst(&dj, &fno, folder, pattern);
+    batch[0] = 0;
+
+    /* A drive's root is searched as "/sd/": with FatFS's "/sd" drive names, "/sd" alone is the
+       current folder on that drive (a relative path), not its root */
+    strcpy(search, folder);
+    if (folder[0] == '/' && strchr(folder + 1, '/') == 0) {
+        strcat(search, "/");
+    }
+    fr = f_findfirst(&dj, &fno, search, pattern);
     while (fr == FR_OK && fno.fname[0]) {
         get_app_ext(fno.fname, extension);
-        if (loader_exists(extension) && folder_len + strlen(fno.fname) + 2 < (size_t)size) {
-            if (folder_len > 0) {
-                strcpy(found, folder);
-                strcat(found, "/");
-                strcat(found, fno.fname);
-            } else {
-                strcpy(found, fno.fname);
+        if (folder_len + strlen(fno.fname) + 2 < (size_t)size) {
+            if (loader_exists(extension)) {
+                f_closedir(&dj);
+                return join_found(found, folder, fno.fname);
             }
-            f_closedir(&dj);
-            return 0;
+            if (is_batch_extension(extension) && batch[0] == 0) {
+                strcpy(batch, fno.fname);
+            }
         }
         fr = f_findnext(&dj, &fno);
     }
     f_closedir(&dj);
+    if (batch[0] != 0) {
+        return join_found(found, folder, batch);
+    }
     return ERR_NOT_FOUND;
 }
 
@@ -1829,7 +1875,7 @@ short fsys_is_executable(const char * name) {
         return 0;
     }
 
-    return loader_exists(extension) ? 1 : 0;
+    return (loader_exists(extension) || is_batch_extension(extension)) ? 1 : 0;     /* 2.2.0: .MCP too */
 }
 
 /**

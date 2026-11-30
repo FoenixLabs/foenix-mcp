@@ -22,6 +22,7 @@
 #include "net/net_sys.h"
 #include "memory.h"
 #include "path.h"
+#include "cli/cli.h"
 
 static const long k_default_stack = 0x00010000;     /* For now... we're just going to put the user stack under 0x00010000 */
 static int g_proc_result;
@@ -137,6 +138,17 @@ static void proc_full_path(const char * path, char * full) {
     strncat(full, path, TOPBAR_PATH_MAX - 1 - len);
 }
 
+/*
+ * proc_is_batch - 2.2.0: is this the path of a batch file (extension .MCP, any case)?
+ * Input: path   Output: 1 or 0
+ */
+static short proc_is_batch(const char * path) {
+    const char * slash = strrchr(path, '/');
+    const char * point = strrchr(slash ? slash : path, '.');
+    return (point && (point[1] == 'M' || point[1] == 'm') && (point[2] == 'C' || point[2] == 'c') &&
+            (point[3] == 'P' || point[3] == 'p') && point[4] == 0) ? 1 : 0;
+}
+
 short proc_run(const char * path, int argc, char * argv[]) {
 
     TRACE1("proc_run(\"%s\")", path);
@@ -151,6 +163,20 @@ short proc_run(const char * path, int argc, char * argv[]) {
        the search path (path.c); a name with a folder, or one not found, is loaded as given */
     if (path_find(path, found, MAX_PATH_LEN) == 0) {
         path = found;
+    }
+
+    /* 2.2.0: a batch file (.MCP) is run by the command line, line by line, with the arguments */
+    if (proc_is_batch(path)) {
+        short screen = chan_device(0);
+        char before[TOPBAR_PATH_MAX];
+        char full[TOPBAR_PATH_MAX];
+
+        topbar_get_app(screen, before);
+        proc_full_path(path, full);
+        topbar_set_app(screen, full, 1);
+        result = cli_run_batch(g_current_channel, path, argc, (const char **)argv);
+        topbar_set_app(screen, before, 0);
+        return result;
     }
 
     /* 2.2.0: the program's level starts before the load, so SDRAM the load claims is the

@@ -22,7 +22,16 @@ static char path_file_name[MAX_PATH_LEN] = "/sd/system/mcp.path";
  * Input: folder = a full path   Output: 1 or 0
  */
 static short folder_exists(const char * folder) {
-    short dir = fsys_opendir(folder);
+    char root[MAX_PATH_LEN];
+    short dir;
+
+    /* A drive's root as "/sd/": "/sd" alone is the current folder on that drive (see fsys.c,
+       fsys_find_runnable), which always exists */
+    strcpy(root, folder);
+    if (folder[0] == '/' && strchr(folder + 1, '/') == 0 && strlen(folder) + 1 < MAX_PATH_LEN) {
+        strcat(root, "/");
+    }
+    dir = fsys_opendir(root);
     if (dir < 0) {
         return 0;
     }
@@ -230,12 +239,16 @@ const char * path_folder(short index) {
 }
 
 short path_find(const char * name, char * found, short size) {
+    char cwd[MAX_PATH_LEN];
     short i;
 
     if (strchr(name, '/') != 0 || strchr(name, ':') != 0) {
         return ERR_NOT_FOUND;       /* a folder was given: not searched */
     }
-    if (fsys_find_runnable("", name, found, size) == 0) {
+    /* The current folder by its full name: in FatFS (with "/sd" drive names) an empty folder
+       name is the root of the current drive, not the current folder */
+    fsys_get_cwd(cwd, MAX_PATH_LEN);
+    if (fsys_find_runnable(cwd, name, found, size) == 0) {
         return 0;
     }
     for (i = 0; i < path_folder_count; i++) {
