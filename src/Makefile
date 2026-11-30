@@ -147,12 +147,6 @@ ifeq ("$(CACHE)","1")
  DEFINES := $(DEFINES) -DCACHE_ON
 endif
 
-# 2.2.0: MMU=1 builds an MCP that uses the 68040 MMU (src/mmu.c; Calypsi build of the A2560K only),
-# while it is being built (2.2.0 plan steps 8-11). Without it the MMU stays off, as before.
-# Switching MMU needs a clean build: make ... clean first.
-ifeq ("$(MMU)","1")
- DEFINES := $(DEFINES) -DMMU_ON
-endif
 
 INCLUDES = -I. -I$(CURDIR)/include -I$(CURDIR)
 ifeq ($(OS),Windows_NT)
@@ -167,6 +161,19 @@ endif
 # again. COMPILER=vbcc still builds with VBCC, as before 2.1.0.
 # Switching COMPILER needs a clean build: make ... clean first (the .o files have the same names).
 COMPILER ?= calypsi
+
+# 2.2.0: MMU=1 builds an MCP that uses the 68040 MMU (src/mmu.c; Calypsi build of the A2560K only),
+# while it is being built (2.2.0 plan steps 8-11). Without it the MMU stays off, as before.
+# Switching MMU needs a clean build: make ... clean first.
+ifeq ("$(MMU)","1")
+ ifneq ("$(CPU)","m68040")
+  $(error MMU=1 needs a 68040 machine (UNIT=a2560k); this is CPU=$(CPU))
+ endif
+ ifneq ("$(COMPILER)","calypsi")
+  $(error MMU=1 needs COMPILER=calypsi (the MMU routines are in the Calypsi start-up only))
+ endif
+ DEFINES := $(DEFINES) -DMMU_ON
+endif
 ifeq ($(CPU),w65816)
 	TOOLCHAIN = calypsi
 else ifeq ($(COMPILER),calypsi)
