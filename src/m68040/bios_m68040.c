@@ -22,9 +22,8 @@
 
 #if MODEL == MODEL_FOENIX_A2560K
 #include "dev/kbd_mo.h"
-#else
-#include "dev/ps2.h"
 #endif
+#include "dev/ps2.h"        /* 2.2.0: also on the A2560K, for KFN_KBD_SCANCODE's PS/2 keys */
 
 /*
  * Determine the correct system function implementation and call it.
@@ -255,7 +254,13 @@ ASMCALL unsigned long syscall_dispatch(int32_t function, int32_t param0, int32_t
 
                 case KFN_KBD_SCANCODE:
 #if MODEL == MODEL_FOENIX_A2560K
-                    return kbdmo_get_scancode();
+                    /* 2.2.0: the built-in keyboard, and a PS/2 keyboard too (both give the MCP's
+                     * scan codes; PS/2 keys were never seen here, so games read by scan code did not
+                     * react to a PS/2 keyboard) */
+                    {
+                        unsigned short code = kbdmo_get_scancode();
+                        return (code != 0) ? code : kbd_get_scancode();
+                    }
 #else
                     return kbd_get_scancode();
 #endif
