@@ -104,6 +104,18 @@ extern short cmd_help(short channel, int argc, const char * argv[]);
  */
 extern short cli_exec_batch(short channel, const char * path);
 
+/*
+ * 2.2.0: cli_run_batch - run a batch file (.MCP) with its arguments ($0 - $9, $*)
+ * Input:  channel = where the commands print; path = the file; argc, argv = its command line
+ * Output: 0, or a negative error
+ */
+extern short cli_run_batch(short channel, const char * path, int argc, const char * argv[]);
+
+/*
+ * 2.2.0: the channel the command line runs on (batch files started by sys_proc_run print there)
+ */
+extern short g_current_channel;
+
 /**
  * Set the number of the screen to use for interactions
  *
