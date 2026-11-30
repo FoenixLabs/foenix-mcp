@@ -15,6 +15,7 @@
             xdef _cache_flush
             xdef _cache_data_off
             xdef _cache_get_cacr
+            xdef _cache_hw_restore
 
 ;
 ; Interrupt registers for A2560X/K and GenX
@@ -631,6 +632,29 @@ _cache_data_off:
             nop
         endif
             rts
+
+;
+; void cache_hw_restore(void) - 2.2.0: after a program ends, the MCP's own cache set-up again
+; (see the Calypsi version for why): write the caches back, then set them up as this MCP runs
+;
+_cache_hw_restore:
+            nop
+            cpusha  bc                  ; changed data to memory first
+            nop
+        ifd CACHE_ON
+            bra     _cache_hw_enable    ; the MCP's TTRs and caches
+        else
+            moveq   #0,d0
+            movec   d0,cacr             ; caches off, as a normal build runs
+            movec   d0,itt0
+            movec   d0,itt1
+            movec   d0,dtt0
+            movec   d0,dtt1
+            nop
+            cinva   bc
+            nop
+            rts
+        endif
 
 ;
 ; unsigned long cache_get_cacr(void) - read the CPU's cache control register

@@ -30,7 +30,7 @@
             .public syscall
             .public int_enable_all, int_disable_all, int_restore
             .public call_user, restart_cli, proc_return
-            .public cache_hw_enable, cache_flush, cache_data_off, cache_get_cacr
+            .public cache_hw_enable, cache_flush, cache_data_off, cache_get_cacr, cache_hw_restore
             .public __memory_start, __USER_STACK
             .public __low_level_init
 
@@ -638,6 +638,33 @@ cache_data_off:
             nop
 #endif
             rts
+
+;
+; void cache_hw_restore(void) - 2.2.0: after a program ends, the MCP's own cache set-up again
+; A program in supervisor mode (sys_proc_elevate) may change CACR and the TTRs: SpaceCadet's pinball
+; makes all RAM copyback and, when it quits, switches the caches off and clears all four TTRs. The
+; MCP then ran on without its non-cacheable, serialized hardware zone (DTT0). First the caches are
+; written back (the program may have left changed data in a copyback cache), then the MCP's set-up
+; is made again: cache_hw_enable in a CACHE=1 build, caches off and no TTRs in a normal build.
+;
+cache_hw_restore:
+            nop
+            .word 0xF4F8            ; cpusha bc: changed data to memory first
+            nop
+#ifdef CACHE_ON
+            bra cache_hw_enable     ; the MCP's TTRs and caches (it returns to our caller)
+#else
+            moveq #0,d0
+            movec d0,cacr           ; caches off, as a normal build runs
+            movec d0,itt0
+            movec d0,itt1
+            movec d0,dtt0
+            movec d0,dtt1
+            nop
+            .word 0xF4D8            ; cinva bc
+            nop
+            rts
+#endif
 
 ;
 ; unsigned long cache_get_cacr(void) - read the CPU's cache control register
