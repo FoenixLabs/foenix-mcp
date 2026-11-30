@@ -34,6 +34,7 @@
 #include "cli/sound_cmds.h"
 #include "cli/test_cmds.h"
 #include "cli/vi.h"
+#include "path.h"
 #include "dev/channel.h"
 #include "dev/fsys.h"
 #include "dev/console.h"
@@ -143,6 +144,27 @@ char cli_history[MAX_HISTORY_DEPTH][MAX_COMMAND_SIZE];
 t_sys_info cli_sys_info;
 
 /** The built-in commands supported */
+/*
+ * VI <path>, and 2.2.0: VI PATH - edit the search path's file (mcp.path), and read it again after
+ * the editor ends. A file called PATH in the current folder: VI ./PATH.
+ *
+ * Input:  screen, argc, argv as for every command
+ * Output: what cmd_vi returns
+ */
+static short cmd_vi_path(short screen, int argc, const char * argv[]) {
+    const char * args[2];
+    short result;
+
+    if (argc == 2 && strcicmp(argv[1], "PATH") == 0) {
+        args[0] = argv[0];
+        args[1] = path_file();
+        result = cmd_vi(screen, 2, args);
+        path_load();
+        return result;
+    }
+    return cmd_vi(screen, argc, argv);
+}
+
 const t_cli_command g_cli_commands[] = {
     { "?", "? : print this helpful message", cmd_help },
     { "HELP", "HELP : print this helpful message", cmd_help },
@@ -191,7 +213,7 @@ const t_cli_command g_cli_commands[] = {
     { "SYSINFO", "SYSINFO : prints information about the system", cmd_sysinfo },
     { "TEST", "TEST <feature> : run a test about a feature", cmd_test },
     { "TYPE", "TYPE <path> : print the contents of a text file", cmd_type },
-    { "VI", "VI <path> : edit a text file (vi keys; :wq writes and quits, :q! quits)", cmd_vi },
+    { "VI", "VI <path> : edit a text file (vi keys; :wq writes and quits, :q! quits); VI PATH edits the search path", cmd_vi_path },
     { 0, 0 }
 };
 
@@ -1188,6 +1210,34 @@ static void cli_complete_take(t_cli_completion * comp, const char * name, short 
 }
 
 /*
+ * cli_complete_seen - 2.2.0: is this file name also in the current folder, or in a path folder
+ * before this one? Then TAB already offers it (or the search would find that one first).
+ *
+ * Input:  name = a file name from path folder number before; before = that folder's index
+ * Output: 1 if it is already there, 0 if not
+ */
+static short cli_complete_seen(const char * name, short before) {
+    char path[MAX_PATH_LEN];
+    t_file_info info;
+    short p;
+
+    if (sys_fsys_stat(name, &info) == 0) {
+        return 1;
+    }
+    for (p = 0; p < before; p++) {
+        if (strlen(path_folder(p)) + strlen(name) + 2 < MAX_PATH_LEN) {
+            strcpy(path, path_folder(p));
+            strcat(path, "/");
+            strcat(path, name);
+            if (sys_fsys_stat(path, &info) == 0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/*
  * Go through every candidate for a completion: the files and folders in the folder, and for the
  * first word on the line also the built-in commands
  *
@@ -1232,6 +1282,25 @@ static void cli_complete_scan(t_cli_completion * comp, const char * folder,
             }
         }
         sys_fsys_closedir(dir);
+    }
+
+    /* 2.2.0: for the first word, the programs in the folders of the search path too (by name, each
+     * name once: a name that is also in the current folder or an earlier path folder is left out) */
+    if (commands_too) {
+        short p;
+        for (p = 0; p < path_count(); p++) {
+            dir = sys_fsys_opendir(path_folder(p));
+            if (dir < 0) {
+                continue;                       /* a drive that is not there: skipped */
+            }
+            while ((sys_fsys_readdir(dir, &info) == 0) && (info.name[0] != 0)) {
+                if ((info.attributes & (FSYS_AM_HID | FSYS_AM_DIR)) == 0 && fsys_is_executable(info.name) &&
+                    !cli_complete_seen(info.name, p)) {
+                    cli_complete_take(comp, info.name, 0, prefix, prefix_len, list_channel, &column, width);
+                }
+            }
+            sys_fsys_closedir(dir);
+        }
     }
 
     if (list_channel >= 0) {

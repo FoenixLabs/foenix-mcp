@@ -1669,6 +1669,69 @@ static short fsys_load_file(const char * path, long destination, long * start) {
 }
 
 /*
+ * fsys_find_runnable - is there a file in this folder the MCP can run under this name?
+ *
+ * Input:  folder = the folder ("" = the current one); name = the name as typed, with or without
+ *         its extension ("hello" or "hello.pgz"); found = where to put the path of the file;
+ *         size = the room in found
+ * Output: 0 and the path in found ("<folder>/<file>", or just the file in the current folder), or
+ *         ERR_NOT_FOUND
+ *
+ * 2.2.0, for the search path (path.c). The same rule as fsys_load: a name without an extension
+ * matches "<name>.*" with a known loader; a name with an extension must have a loader for it.
+ */
+short fsys_find_runnable(const char * folder, const char * name, char * found, short size) {
+    char extension[MAX_EXT];
+    char pattern[MAX_PATH_LEN];
+    short folder_len = (short)strlen(folder);
+    DIR dj;
+    FILINFO fno;
+    FRESULT fr;
+
+    if (name[0] == 0 || folder_len + strlen(name) + 3 >= (size_t)size || strlen(name) + 3 >= MAX_PATH_LEN) {
+        return ERR_NOT_FOUND;
+    }
+
+    if (get_app_ext(name, extension)) {
+        /* With an extension: the file itself, if a loader knows that extension */
+        t_file_info info;
+        if (!loader_exists(extension)) {
+            return ERR_NOT_FOUND;
+        }
+        if (folder_len > 0) {
+            strcpy(found, folder);
+            strcat(found, "/");
+            strcat(found, name);
+        } else {
+            strcpy(found, name);
+        }
+        return (fsys_stat(found, &info) == 0 && (info.attributes & AM_DIR) == 0) ? 0 : ERR_NOT_FOUND;
+    }
+
+    /* Without one: the first "<name>.*" whose extension has a loader */
+    strcpy(pattern, name);
+    strcat(pattern, ".*");
+    fr = f_findfirst(&dj, &fno, folder, pattern);
+    while (fr == FR_OK && fno.fname[0]) {
+        get_app_ext(fno.fname, extension);
+        if (loader_exists(extension) && folder_len + strlen(fno.fname) + 2 < (size_t)size) {
+            if (folder_len > 0) {
+                strcpy(found, folder);
+                strcat(found, "/");
+                strcat(found, fno.fname);
+            } else {
+                strcpy(found, fno.fname);
+            }
+            f_closedir(&dj);
+            return 0;
+        }
+        fr = f_findnext(&dj, &fno);
+    }
+    f_closedir(&dj);
+    return ERR_NOT_FOUND;
+}
+
+/*
  * fsys_load - load a file (a program, or data at a destination)
  *
  * Input:  path = the file; destination = where to load it (0: where the file says);

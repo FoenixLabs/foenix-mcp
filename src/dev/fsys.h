@@ -278,4 +278,11 @@ extern short fsys_register_loader(const char * extension, p_file_loader loader);
  */
 extern short fsys_is_executable(const char * name);
 
+/*
+ * 2.2.0: fsys_find_runnable - is there a file in this folder the MCP can run under this name?
+ * Input:  folder ("" = the current one), name (with or without extension), found, size
+ * Output: 0 and the file's path in found, or ERR_NOT_FOUND
+ */
+extern short fsys_find_runnable(const char * folder, const char * name, char * found, short size);
+
 #endif
