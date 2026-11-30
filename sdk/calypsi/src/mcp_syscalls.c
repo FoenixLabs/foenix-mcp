@@ -295,7 +295,7 @@ short sys_proc_run(const char * path, int argc, char * argv[]) {
     return (short) syscall(KFN_RUN, &params);
 }
 
-/* Supervisor mode (refused by MCP 2.1.0) (KFN_ELEVATE) */
+/* Supervisor mode, on the program's own stack (2.2.0; refused by MCP 2.1.x) (KFN_ELEVATE) */
 short sys_proc_elevate(void) {
     t_syscall_params params = {0};
     return (short) syscall(KFN_ELEVATE, &params);

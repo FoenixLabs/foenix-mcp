@@ -100,7 +100,7 @@
 #define KFN_RUN                 0x40    /* Load an execute a binary file */
 #define KFN_MEM_GET_RAMTOP      0x41    /* Get the upper limit of the top of system RAM */
 #define KFN_MEM_RESERVE         0x42    /* Reserve a block of memory at the top of system RAM */
-#define KFN_ELEVATE             0x43    /* Switch the user process to a full privilege (2.1.0: refused, ERR_NOT_SUPPORTED) */
+#define KFN_ELEVATE             0x43    /* Switch the user process to supervisor mode, on its own stack (2.2.0; refused in 2.1.x) */
 #define KFN_VAR_SET             0x44    /* Set the value of a system variable */
 #define KFN_VAR_GET             0x45    /* Get the value of a system variable */
 #define KFN_MEM_ALLOC           0x46    /* 2.2.0: Get a block of SDRAM */

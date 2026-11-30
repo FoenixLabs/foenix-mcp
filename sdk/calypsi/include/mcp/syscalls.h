@@ -91,7 +91,7 @@
 #define KFN_RUN                 0x40    /* Load and run a program */
 #define KFN_MEM_GET_RAMTOP      0x41    /* The top of the RAM programs may use */
 #define KFN_MEM_RESERVE         0x42    /* Reserve memory at the top of RAM */
-#define KFN_ELEVATE             0x43    /* Go to supervisor mode (2.1.0: refused, ERR_NOT_SUPPORTED) */
+#define KFN_ELEVATE             0x43    /* Go to supervisor mode, on the program's own stack (2.2.0; refused in 2.1.x) */
 #define KFN_VAR_SET             0x44    /* Set a system variable */
 #define KFN_VAR_GET             0x45    /* Get a system variable */
 #define KFN_MEM_ALLOC           0x46    /* 2.2.0: Get a block of SDRAM */
@@ -367,7 +367,13 @@ extern short sys_fsys_stat(const char * path, p_file_info file);
  */
 extern short sys_proc_run(const char * path, int argc, char * argv[]);
 
-/* 2.1.0: refused, the result is ERR_NOT_SUPPORTED (it crashed the program before). */
+/*
+ * Go to supervisor mode. 2.2.0: the program goes on in supervisor mode on its own stack; the result
+ * is 0. MCP 2.1.x refuses it (ERR_NOT_SUPPORTED, -37, the program stays in user mode); MCPs before
+ * 2.1.0 switched to the MCP's stack, which crashed a C program at once.
+ * A program in supervisor mode is not protected by the MCP: prefer the system calls
+ * (sys_int_enable_all, sys_int_register, ...) for privileged work.
+ */
 extern short sys_proc_elevate(void);
 
 /* The top of the RAM a program may use (one past the last byte). */
