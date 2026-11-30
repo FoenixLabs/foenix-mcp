@@ -31,6 +31,7 @@
             .public int_enable_all, int_disable_all, int_restore
             .public call_user, restart_cli, proc_return
             .public cache_hw_enable, cache_flush, cache_data_off, cache_get_cacr, cache_hw_restore
+            .public mmu_hw_ttrs, mmu_hw_load, mmu_hw_get_tc
             .public __memory_start, __USER_STACK
             .public __low_level_init
 
@@ -597,12 +598,16 @@ proc_return:
 ;
 cache_hw_enable:
 #ifdef CACHE_ON
+#ifdef MMU_ON
+            bsr mmu_hw_ttrs         ; 2.2.0 MMU build: the MCP's TTRs (see mmu_hw_ttrs)
+#else
             moveq #0,d0
             movec d0,itt0           ; instructions: default (cacheable) everywhere
             movec d0,itt1
             movec d0,dtt1
             move.l #0xFC03C040,d0   ; data $FC00_0000-$FFFF_FFFF: non-cacheable, serialized
             movec d0,dtt0
+#endif
             nop
             .word 0xF4D8            ; cinva bc: throw away whatever the caches hold from before
             move.l #0x80008000,d0   ; DE (bit 31) + IE (bit 15): same bits on the 68040 and the 68060
@@ -656,15 +661,65 @@ cache_hw_restore:
 #else
             moveq #0,d0
             movec d0,cacr           ; caches off, as a normal build runs
+#ifdef MMU_ON
+            bsr mmu_hw_ttrs         ; 2.2.0 MMU build: the MCP's TTRs
+#else
             movec d0,itt0
             movec d0,itt1
             movec d0,dtt0
             movec d0,dtt1
+#endif
             nop
             .word 0xF4D8            ; cinva bc
             nop
             rts
 #endif
+
+;
+; 2.2.0 (MMU build): void mmu_hw_ttrs(void) - the MCP's transparent translation registers
+; The MCP runs on these, not on the page tables (see mmu.c):
+;   ITT0 $FF00C000: code in flash, $FF00_0000-$FFFF_FFFF, user and supervisor, cacheable
+;   ITT1 $0007A000: supervisor code in $0000_0000-$07FF_FFFF (RAM, VRAM, SDRAM), write-through
+;   DTT1 $0007A000: supervisor data in $0000_0000-$07FF_FFFF, write-through
+;   DTT0 $FC03C040: data in $FC00_0000-$FFFF_FFFF (VGE, registers, flash), both modes,
+;                   non-cacheable, serialized (as in every cache build)
+; Changes only d0.
+;
+mmu_hw_ttrs:
+            move.l #0xFF00C000,d0
+            movec d0,itt0
+            move.l #0x0007A000,d0
+            movec d0,itt1
+            movec d0,dtt1
+            move.l #0xFC03C040,d0
+            movec d0,dtt0
+            nop
+            rts
+
+;
+; 2.2.0 (MMU build): void mmu_hw_load(unsigned long urp, unsigned long srp, unsigned long tc)
+; Loads the user and supervisor root pointers, throws away all translations the CPU remembers
+; (PFLUSHA), then sets TC (0: tables off; $8000: on, 4 KB pages). Parameters on the stack (ASMCALL).
+;
+mmu_hw_load:
+            move.l (4,a7),d0
+            .word 0x4E7B,0x0806     ; movec d0,urp
+            move.l (8,a7),d0
+            .word 0x4E7B,0x0807     ; movec d0,srp
+            nop
+            .word 0xF518            ; pflusha
+            nop
+            move.l (12,a7),d0
+            movec d0,tc
+            nop
+            rts
+
+;
+; 2.2.0 (MMU build): unsigned long mmu_hw_get_tc(void) - the translation control register
+;
+mmu_hw_get_tc:
+            movec tc,d0
+            rts
 
 ;
 ; unsigned long cache_get_cacr(void) - read the CPU's cache control register

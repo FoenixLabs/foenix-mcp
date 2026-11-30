@@ -131,7 +131,13 @@ void mem_sdram_init(void) {
     mem_block_count = 0;
 }
 
-uint32_t mem_sdram_alloc(uint32_t size, uint16_t flags, uint8_t owner, const char * name) {
+/*
+ * alloc_from - first fit, but only in the SDRAM from a given address up
+ * Input:  lowest = the lowest address the block may start at; size, flags, owner, name as for
+ *         mem_sdram_alloc
+ * Output: the block's address, or 0
+ */
+static uint32_t alloc_from(uint32_t lowest, uint32_t size, uint16_t flags, uint8_t owner, const char * name) {
     uint32_t pages, gap_start, address;
     short i;
 
@@ -145,8 +151,9 @@ uint32_t mem_sdram_alloc(uint32_t size, uint16_t flags, uint8_t owner, const cha
     gap_start = SDRAM_BASE;
     for (i = 0; i <= mem_block_count; i++) {
         uint32_t gap_end = (i < mem_block_count) ? mem_blocks[i].start : SDRAM_BASE + SDRAM_SIZE;
-        if (gap_end - gap_start >= pages * MEM_PAGE_SIZE) {
-            address = block_insert(i, gap_start, pages, owner, name);
+        uint32_t from = (gap_start < lowest) ? lowest : gap_start;
+        if (gap_end > from && gap_end - from >= pages * MEM_PAGE_SIZE) {
+            address = block_insert(i, from, pages, owner, name);
             if (address && (flags & MEM_CLEAR)) {
                 memset((void *)address, 0, pages * MEM_PAGE_SIZE);
             }
@@ -157,6 +164,10 @@ uint32_t mem_sdram_alloc(uint32_t size, uint16_t flags, uint8_t owner, const cha
         }
     }
     return 0;
+}
+
+uint32_t mem_sdram_alloc(uint32_t size, uint16_t flags, uint8_t owner, const char * name) {
+    return alloc_from(SDRAM_BASE, size, flags, owner, name);
 }
 
 uint32_t mem_sdram_claim(uint32_t address, uint32_t size, uint8_t owner, const char * name) {
@@ -188,11 +199,13 @@ uint32_t mem_sdram_claim(uint32_t address, uint32_t size, uint8_t owner, const c
 uint32_t mem_sdram_alloc_mcp(uint32_t size, const char * name) {
     uint32_t address = 0;
 
+    /* 2.2.0: the first free space from the MCP's area up (a second MCP block, the MMU tables,
+       goes right after the first); only if that is full, anywhere */
     if (SDRAM_MCP_AREA != 0) {
-        address = mem_sdram_claim(SDRAM_MCP_AREA, size, MEM_OWNER_MCP, name);
+        address = alloc_from(SDRAM_MCP_AREA, size, 0, MEM_OWNER_MCP, name);
     }
     if (address == 0) {
-        address = mem_sdram_alloc(size, 0, MEM_OWNER_MCP, name);
+        address = alloc_from(SDRAM_BASE, size, 0, MEM_OWNER_MCP, name);
     }
     return address;
 }

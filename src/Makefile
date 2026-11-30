@@ -147,6 +147,13 @@ ifeq ("$(CACHE)","1")
  DEFINES := $(DEFINES) -DCACHE_ON
 endif
 
+# 2.2.0: MMU=1 builds an MCP that uses the 68040 MMU (src/mmu.c; Calypsi build of the A2560K only),
+# while it is being built (2.2.0 plan steps 8-11). Without it the MMU stays off, as before.
+# Switching MMU needs a clean build: make ... clean first.
+ifeq ("$(MMU)","1")
+ DEFINES := $(DEFINES) -DMMU_ON
+endif
+
 INCLUDES = -I. -I$(CURDIR)/include -I$(CURDIR)
 ifeq ($(OS),Windows_NT)
  INCLUDES := $(subst /,$(SEP),$(INCLUDES))

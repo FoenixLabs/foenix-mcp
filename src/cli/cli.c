@@ -35,6 +35,7 @@
 #include "cli/test_cmds.h"
 #include "cli/vi.h"
 #include "path.h"
+#include "mmu.h"
 #include "dev/channel.h"
 #include "dev/fsys.h"
 #include "dev/console.h"
@@ -705,6 +706,10 @@ short cmd_sysinfo(short channel, int argc, const char * argv[]) {
     print(channel, buffer);
 
     sprintf(buffer, "CPU cache: %s\n", cache_state_text());   /* 2.0.30: read from the CPU */
+    print(channel, buffer);
+
+    /* 2.2.0: the MMU (an MMU build only) */
+    sprintf(buffer, "MMU: %s\n", !mmu_built() ? "none" : (mmu_is_on() ? "on (programs go through page tables)" : "off (SET MMU OFF)"));
     print(channel, buffer);
 
     short screen = sys_chan_device(channel);

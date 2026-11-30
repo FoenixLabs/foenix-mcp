@@ -47,6 +47,7 @@ extern char __memory_start[];
 #include "dev/bitmap.h"
 #include "memory.h"
 #include "netpool.h"
+#include "mmu.h"
 #include "dev/block.h"
 #include "dev/channel.h"
 #include "dev/console.h"
@@ -205,6 +206,10 @@ static void hw_initialize(void) {
      * same place (see netpool.h). */
     netpool_init();
 #endif
+
+    /* 2.2.0: the MMU (an MMU build only): its tables need the SDRAM allocator, and come after the
+     * network pool so the pool keeps its place at the start of the MCP's SDRAM area */
+    mmu_init();
 
     /* Initialize the indicators */
     ind_init();
