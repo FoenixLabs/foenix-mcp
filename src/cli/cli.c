@@ -1939,6 +1939,7 @@ void cli_rerepl() {
     net_program_reset();
     mem_program_reset();    /* 2.2.0: and frees its SDRAM blocks */
     cache_restore();        /* 2.2.0: and the MCP's caches and TTRs, whatever the program did */
+    mmu_restore();          /* 2.2.0: and the MMU's root pointers and TC */
 
     // Start up the command shell
     cli_command_get(cli_command_path);

@@ -1,7 +1,8 @@
 /**
  * @file mmu.c
  *
- * 2.2.0: the 68040 MMU, step 8 of the 2.2.0 plan: page tables, everything open (see mmu.h).
+ * 2.2.0: the 68040 MMU: page tables, everything open (step 8 of the 2.2.0 plan), and the MMU
+ * set-up restored after every program (step 9). See mmu.h.
  *
  * How it is laid out (68040, 4 KB pages: root -> pointer -> page table, no early termination):
  *
@@ -69,6 +70,7 @@ static uint8_t mmu_bss[BSS_TABLES + 512];
 static uint32_t * user_root;
 static uint32_t * sup_root;
 static short mmu_ready = 0;
+static short mmu_wanted = 1;            /* SET MMU ON / OFF: what mmu_restore puts back */
 
 /*
  * fill_pages - fill one page table: 64 pages from a start address, all with the same bits
@@ -179,8 +181,19 @@ short mmu_switch(short on) {
     if (!mmu_ready) {
         return ERR_NOT_SUPPORTED;
     }
-    mmu_hw_load((uint32_t)user_root, (uint32_t)sup_root, on ? TC_ENABLE : 0);
+    mmu_wanted = on ? 1 : 0;
+    mmu_hw_load((uint32_t)user_root, (uint32_t)sup_root, mmu_wanted ? TC_ENABLE : 0);
     return 0;
+}
+
+void mmu_restore(void) {
+    if (!mmu_ready) {
+        return;
+    }
+    /* A program in supervisor mode may have changed any of these: the TTRs (pinball clears them),
+       the root pointers, TC. All of them back, and the MMU on or off as SET MMU last chose. */
+    mmu_hw_ttrs();
+    mmu_hw_load((uint32_t)user_root, (uint32_t)sup_root, mmu_wanted ? TC_ENABLE : 0);
 }
 
 #else
@@ -201,6 +214,9 @@ short mmu_is_on(void) {
 short mmu_switch(short on) {
     (void)on;
     return ERR_NOT_SUPPORTED;
+}
+
+void mmu_restore(void) {
 }
 
 #endif

@@ -41,4 +41,12 @@ extern short mmu_is_on(void);
  */
 extern short mmu_switch(short on);
 
+/*
+ * mmu_restore - put the MMU set-up back: the TTRs, the user and supervisor root pointers, and TC
+ * (on or off as SET MMU last chose). After a program ends or crashes and before one starts: a
+ * program in supervisor mode may have changed any of them.
+ * Input: none   Output: none (nothing in a build without MMU)
+ */
+extern void mmu_restore(void);
+
 #endif
