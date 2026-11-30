@@ -3,8 +3,8 @@
  *
  * 2.1.0: the network pool, the memory FELINC (the TCP/IP stack in the MCP) uses for its buffers.
  *
- * 2.2.0: at boot the MCP takes NETPOOL_SIZE bytes of SDRAM as an MCP block (on the A2560K the
- * first block, $0200_0000 - $0201_FFFF). On a machine without SDRAM it takes them from the top of
+ * 2.2.0: at boot the MCP takes NETPOOL_SIZE bytes of SDRAM as an MCP block, in the MCP's area of
+ * the SDRAM (on the A2560K $0500_0000 - $0501_FFFF, see memory.c SDRAM_MCP_AREA). On a machine without SDRAM it takes them from the top of
  * system RAM with mem_reserve, as 2.1.0 did on the A2560K ($0038_0000 - $0039_FFFF): the top of
  * memory (sys_mem_get_ramtop) then moves down by that much, and programs stay below it.
  *

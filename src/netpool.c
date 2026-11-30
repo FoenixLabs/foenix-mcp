@@ -36,13 +36,15 @@ static uint16_t bad_frees = 0;      /* see netpool_free */
  * Output: none (the pool is one free block)
  *
  * 2.2.0: on a machine with SDRAM the pool is an MCP block there (MEM shows it as "FELINC"), so the
- * 128 KB of system RAM it took before are free for programs again. TFTP was measured with the pool
+ * 128 KB of system RAM it took before are free for programs again. It lies in the MCP's area of the
+ * SDRAM ($0500_0000 on the A2560K): at $0200_0000 it collided with programs written before 2.2.0
+ * that use the start of the SDRAM without asking (SpaceCadet's pinball keeps its heap there). TFTP was measured with the pool
  * in both places before this was decided.
  */
 void netpool_init(void) {
     t_block * first;
 
-    pool_start = (uint8_t *)mem_sdram_alloc(NETPOOL_SIZE, 0, MEM_OWNER_MCP, "FELINC");
+    pool_start = (uint8_t *)mem_sdram_alloc_mcp(NETPOOL_SIZE, "FELINC");
     if (pool_start == 0) {
         pool_start = (uint8_t *)mem_reserve(NETPOOL_SIZE);
     }

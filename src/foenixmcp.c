@@ -200,7 +200,7 @@ static void hw_initialize(void) {
     mem_sdram_init();
 
 #if MODEL == MODEL_FOENIX_A2560K
-    /* The network pool: 2.2.0 the first SDRAM block ($0200_0000 - $0201_FFFF); before, right below
+    /* The network pool: 2.2.0 in the MCP's area of the SDRAM ($0500_0000 - $0501_FFFF); before, right below
      * the MCP's RAM ($0038_0000 - $0039_FFFF). Taken before anything else, so it is always at the
      * same place (see netpool.h). */
     netpool_init();

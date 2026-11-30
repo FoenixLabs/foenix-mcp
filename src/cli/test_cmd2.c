@@ -1762,8 +1762,8 @@ static void sdram_check(short screen, short ok, const char * what, short * passe
  * answer, and give everything back at the end
  * Input:  screen, argc, argv as for every TEST   Output: 0 if every check passed, else ERR_GENERAL
  *
- * Blocks already in use (the network pool) stay; the address checks start at the first free page
- * and need the 16 MB after it free.
+ * Blocks already in use (the network pool at $0500_0000) stay; the address checks start at the
+ * first free page and need the 16 MB after it free.
  */
 short cli_test_sdram(short screen, int argc, const char * argv[]) {
     char message[100];
@@ -1783,7 +1783,7 @@ short cli_test_sdram(short screen, int argc, const char * argv[]) {
         print(screen, "This machine has no SDRAM: nothing to test.\n");
         return 0;
     }
-    /* 2.2.0: other blocks (the network pool at the start, for one) stay; first fit gives the first
+    /* 2.2.0: other blocks (the network pool, for one) stay; first fit gives the first
        free page, after the blocks that start at the base. The checks below need 16 MB free there. */
     first = start.base;
     for (i = 0; mem_sdram_get_block(i, &block) == 0; i++) {

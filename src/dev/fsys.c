@@ -99,13 +99,21 @@ void fsys_update_stat(const char * path) {
 	char buffer[20];
 	int i;
 
+	/* 2.2.0: copy at most 19 characters and always end with a 0. strncpy(buffer, ..., 20) left
+	 * the buffer without its 0 for a path of 20 characters or more ("/sd/apps/games/spacecadet/..."),
+	 * and the lower-case loop below then ran on through the stack, changing every byte from 'A' to
+	 * 'Z' it met there: saved registers and the return address. A file call with a long path (or a
+	 * relative one in a long current folder) could crash later at a random place, depending on the
+	 * bytes on the stack, so on where the MCP's code happened to lie. Only the first 3 characters
+	 * are needed ("/fd"). */
 	if (path[0] != '/') {
 		// The root was not specified... get it from the current working directory
-		strncpy(buffer, g_current_directory, 20);
+		strncpy(buffer, g_current_directory, sizeof(buffer) - 1);
 	} else {
 		// The root was specified... work with the data in the path
-		strncpy(buffer, path, 20);
+		strncpy(buffer, path, sizeof(buffer) - 1);
 	}
+	buffer[sizeof(buffer) - 1] = 0;
 
 	// Make sure the path is lower case
 	for (i = 0; i < strlen(buffer); i++) {
@@ -448,6 +456,14 @@ short fsys_findfirst(const char * path, const char * pattern, p_file_info file) 
         return ERR_OUT_OF_HANDLES;
 
     } else {
+		/* 2.2.0: "" is the current folder, as in fsys_opendir. FatFS (with "/sd" drive names)
+		 * reads an empty folder name as the root of the drive, so LS *.wav in a subfolder
+		 * searched the root and found nothing there. */
+		char cwd[MAX_PATH_LEN];
+		if (path[0] == 0) {
+			fsys_get_cwd(cwd, MAX_PATH_LEN);
+			path = cwd;
+		}
 		fres = f_findfirst(&g_directory[dir], &finfo, path, pattern);
         if (fres != FR_OK) {
             g_dir_state[dir] = 0;       /* 2.1.0: give the handle back (see fsys_opendir) */

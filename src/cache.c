@@ -11,6 +11,9 @@
 /* The assembler routine that sets up the cache modes and switches both caches on */
 extern ASMCALL void cache_hw_enable(void);
 
+/* 2.2.0: the assembler routine that writes the caches back and sets the MCP's cache set-up again */
+extern ASMCALL void cache_hw_restore(void);
+
 /* The assembler routine that reads the CPU's cache control register (0 on a 68000) */
 extern ASMCALL unsigned long cache_get_cacr(void);
 
@@ -37,6 +40,19 @@ void cache_resume(void) {
 #ifdef CACHE_ON
     cache_hw_enable();
 #endif
+}
+
+/*
+ * cache_restore - 2.2.0: after a program ends (or crashes), put the MCP's cache set-up back
+ *
+ * Input: none   Output: none
+ *
+ * A program in supervisor mode may have changed the cache control register and the transparent
+ * translation registers (pinball leaves the caches off and all TTRs at 0). The caches are written
+ * back first, then set up as this MCP runs, also in a normal build.
+ */
+void cache_restore(void) {
+    cache_hw_restore();
 }
 
 /**

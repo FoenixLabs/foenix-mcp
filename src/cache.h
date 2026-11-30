@@ -66,4 +66,11 @@ extern ASMCALL void cache_data_off(void);
  */
 extern void cache_resume(void);
 
+/*
+ * 2.2.0: cache_restore - after a program ends (or crashes), write the caches back and put the
+ * MCP's cache set-up (CACR and the TTRs) back
+ * Input: none   Output: none
+ */
+extern void cache_restore(void);
+
 #endif
