@@ -65,9 +65,16 @@ uint32_t mem_reserve(uint32_t bytes) {
 #if MODEL == MODEL_FOENIX_A2560K
 #define SDRAM_BASE  0x02000000UL        /* 64 MB through MERA, $0200_0000 - $05FF_FFFF */
 #define SDRAM_SIZE  0x04000000UL
+/* Where the MCP puts its own SDRAM blocks (the network pool). Programs written before 2.2.0 use
+ * the SDRAM at fixed addresses without asking: SpaceCadet's pinball keeps its heap at
+ * $0200_0000 - $023B_FFFF, FEMINI took 4 MB from $0200_0000, the G1 tests and TEST FILECMP use
+ * $0300_0000 - $04FF_FFFF, TEST BLIT the last page. With the network pool at $0200_0000 pinball and
+ * the network wrote over each other's data. $0500_0000 is clear of all of them. */
+#define SDRAM_MCP_AREA 0x05000000UL
 #else
 #define SDRAM_BASE  0UL                 /* No SDRAM known on this machine */
 #define SDRAM_SIZE  0UL
+#define SDRAM_MCP_AREA 0UL
 #endif
 
 /* The blocks in use, sorted by address, so the free space is simply the gaps between them */
@@ -176,6 +183,18 @@ uint32_t mem_sdram_claim(uint32_t address, uint32_t size, uint8_t owner, const c
         return 0;
     }
     return block_insert(i, start, (end - start) / MEM_PAGE_SIZE, owner, name);
+}
+
+uint32_t mem_sdram_alloc_mcp(uint32_t size, const char * name) {
+    uint32_t address = 0;
+
+    if (SDRAM_MCP_AREA != 0) {
+        address = mem_sdram_claim(SDRAM_MCP_AREA, size, MEM_OWNER_MCP, name);
+    }
+    if (address == 0) {
+        address = mem_sdram_alloc(size, 0, MEM_OWNER_MCP, name);
+    }
+    return address;
 }
 
 short mem_sdram_free(uint32_t address) {

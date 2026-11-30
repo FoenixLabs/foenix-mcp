@@ -2057,7 +2057,7 @@ static short batch_expand(const char * line, char * out, const char * name, int 
 short cli_run_batch(short channel, const char * path, int argc, const char * argv[]) {
     char command_line[MAX_COMMAND_SIZE];
     char expanded[MAX_COMMAND_SIZE];
-    char message[80];
+    char message[MAX_PATH_LEN + 80];        /* a file name (up to MAX_PATH_LEN) and some words */
     const char * name;
     short fd, result, line_number = 0;
 

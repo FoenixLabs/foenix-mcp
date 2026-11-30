@@ -104,6 +104,15 @@ extern uint32_t mem_sdram_alloc(uint32_t size, uint16_t flags, uint8_t owner, co
 extern uint32_t mem_sdram_claim(uint32_t address, uint32_t size, uint8_t owner, const char * name);
 
 /*
+ * mem_sdram_alloc_mcp - 2.2.0: a block for the MCP itself, in the MCP's area of the SDRAM
+ * (memory.c, SDRAM_MCP_AREA: $0500_0000 on the A2560K), away from where programs written before
+ * 2.2.0 use the SDRAM without asking
+ * Input:  size = bytes; name = short name for MEM
+ * Output: the block's address (elsewhere in the SDRAM if that area is taken), or 0 (no room, no SDRAM)
+ */
+extern uint32_t mem_sdram_alloc_mcp(uint32_t size, const char * name);
+
+/*
  * mem_sdram_free - give a block back
  * Input:  address = the address mem_sdram_alloc or mem_sdram_claim returned
  * Output: 0, or ERR_NOT_FOUND if no block starts there
