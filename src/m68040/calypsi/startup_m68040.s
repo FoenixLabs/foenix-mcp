@@ -31,7 +31,7 @@
             .public int_enable_all, int_disable_all, int_restore
             .public call_user, restart_cli, proc_return
             .public cache_hw_enable, cache_flush, cache_data_off, cache_get_cacr, cache_hw_restore
-            .public mmu_hw_ttrs, mmu_hw_load, mmu_hw_get_tc
+            .public mmu_hw_ttrs, mmu_hw_load, mmu_hw_get_tc, mmu_hw_flush
             .public __memory_start, __USER_STACK
             .public __low_level_init
 
@@ -719,6 +719,16 @@ mmu_hw_load:
 ;
 mmu_hw_get_tc:
             movec tc,d0
+            rts
+
+;
+; 2.2.0 (MMU build): void mmu_hw_flush(void) - forget all remembered translations (PFLUSHA), after a
+; page descriptor changed
+;
+mmu_hw_flush:
+            nop
+            .word 0xF518            ; pflusha
+            nop
             rts
 
 ;

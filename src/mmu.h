@@ -49,4 +49,18 @@ extern short mmu_switch(short on);
  */
 extern void mmu_restore(void);
 
+/*
+ * mmu_set_ramtop - the top of RAM moved (boot, sys_mem_reserve): programs may write below it, only
+ * read from it up (reserved memory and the MCP's RAM); page 0 stays closed
+ * Input:  top = the new top of RAM   Output: none
+ */
+extern void mmu_set_ramtop(uint32_t top);
+
+/*
+ * mmu_sdram_protect - an MCP block of SDRAM was made (closed to programs) or freed (open again)
+ * Input:  start, pages = the block; mcp = 1 for an MCP block, 0 when it is freed
+ * Output: none
+ */
+extern void mmu_sdram_protect(uint32_t start, uint32_t pages, short mcp);
+
 #endif

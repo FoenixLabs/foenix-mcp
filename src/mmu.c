@@ -1,8 +1,10 @@
 /**
  * @file mmu.c
  *
- * 2.2.0: the 68040 MMU: page tables, everything open (step 8 of the 2.2.0 plan), and the MMU
- * set-up restored after every program (step 9). See mmu.h.
+ * 2.2.0: the 68040 MMU: page tables (step 8 of the 2.2.0 plan), the MMU set-up restored after
+ * every program (step 9), and the protection (step 10): for programs page 0 is closed, the memory
+ * from the top of RAM up (reserved memory, the MCP's RAM) read-only, the MCP's SDRAM blocks closed
+ * (supervisor-only); the rest, free SDRAM included, stays open. See mmu.h.
  *
  * How it is laid out (68040, 4 KB pages: root -> pointer -> page table, no early termination):
  *
@@ -42,6 +44,7 @@
 extern ASMCALL void mmu_hw_ttrs(void);                                  /* the MCP's TTRs */
 extern ASMCALL void mmu_hw_load(uint32_t urp, uint32_t srp, uint32_t tc); /* roots, PFLUSHA, TC */
 extern ASMCALL uint32_t mmu_hw_get_tc(void);
+extern ASMCALL void mmu_hw_flush(void);                                 /* PFLUSHA */
 
 #define TC_ENABLE       0x8000UL        /* TC.E; TC.P = 0: 4 KB pages */
 
@@ -69,6 +72,8 @@ static uint8_t mmu_bss[BSS_TABLES + 512];
 
 static uint32_t * user_root;
 static uint32_t * sup_root;
+static uint32_t * user_sram_pages;      /* the user tree's system RAM pages (1024 x 4 KB) */
+static uint32_t * sdram_pages;          /* the SDRAM pages, shared by both trees (16384) */
 static short mmu_ready = 0;
 static short mmu_wanted = 1;            /* SET MMU ON / OFF: what mmu_restore puts back */
 
@@ -137,7 +142,7 @@ short mmu_init(void) {
     flash = regs + 3 * PAGES_PER_TABLE;
 
     /* $0000_0000-$01FF_FFFF: system RAM (4 MB, a set per tree), VRAM A / B (8 MB, shared).
-       Step 8: the user tree is open everywhere; step 10 closes page 0 and the MCP's RAM. */
+       Open here; mmu_set_ramtop below closes page 0 and makes the MCP's RAM read-only for programs. */
     point_to(user_ptr0, 0, 16, user_sram, 0x00000000UL, open);
     point_to(sup_ptr0, 0, 16, sup_sram, 0x00000000UL, open);
     point_to(user_ptr0, 16, 32, vram, 0x00400000UL, open);
@@ -162,11 +167,68 @@ short mmu_init(void) {
     sup_root[126] = (uint32_t)sup_ptr126 | DT_TABLE;
     sup_root[127] = (uint32_t)sup_ptr127 | DT_TABLE;
 
+    user_sram_pages = user_sram;
+    sdram_pages = sdram_pt;
+    mmu_ready = 1;
+
+    /* Step 10: the protection. System RAM by the top of RAM; the MCP's SDRAM blocks made so far
+       (FELINC, these tables) supervisor-only. */
+    mmu_set_ramtop(mem_get_ramtop());
+    {
+        t_mem_block block;
+        short i;
+        for (i = 0; mem_sdram_get_block(i, &block) == 0; i++) {
+            if (block.owner == MEM_OWNER_MCP) {
+                mmu_sdram_protect(block.start, block.pages, 1);
+            }
+        }
+    }
+
     /* The MCP's TTRs first (it must not depend on the tables), then the tables on */
     mmu_hw_ttrs();
     mmu_hw_load((uint32_t)user_root, (uint32_t)sup_root, TC_ENABLE);
-    mmu_ready = 1;
     return 0;
+}
+
+void mmu_set_ramtop(uint32_t top) {
+    const uint32_t open = DT_PAGE | PD_USED | PD_MODIFIED | PD_CM_WT;
+    uint32_t first_ro, address;
+    short page;
+
+    if (!mmu_ready) {
+        return;
+    }
+    /* From the top of RAM up, read-only: rounded up to a page, so a program never loses part of its
+       own last page (a few reserved bytes in that page stay writable) */
+    first_ro = (top + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
+    for (page = 0; page < 16 * PAGES_PER_TABLE; page++) {
+        address = (uint32_t)page * PAGE_SIZE;
+        if (page == 0) {
+            user_sram_pages[page] = 0;                              /* closed: catches NULL pointers */
+        } else if (address >= first_ro) {
+            user_sram_pages[page] = address | open | PD_W;          /* reserved memory, the MCP's RAM */
+        } else {
+            user_sram_pages[page] = address | open;                 /* the program's memory */
+        }
+    }
+    mmu_hw_flush();
+}
+
+void mmu_sdram_protect(uint32_t start, uint32_t pages, short mcp) {
+    uint32_t first, i;
+
+    if (!mmu_ready || start < 0x02000000UL || start >= 0x06000000UL) {
+        return;
+    }
+    first = (start - 0x02000000UL) / PAGE_SIZE;
+    for (i = 0; i < pages && first + i < 256 * PAGES_PER_TABLE; i++) {
+        if (mcp) {
+            sdram_pages[first + i] |= PD_S;     /* the MCP's: programs may not touch it */
+        } else {
+            sdram_pages[first + i] &= ~PD_S;    /* free again: open to programs */
+        }
+    }
+    mmu_hw_flush();
 }
 
 short mmu_built(void) {
@@ -217,6 +279,14 @@ short mmu_switch(short on) {
 }
 
 void mmu_restore(void) {
+}
+
+void mmu_set_ramtop(uint32_t top) {
+    (void)top;
+}
+
+void mmu_sdram_protect(uint32_t start, uint32_t pages, short mcp) {
+    (void)start; (void)pages; (void)mcp;
 }
 
 #endif

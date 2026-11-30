@@ -14,6 +14,7 @@
 #include "types.h"
 #include "mem_cmds.h"
 #include "memory.h"
+#include "mmu.h"
 
 /* Pointer to a function taking void and returning void */
 typedef void (*p_thunk)();
@@ -244,15 +245,17 @@ extern char __memory_start[];
 
 /*
  * mem_line - print one line of the system RAM layout: "  $start - $end  size KB  what"
- * Input:  channel; start = first byte; end = one past the last byte; what = what is there
+ * Input:  channel; start = first byte; end = one past the last byte; what = what is there;
+ *         access = what programs may do there (2.2.0, shown while the MMU is on)
  * Output: none (nothing for an empty area)
  */
-static void mem_line(short channel, uint32_t start, uint32_t end, const char * what) {
-    char line[100];
+static void mem_line(short channel, uint32_t start, uint32_t end, const char * what, const char * access) {
+    char line[140];
 
     if (end > start) {
-        sprintf(line, "  $%08lX - $%08lX %7lu KB  %s\n", (unsigned long)start, (unsigned long)(end - 1),
-                (unsigned long)((end - start) / 1024), what);
+        sprintf(line, "  $%08lX - $%08lX %7lu KB  %s%s%s\n", (unsigned long)start, (unsigned long)(end - 1),
+                (unsigned long)((end - start) / 1024), what, mmu_is_on() ? " - programs: " : "",
+                mmu_is_on() ? access : "");
         print(channel, line);
     }
 }
@@ -313,10 +316,10 @@ short mem_cmd_mem(short channel, int argc, const char * argv[]) {
     sprintf(line, "System RAM: %lu KB\n", (unsigned long)(info.system_ram_size / 1024));
     print(channel, line);
 #ifdef MEM_HAS_LAYOUT
-    mem_line(channel, 0, (uint32_t)__USER_STACK, "vectors, MCP variables, program stack");
-    mem_line(channel, (uint32_t)__USER_STACK, ramtop, "free for programs");
-    mem_line(channel, ramtop, (uint32_t)__memory_start, "reserved (sys_mem_reserve)");
-    mem_line(channel, (uint32_t)__memory_start, info.system_ram_size, "MCP: data, heap, stack");
+    mem_line(channel, 0, (uint32_t)__USER_STACK, "vectors, MCP variables, program stack", "page 0 closed, the rest read/write");
+    mem_line(channel, (uint32_t)__USER_STACK, ramtop, "free for programs", "read/write");
+    mem_line(channel, ramtop, (uint32_t)__memory_start, "reserved (sys_mem_reserve)", "read-only");
+    mem_line(channel, (uint32_t)__memory_start, info.system_ram_size, "MCP: data, heap, stack", "read-only");
 #else
     sprintf(line, "  programs may use RAM up to $%08lX\n", (unsigned long)ramtop);
     print(channel, line);
@@ -331,13 +334,17 @@ short mem_cmd_mem(short channel, int argc, const char * argv[]) {
             (unsigned long)(sdram.size / 1024), (unsigned long)sdram.base, (unsigned long)(sdram.free / 1024),
             (unsigned long)(sdram.largest_free / 1024), (unsigned)sdram.blocks, (unsigned)MEM_MAX_BLOCKS);
     print(channel, line);
+    if (mmu_is_on()) {
+        print(channel, "  Free SDRAM - programs: read/write (older programs use it without asking)\n");
+    }
     if (sdram.blocks > 0) {
-        print(channel, "  Start - End                 Size  Owner       Name\n");
+        print(channel, mmu_is_on() ? "  Start - End                 Size  Owner       Name        Programs\n"
+                                   : "  Start - End                 Size  Owner       Name\n");
         for (i = 0; mem_sdram_get_block(i, &block) == 0; i++) {
-            sprintf(line, "  $%08lX - $%08lX %7lu KB  %-10s  %s\n", (unsigned long)block.start,
+            sprintf(line, "  $%08lX - $%08lX %7lu KB  %-10s  %-10s  %s\n", (unsigned long)block.start,
                     (unsigned long)(block.start + block.pages * MEM_PAGE_SIZE - 1),
                     (unsigned long)(block.pages * MEM_PAGE_SIZE / 1024), mem_owner_name(block.owner, owner),
-                    block.name);
+                    block.name, !mmu_is_on() ? "" : ((block.owner == MEM_OWNER_MCP) ? "closed" : "read/write"));
             print(channel, line);
         }
     }

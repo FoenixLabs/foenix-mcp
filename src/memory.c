@@ -22,6 +22,7 @@
 #include "errors.h"
 #include "memory.h"
 #include "sys_general.h"
+#include "mmu.h"
 
 uint32_t mem_top_of_ram = 0;
 
@@ -52,6 +53,7 @@ uint32_t mem_get_ramtop() {
  */
 uint32_t mem_reserve(uint32_t bytes) {
     mem_top_of_ram -= bytes;
+    mmu_set_ramtop(mem_top_of_ram);     /* 2.2.0: read-only for programs from here up */
     return mem_top_of_ram;
 }
 
@@ -109,6 +111,9 @@ static uint32_t block_insert(short index, uint32_t start, uint32_t pages, uint8_
     block->start = start;
     block->pages = pages;
     block->owner = owner;
+    if (owner == MEM_OWNER_MCP) {
+        mmu_sdram_protect(start, pages, 1);     /* 2.2.0: the MCP's: closed to programs */
+    }
     if (name) {
         strncpy(block->name, name, MEM_NAME_SIZE - 1);
         block->name[MEM_NAME_SIZE - 1] = 0;     /* strncpy leaves it open when the name is too long */
@@ -123,6 +128,9 @@ static uint32_t block_insert(short index, uint32_t start, uint32_t pages, uint8_
  * Input: index = its place in the table   Output: none
  */
 static void block_remove(short index) {
+    if (mem_blocks[index].owner == MEM_OWNER_MCP) {
+        mmu_sdram_protect(mem_blocks[index].start, mem_blocks[index].pages, 0);  /* 2.2.0: open again */
+    }
     mem_block_count--;
     memmove(&mem_blocks[index], &mem_blocks[index + 1], (mem_block_count - index) * sizeof(t_mem_block));
 }
