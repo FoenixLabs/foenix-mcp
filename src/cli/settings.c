@@ -22,6 +22,7 @@
 #include "dev/txt_screen.h"
 #include "snd/codec.h"
 #include "utilities.h"
+#include "path.h"
 #include "vicky_general.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
@@ -340,6 +341,79 @@ void cli_set_help(short channel) {
 /*
  * Command to set the value of a setting
  */
+/*
+ * 2.2.0: SET PATH ADD <folder> | REMOVE <folder> | CLEAR - change the search path for programs
+ * (path.c); every change is written to mcp.path at once.
+ *
+ * Input:  channel; argc, argv = the SET command line (argv[1] is PATH)
+ * Output: 0, or a negative error (a message says what went wrong)
+ */
+static short path_cmd_set(short channel, int argc, const char * argv[]) {
+    char message[MAX_PATH_LEN + 80];
+    short result;
+
+    if (argc == 4 && strcicmp(argv[2], "ADD") == 0) {
+        result = path_add(argv[3]);
+        if (result == ERR_NOT_FOUND) {
+            sprintf(message, "SET PATH: there is no folder %s\n", argv[3]);
+        } else if (result == ERR_BAD_ARGUMENT) {
+            sprintf(message, "SET PATH: %s is already in the path\n", argv[3]);
+        } else if (result == ERR_OUT_OF_MEMORY) {
+            sprintf(message, "SET PATH: the path is full (%d folders)\n", PATH_MAX_FOLDERS);
+        } else if (result != 0) {
+            sprintf(message, "SET PATH: could not write %s: %s\n", path_file(), sys_err_message(result));
+        } else {
+            return 0;
+        }
+    } else if (argc == 4 && strcicmp(argv[2], "REMOVE") == 0) {
+        result = path_remove(argv[3]);
+        if (result == ERR_NOT_FOUND) {
+            sprintf(message, "SET PATH: %s is not in the path\n", argv[3]);
+        } else if (result != 0) {
+            sprintf(message, "SET PATH: could not write %s: %s\n", path_file(), sys_err_message(result));
+        } else {
+            return 0;
+        }
+    } else if (argc == 3 && strcicmp(argv[2], "CLEAR") == 0) {
+        result = path_clear();
+        if (result == 0) {
+            return 0;
+        }
+        sprintf(message, "SET PATH: could not write %s: %s\n", path_file(), sys_err_message(result));
+    } else {
+        print(channel, "USAGE: SET PATH ADD <folder> | SET PATH REMOVE <folder> | SET PATH CLEAR\n");
+        return ERR_BAD_ARGUMENT;
+    }
+    print(channel, message);
+    return result;
+}
+
+/*
+ * 2.2.0: GET PATH - the folders of the search path, one per line, in search order
+ * Input:  channel   Output: 0
+ */
+static short path_cmd_get(short channel) {
+    short i;
+
+    if (path_count() == 0) {
+        print(channel, "The path is empty (programs are looked for in the current folder only)\n");
+    }
+    for (i = 0; i < path_count(); i++) {
+        print(channel, path_folder(i));
+        print(channel, "\n");
+    }
+    return 0;
+}
+
+/*
+ * The PATH line of SET HELP. PATH is handled by SET and GET themselves (it takes two words);
+ * this setter only answers "SET PATH <one word>" that is not CLEAR.
+ */
+static short cli_path_set(short channel, const char * value) {
+    print(channel, "USAGE: SET PATH ADD <folder> | SET PATH REMOVE <folder> | SET PATH CLEAR\n");
+    return ERR_BAD_ARGUMENT;
+}
+
 short cli_cmd_set(short channel, int argc, const char * argv[]) {
     char message[160];
     short result;
@@ -351,6 +425,10 @@ short cli_cmd_set(short channel, int argc, const char * argv[]) {
     } else if ((argc >= 2) && (strcicmp(argv[1], "NET") == 0)) {
         /* 2.1.0: SET NET <name> <value> has two words after SET NET */
         return net_cmd_set(channel, argc, argv);
+
+    } else if ((argc >= 3) && (strcicmp(argv[1], "PATH") == 0)) {
+        /* 2.2.0: SET PATH ADD <folder> has two words after SET PATH */
+        return path_cmd_set(channel, argc, argv);
 
     } else if (argc == 3) {
         result = cli_set_value(channel, argv[1], argv[2]);
@@ -381,6 +459,11 @@ short cli_cmd_get(short channel, int argc, const char * argv[]) {
     if ((argc >= 2) && (strcicmp(argv[1], "NET") == 0)) {
         /* 2.1.0: GET NET lists the network settings, GET NET <name> shows one */
         return net_cmd_get(channel, argc, argv);
+    }
+
+    if ((argc == 2) && (strcicmp(argv[1], "PATH") == 0)) {
+        /* 2.2.0: the search path, one folder per line */
+        return path_cmd_get(channel);
     }
 
     if (argc == 2) {
@@ -1143,6 +1226,7 @@ void cli_set_init() {
         cli_set_register("SCREEN", "SCREEN <0 - 1> -- set the channel number to use for interactions", cli_screen_set, cli_screen_get);
     }
 
+    cli_set_register("PATH", "PATH ADD|REMOVE <folder>, PATH CLEAR -- where programs are looked for (GET PATH, VI PATH)", cli_path_set, 0);
     cli_set_register("SHELL", "SHELL <path> -- set the path for the command processor shell", cli_shell_set, cli_shell_get);
     cli_set_register("TIME", "TIME HH:MM:SS -- set the time in the realtime clock", cli_time_set, cli_time_get);
 }

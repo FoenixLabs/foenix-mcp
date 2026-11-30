@@ -21,6 +21,7 @@
 #include "topbar.h"
 #include "net/net_sys.h"
 #include "memory.h"
+#include "path.h"
 
 static const long k_default_stack = 0x00010000;     /* For now... we're just going to put the user stack under 0x00010000 */
 static int g_proc_result;
@@ -140,12 +141,17 @@ short proc_run(const char * path, int argc, char * argv[]) {
 
     TRACE1("proc_run(\"%s\")", path);
 
-    /* TODO: allow for commands without extensions */
-    /* TODO: allow for a search PATH */
     /* TODO: allocate stack more dynamically */
 
     long start = 0;
     short result;
+    char found[MAX_PATH_LEN];
+
+    /* 2.2.0: a name without a folder is looked for in the current folder, then in the folders of
+       the search path (path.c); a name with a folder, or one not found, is loaded as given */
+    if (path_find(path, found, MAX_PATH_LEN) == 0) {
+        path = found;
+    }
 
     /* 2.2.0: the program's level starts before the load, so SDRAM the load claims is the
        program's and is freed when it ends (or here, when it cannot run) */

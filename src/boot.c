@@ -16,6 +16,7 @@
 #include <string.h>
 #include "sys_general.h"
 #include "boot.h"
+#include "path.h"
 #include "constants.h"
 #include "errors.h"
 #include "gabe_reg.h"
@@ -89,6 +90,15 @@ extern const unsigned char BM437_IBM_Model3_Alt4[];
 const char * MCP_INIT_SDC = "/sd/system/mcp.init";  /**< Path to config file on the SD card */
 const char * MCP_INIT_FDC = "/fd/system/mcp.init";  /**< Path to config file on the floppy drive */
 const char * MCP_INIT_HDC = "/hd/system/mcp.init";  /**< Path to config file on the IDE drive */
+
+/*
+ * boot_file_exists - is there a file at this path? (2.2.0: to pick the mcp.init that will run)
+ * Input: path   Output: 1 or 0
+ */
+static short boot_file_exists(const char * path) {
+    t_file_info info;
+    return (fsys_stat(path, &info) == 0) ? 1 : 0;
+}
 
 // Colors for the A2560K keyboard LED matrix
 const unsigned short kbd_colors[] = {0x000F, 0x0FF, 0x00F0, 0x0FF0, 0x0F70, 0x0F00};
@@ -540,6 +550,15 @@ void boot_from_bdev(short device) {
              * MCP restarts the command line with cli_rerepl(), and the set-up in cli_start_repl() below
              * was skipped (no banner, white text). See cli_prepare_screen(). */
             cli_prepare_screen(cli_screen, initial_path);
+
+            /* 2.2.0: the search path, from mcp.path next to the mcp.init that runs (the SD card's,
+             * or the IDE drive's when the SD card has none); read first, so mcp.init can use it */
+            switch (device) {
+                case BDEV_SDC:  path_boot(boot_file_exists(MCP_INIT_SDC) || !boot_file_exists(MCP_INIT_HDC) ? MCP_INIT_SDC : MCP_INIT_HDC); break;
+                case BDEV_FDC:  path_boot(boot_file_exists(MCP_INIT_FDC) || !boot_file_exists(MCP_INIT_HDC) ? MCP_INIT_FDC : MCP_INIT_HDC); break;
+                case BDEV_HDC:  path_boot(MCP_INIT_HDC); break;
+                default:        path_boot(0); break;
+            }
 
             DEBUG("Execute startup file on boot device (if present)");
             switch (device) {
