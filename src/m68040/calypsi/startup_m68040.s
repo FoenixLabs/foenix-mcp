@@ -473,14 +473,30 @@ h_trap_15:
 
             rte                     ; Return to the caller
 
-; 2.1.0: sys_proc_elevate is refused (ERR_NOT_SUPPORTED, -37). It set the supervisor bit in the
-; caller's saved status register, but the caller then went on with the supervisor stack instead
-; of its own (its return addresses and variables are on its user stack), so it crashed at once.
-; Until a full version (the program's stack as supervisor stack, as Super() on the Atari) the
-; program stays in user mode; privileged work goes through system calls (sys_int_enable_all, ...).
+; sys_proc_elevate: the program goes on in supervisor mode, on its own stack (as Super() on the
+; Atari). Input: d0 = $43. Output: d0 = 0; the caller's other registers unchanged.
+;
+; History: before 2.1.0 this set the supervisor bit in the caller's saved status register and
+; returned. The caller then went on with the MCP's supervisor stack instead of its own, so a C
+; program crashed at once; a program that set its own stack right after it (SpaceCadet's pinball:
+; "moveq #$43,d0 / moveq #$43,d1 / trap #15 / move usp,a2 / ... / lea stack,a7") still ran. 2.1.0
+; refused the call (ERR_NOT_SUPPORTED), which broke such programs. 2.2.0: the return frame is
+; moved to the program's stack, which becomes the supervisor stack, so both kinds work. The USP
+; keeps pointing at the program's stack (pinball reads argc / argv through it). The MCP's own
+; stack is left alone: sys_exit and the program's end go back to it through proc_return_point.
 h_trap_elev:
-            move.l #-37,d0          ; ERR_NOT_SUPPORTED
-            rte
+            move.l a0,-(a7)         ; Keep a0; the TRAP frame is now at 4(a7): SR, PC, format word
+            move.l usp,a0           ; The program's stack
+            move.w (10,a7),-(a0)    ; Copy the frame to it: the format / vector word,
+            move.l (6,a7),-(a0)     ; the return address,
+            move.w (4,a7),-(a0)     ; and the status register,
+            ori.w #0x2000,(a0)      ; with the supervisor bit set
+            move.l a0,d0            ; Where the new frame is
+            move.l (a7)+,a0         ; The caller's a0 back
+            addq.l #8,a7            ; The old frame is not used (the MCP's stack as it was)
+            move.l d0,a7            ; The program's stack is the supervisor stack from now on
+            moveq #0,d0             ; Result: 0
+            rte                     ; Back to the program, in supervisor mode, on its own stack
 
 ;
 ; Jump into a user mode code

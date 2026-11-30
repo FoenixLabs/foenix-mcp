@@ -142,7 +142,7 @@ make                              # every library in lib/, and test/sdktest.pgz
 - `sys_fsys_stat`
 - the clock and the screen size
 - text in the top bar
-- `sys_proc_elevate` (refused in 2.1.0)
+- `sys_proc_elevate` (2.2.0: the program goes on in supervisor mode; refused in 2.1.x)
 - a file written and read with `fopen`
 - SDRAM blocks (`sys_mem_info`, `sys_mem_alloc`, `sys_mem_free`); it leaves
   one block for the MCP to free at the end, so `TEST SDRAM` afterwards shows

@@ -476,9 +476,19 @@ h_trap_15:
 
             rte                         ; Return to the caller
 
-; 2.1.0: sys_proc_elevate is refused (ERR_NOT_SUPPORTED, -37): the caller went on with the
-; supervisor stack instead of its own and crashed; see the Calypsi version
-h_trap_elev move.l #-37,d0              ; ERR_NOT_SUPPORTED
+; 2.2.0: sys_proc_elevate: the program goes on in supervisor mode, on its own stack; see the
+; Calypsi version (calypsi/startup_m68040.s) for why
+h_trap_elev move.l a0,-(a7)             ; Keep a0; the TRAP frame is now at 4(a7)
+            move.l usp,a0               ; The program's stack
+            move.w (10,a7),-(a0)        ; Copy the frame to it: format / vector word,
+            move.l (6,a7),-(a0)         ; return address,
+            move.w (4,a7),-(a0)         ; status register,
+            ori.w #$2000,(a0)           ; with the supervisor bit set
+            move.l a0,d0                ; Where the new frame is
+            move.l (a7)+,a0             ; The caller's a0 back
+            addq.l #8,a7                ; Drop the old frame
+            move.l d0,a7                ; The program's stack is the supervisor stack now
+            moveq #0,d0                 ; Result: 0
             rte
 
 ;

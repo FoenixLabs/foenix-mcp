@@ -150,7 +150,7 @@ int main(int argc, char * argv[]) {
     /* The top bar, new in 2.1.0 */
     show_result("sys_txt_topbar", sys_txt_topbar(0, "SDK test"));
 
-    /* Elevate is refused in 2.1.0 */
+    /* Elevate: 0 in 2.2.0 (the rest of the test then runs in supervisor mode), -37 in 2.1.x */
     show_result("sys_proc_elevate", sys_proc_elevate());
 
     /* stdio goes through the same system calls (Calypsi's stubs call sys_fsys_open, ...) */
