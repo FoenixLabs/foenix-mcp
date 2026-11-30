@@ -23,6 +23,7 @@
 #include "snd/codec.h"
 #include "utilities.h"
 #include "path.h"
+#include "mmu.h"
 #include "vicky_general.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
@@ -412,6 +413,45 @@ static short path_cmd_get(short channel) {
 static short cli_path_set(short channel, const char * value) {
     print(channel, "USAGE: SET PATH ADD <folder> | SET PATH REMOVE <folder> | SET PATH CLEAR\n");
     return ERR_BAD_ARGUMENT;
+}
+
+/*
+ * 2.2.0: SET MMU ON|OFF - use the MMU's page tables or not (an MMU build only, see mmu.c)
+ *
+ * Input:  channel = the console, for messages; value = ON or OFF (any case)
+ * Output: 0, ERR_GENERAL for another value, ERR_NOT_SUPPORTED when this MCP has no MMU tables
+ *
+ * OFF switches the tables off (TC = 0): programs then run as on an MCP without MMU, for an older
+ * program that the protection stops.
+ */
+static short cli_mmu_set(short channel, const char * value) {
+    short on;
+    short result;
+
+    if (strcicmp(value, "ON") == 0) {
+        on = 1;
+    } else if (strcicmp(value, "OFF") == 0) {
+        on = 0;
+    } else {
+        print(channel, "USAGE: SET MMU ON|OFF\n");
+        return ERR_GENERAL;
+    }
+    result = mmu_switch(on);
+    if (result == ERR_NOT_SUPPORTED) {
+        print(channel, "This MCP has no MMU (not an MMU build, or no SDRAM for its tables).\n");
+    }
+    return result;
+}
+
+/*
+ * 2.2.0: GET MMU - ON, OFF, or NONE when this MCP has no MMU tables
+ * Input:  channel = not used; value, size = where to put the text
+ * Output: 0
+ */
+static short cli_mmu_get(short channel, char * value, short size) {
+    (void)channel;
+    strncpy(value, !mmu_built() ? "NONE" : (mmu_is_on() ? "ON" : "OFF"), size);
+    return 0;
 }
 
 short cli_cmd_set(short channel, int argc, const char * argv[]) {
@@ -1226,6 +1266,7 @@ void cli_set_init() {
         cli_set_register("SCREEN", "SCREEN <0 - 1> -- set the channel number to use for interactions", cli_screen_set, cli_screen_get);
     }
 
+    cli_set_register("MMU", "MMU ON|OFF -- use the 68040 MMU to protect the MCP from programs (OFF: as without MMU)", cli_mmu_set, cli_mmu_get);
     cli_set_register("PATH", "PATH ADD|REMOVE <folder>, PATH CLEAR -- where programs are looked for (GET PATH, VI PATH)", cli_path_set, 0);
     cli_set_register("SHELL", "SHELL <path> -- set the path for the command processor shell", cli_shell_set, cli_shell_get);
     cli_set_register("TIME", "TIME HH:MM:SS -- set the time in the realtime clock", cli_time_set, cli_time_get);

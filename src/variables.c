@@ -74,10 +74,13 @@ short var_set_value(p_var_entry entry, const char * value) {
     if (entry->value) {
         // Return the old value, if there is one
         free(entry->value);
+        entry->value = 0;           /* 2.2.0: not left pointing at freed memory if malloc fails */
     }
 
     if (value != 0) {
-        entry->value = malloc(strlen(value));
+        /* 2.2.0: + 1 for the closing 0 (strcpy writes it; one byte too few overwrote the next
+           heap block's bookkeeping) */
+        entry->value = malloc(strlen(value) + 1);
         if (entry->value == 0) {
             return ERR_OUT_OF_MEMORY;
         }
@@ -120,9 +123,10 @@ short var_set(const char *name, const char *value) {
         entry->value = 0;
         entry->name = 0;
 
-        // Make a copy of the name
-        entry->name = malloc(strlen(name));
+        // Make a copy of the name (2.2.0: + 1 for the closing 0)
+        entry->name = malloc(strlen(name) + 1);
         if (entry->name == 0) {
+            free(entry);                /* 2.2.0: was left behind */
             return ERR_OUT_OF_MEMORY;
         }
         strcpy(entry->name, name);
@@ -130,6 +134,8 @@ short var_set(const char *name, const char *value) {
         // try to set the value
         result = var_set_value(entry, value);
         if (result) {
+            free(entry->name);          /* 2.2.0: the entry is not in the list: give it back */
+            free(entry);
             return result;
         }
 

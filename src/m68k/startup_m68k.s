@@ -13,6 +13,7 @@
             xdef _cache_flush
             xdef _cache_data_off
             xdef _cache_get_cacr
+            xdef _cache_hw_restore
 
 ;
 ; Interrupt registers for A2560U and U+
@@ -419,6 +420,7 @@ _restart_cli:
 _cache_hw_enable:
 _cache_flush:
 _cache_data_off:
+_cache_hw_restore:                      ; 2.2.0: after a program (no caches, no TTRs: nothing to do)
             rts
 _cache_get_cacr:
             moveq   #0,d0

@@ -24,6 +24,7 @@
 #include "path.h"
 #include "cli/cli.h"
 #include "cache.h"
+#include "mmu.h"
 
 static const long k_default_stack = 0x00010000;     /* For now... we're just going to put the user stack under 0x00010000 */
 static int g_proc_result;
@@ -199,8 +200,10 @@ short proc_run(const char * path, int argc, char * argv[]) {
 
             /* 2.1.0: the sockets the program leaves open are closed when it ends */
             net_program_start();
+            mmu_restore();              /* 2.2.0: the MMU as the MCP wants it, whatever ran before */
             proc_exec(start, k_default_stack, argc, argv);
             cache_restore();            /* 2.2.0: the MCP's caches and TTRs, whatever the program did */
+            mmu_restore();              /* 2.2.0: and the MMU's root pointers and TC */
             mem_program_end();          /* 2.2.0: the SDRAM blocks it did not keep are freed */
             net_program_end();
 

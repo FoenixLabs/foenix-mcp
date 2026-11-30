@@ -147,6 +147,7 @@ ifeq ("$(CACHE)","1")
  DEFINES := $(DEFINES) -DCACHE_ON
 endif
 
+
 INCLUDES = -I. -I$(CURDIR)/include -I$(CURDIR)
 ifeq ($(OS),Windows_NT)
  INCLUDES := $(subst /,$(SEP),$(INCLUDES))
@@ -160,6 +161,18 @@ endif
 # again. COMPILER=vbcc still builds with VBCC, as before 2.1.0.
 # Switching COMPILER needs a clean build: make ... clean first (the .o files have the same names).
 COMPILER ?= calypsi
+
+# 2.2.0: the 68040 MMU (src/mmu.c) protects the MCP from programs. It is in every Calypsi build for
+# a 68040 machine (UNIT=a2560k); MMU=0 leaves it out (as before 2.2.0). On the running MCP,
+# SET MMU OFF switches it off. Other builds have no MMU: MMU=1 there stops with a message.
+# Switching MMU needs a clean build: make ... clean first.
+ifeq ("$(CPU)$(COMPILER)","m68040calypsi")
+ ifneq ("$(MMU)","0")
+  DEFINES := $(DEFINES) -DMMU_ON
+ endif
+else ifeq ("$(MMU)","1")
+ $(error MMU=1 needs the Calypsi build of a 68040 machine (UNIT=a2560k); this is CPU=$(CPU) COMPILER=$(COMPILER))
+endif
 ifeq ($(CPU),w65816)
 	TOOLCHAIN = calypsi
 else ifeq ($(COMPILER),calypsi)
