@@ -1,6 +1,7 @@
-/** @file txt_a2560u.c
+/**
+ * @file txt_a2560u.c
  *
- * Text screen driver for A2560U
+ * The text screen driver for the A2560U: see txt_a2560u.h.
  */
 
 #include <string.h>
@@ -35,9 +36,7 @@ const unsigned short a2560u_a_lut[] = {
     0xFFFF, 0xFFFF  // White
 };
 
-/*
- * Driver level variables for the screen
- */
+/* The driver's state */
 
 unsigned char a2560u_enable_set_sizes;    /* Flag to enable set_sizes to actually do its computation */
 t_txt_capabilities a2560u_caps;           /* The capabilities of Channel A */
@@ -59,20 +58,21 @@ short a2560u_border_height;               /* Height of the border on one side */
 unsigned char a2560u_color;               /* The current color */
 unsigned long msr_shadow;                 /* A shadow register for the Master Control Register */
 
-/**
- * Gets the description of a screen's capabilities
- *
- * @return a pointer to the read-only description (0 on error)
+/*
+ * The driver functions. Each does what the txt_xxx function it is named after does
+ * (txt_screen.h), for the A2560U's screen, without the screen number.
  */
+
+/* txt_a2560u_get_capabilities - txt_get_capabilities */
 const p_txt_capabilities txt_a2560u_get_capabilities() {
     return &a2560u_caps;
 }
 
-/**
- * Calculate the size of the text screen in rows and columns so that
- * the kernel printing routines can work correctly.
+/*
+ * txt_a2560u_set_sizes - txt_setsizes
  *
- * NOTE: this should be called whenever the VKY3 registers are changed
+ * Called whenever the channel's VICKY registers change: the kernel's printing needs the right
+ * number of rows and columns.
  */
 static void txt_a2560u_set_sizes() {
     TRACE("txt_a2560u_set_sizes");
@@ -105,12 +105,7 @@ static void txt_a2560u_set_sizes() {
     }
 }
 
-/**
- * Get the display resolutions
- *
- * @param text_size the size of the screen in visible characters (may be null)
- * @param pixel_size the size of the screen in pixels (may be null)
- */
+/* txt_a2560u_get_sizes - txt_get_sizes */
 static void txt_a2560u_get_sizes(p_extent text_size, p_extent pixel_size) {
     if (text_size) {
         text_size->width = a2560u_visible_size.width;
@@ -123,13 +118,7 @@ static void txt_a2560u_get_sizes(p_extent text_size, p_extent pixel_size) {
     }
 }
 
-/**
- * Set the display mode for the screen
- *
- * @param mode a bitfield of desired display mode options
- *
- * @return 0 on success, any other number means the mode is invalid for the screen
- */
+/* txt_a2560u_set_mode - txt_set_mode */
 static short txt_a2560u_set_mode(short mode) {
     /* Turn off anything not set */
     uint32_t old_msr = *MasterControlReg_A;
@@ -165,14 +154,7 @@ static short txt_a2560u_set_mode(short mode) {
     }
 }
 
-/**
- * Set the display resolution of the screen
- *
- * @param width the desired horizontal resolution in pixels
- * @param height the desired veritical resolution in pixels
- *
- * @return 0 on success, any other number means the resolution is unsupported
- */
+/* txt_a2560u_set_resolution - txt_set_resolution */
 static short txt_a2560u_set_resolution(short width, short height) {
     // If no size specified, set it based on the DIP switch
     if ((width == 0) || (height == 0)) {
@@ -196,7 +178,6 @@ static short txt_a2560u_set_resolution(short width, short height) {
         a2560u_resolution.width = width;
         a2560u_resolution.height = height;
 
-        // Recalculate the size of the screen
         txt_a2560u_set_sizes();
 
         *MasterControlReg_A = msr_shadow;
@@ -207,7 +188,6 @@ static short txt_a2560u_set_resolution(short width, short height) {
         a2560u_resolution.width = width;
         a2560u_resolution.height = height;
 
-        // Recalculate the size of the screen
         txt_a2560u_set_sizes();
 
         *MasterControlReg_A = msr_shadow;
@@ -218,7 +198,6 @@ static short txt_a2560u_set_resolution(short width, short height) {
         a2560u_resolution.width = width;
         a2560u_resolution.height = height;
 
-        // Recalculate the size of the screen
         txt_a2560u_set_sizes();
 
         *MasterControlReg_A = msr_shadow;
@@ -230,12 +209,7 @@ static short txt_a2560u_set_resolution(short width, short height) {
     }
 }
 
-/**
- * Set the size of the border of the screen (if supported)
- *
- * @param width the horizontal size of one side of the border (0 - 32 pixels)
- * @param height the vertical size of one side of the border (0 - 32 pixels)
- */
+/* txt_a2560u_set_border - txt_set_border */
 static void txt_a2560u_set_border(short width, short height) {
     if ((width > 0) || (height > 0)) {
         a2560u_border_width = width;
@@ -247,28 +221,15 @@ static void txt_a2560u_set_border(short width, short height) {
         *BorderControlReg = 0;
     }
 
-    // Recalculate the size of the screen
     txt_a2560u_set_sizes();
 }
 
-/**
- * Set the size of the border of the screen (if supported)
- *
- * @param red the red component of the color (0 - 255)
- * @param green the green component of the color (0 - 255)
- * @param blue the blue component of the color (0 - 255)
- */
+/* txt_a2560u_set_border_color - txt_set_border_color */
 static void txt_a2560u_set_border_color(unsigned char red, unsigned char green, unsigned char blue) {
     *BorderColorReg = (unsigned long)(((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 }
 
-/**
- * Load a font as the current font for the screen
- *
- * @param width width of a character in pixels
- * @param height of a character in pixels
- * @param data pointer to the raw font data to be loaded
- */
+/* txt_a2560u_set_font - txt_set_font */
 static short txt_a2560u_set_font(short width, short height, const unsigned char * data) {
     if (width == 8 && height == 8) {
         int i;
@@ -283,7 +244,6 @@ static short txt_a2560u_set_font(short width, short height, const unsigned char 
             VICKY_TXT_FONT_A[i] = data[i];
         }
 
-        // Recalculate the size of the screen
         txt_a2560u_set_sizes();
 
         return 0;
@@ -293,22 +253,12 @@ static short txt_a2560u_set_font(short width, short height, const unsigned char 
     }
 }
 
-/**
- * Set the appearance of the cursor
- *
- * @param enable 0 to hide, any other number to make visible
- * @param rate the blink rate for the cursor (0=1s, 1=0.5s, 2=0.25s, 3=1/5s)
- * @param c the character in the current font to use as a cursor
- */
+/* txt_a2560u_set_cursor - txt_set_cursor */
 static void txt_a2560u_set_cursor(short enable, short rate, char c) {
     *CursorControlReg = ((a2560u_color & 0xff) << 24) | ((c & 0xff) << 16) | ((rate & 0x03) << 1) | (enable & 0x01);
 }
 
-/**
- * Set if the cursor is visible or not
- *
- * @param enable 0 to hide, any other number to make visible
- */
+/* txt_a2560u_set_cursor_visible - txt_set_cursor_visible */
 static void txt_a2560u_set_cursor_visible(short enable) {
     if (enable) {
         *CursorControlReg |= 0x01;
@@ -317,13 +267,7 @@ static void txt_a2560u_set_cursor_visible(short enable) {
     }
 }
 
-/**
- * get the current region
- *
- * @param region pointer to a t_rect describing the rectangular region (using character cells for size and size)
- *
- * @return 0 on success, any other number means the region was invalid
- */
+/* txt_a2560u_get_region - txt_get_region */
 static short txt_a2560u_get_region(p_rect region) {
     region->origin.x = a2560u_region.origin.x;
     region->origin.y = a2560u_region.origin.y;
@@ -335,14 +279,7 @@ static short txt_a2560u_get_region(p_rect region) {
     return 0;
 }
 
-/**
- * Set a region to restrict further character display, scrolling, etc.
- * Note that a region of zero size will reset the region to the full size of the screen.
- *
- * @param region pointer to a t_rect describing the rectangular region (using character cells for size and size)
- *
- * @return 0 on success, any other number means the region was invalid
- */
+/* txt_a2560u_set_region - txt_set_region */
 static short txt_a2560u_set_region(const p_rect region) {
     DEBUG7("SET REGION %p x:%d, y:%d, w:%d, h:%d (visible:%d,%d)", region, region->origin.x, region->origin.y, region->size.width, region->size.height, a2560u_visible_size.width, a2560u_visible_size.height);
 
@@ -365,34 +302,29 @@ static short txt_a2560u_set_region(const p_rect region) {
     return 0;
 }
 
-/**
- * Get the default foreground and background colors for printing
- *
- * @param pointer to the foreground the Text LUT index of the new current foreground color (0 - 15)
- * @param pointer to the background the Text LUT index of the new current background color (0 - 15)
- */
+/* txt_a2560u_get_color - txt_get_color */
 static short txt_a2560u_get_color(unsigned char * foreground, unsigned char * background) {
     *foreground = (a2560u_color & 0xf0) >> 4;
     *background = a2560u_color & 0x0f;
     return 0;
 }
 
-/**
- * Set the default foreground and background colors for printing
- *
- * @param foreground the Text LUT index of the new current foreground color (0 - 15)
- * @param background the Text LUT index of the new current background color (0 - 15)
- */
+/* txt_a2560u_set_color - txt_set_color */
 static short txt_a2560u_set_color(unsigned char foreground, unsigned char background) {
     a2560u_color = ((foreground & 0x0f) << 4) + (background & 0x0f);
     return 0;
 }
 
 
-/* This works around a bug in the A2560U's FPGA where reading bytes of text memory
- * (possibly color as well ?) are inverted. Ie if the memory contains AB, A being on an
- * even address,  then when reading A you'll get B and reading B you'll get A. This
- * functions can be removed if the FPGA is corrected. */
+/*
+ * read_swapped_byte - read a byte of text memory on the A2560U
+ * Input:  addr = the byte
+ * Output: its value
+ *
+ * The A2560U's FPGA swaps the two bytes of a word when they are read one at a time (memory AB,
+ * A on the even address: reading A gives B and the other way round); maybe colour memory too.
+ * This can go when the FPGA is corrected.
+ */
 static char read_swapped_byte(const uint8_t *addr) {
     if ((long)addr & 1) {
         uint16_t w = *(uint16_t*)(addr-1);
@@ -404,13 +336,7 @@ static char read_swapped_byte(const uint8_t *addr) {
     }
 }
 
-/**
- * Scroll the text in the current region
- *
- * @param screen the number of the text device
- * @param horizontal the number of columns to scroll (negative is left, positive is right)
- * @param vertical the number of rows to scroll (negative is down, positive is up)
- */
+/* txt_a2560u_scroll - txt_scroll */
 static void txt_a2560u_scroll(short horizontal, short vertical) {
     short x, x0, x1, x2, x3, dx;
     short y, y0, y1, y2, y3, dy;
@@ -501,12 +427,7 @@ static void txt_a2560u_scroll(short horizontal, short vertical) {
     }
 }
 
-/**
- * Fill the current region with a character in the current color
- *
- * @param screen the number of the text device
- * @param c the character to fill the region with
- */
+/* txt_a2560u_fill - txt_fill */
 static void txt_a2560u_fill(char c) {
     int x;
     int y;
@@ -521,15 +442,7 @@ static void txt_a2560u_fill(char c) {
     }
 }
 
-/**
- * Set the position of the cursor to (x, y) relative to the current region
- * If the (x, y) coordinate is outside the region, it will be clipped to the region.
- * If y is greater than the height of the region, the region will scroll until that relative
- * position would be within view.
- *
- * @param x the column for the cursor
- * @param y the row for the cursor
- */
+/* txt_a2560u_set_xy - txt_set_xy */
 static void txt_a2560u_set_xy(short x, short y) {
     /* Make sure X is within range for the current region... "print" a newline if not */
     if (x < 0) {
@@ -554,22 +467,13 @@ static void txt_a2560u_set_xy(short x, short y) {
     *CursorPositionReg = (((a2560u_region.origin.y + y) & 0xffff) << 16) | ((a2560u_region.origin.x + x) & 0xffff);
 }
 
-/**
- * Get the position of the cursor (x, y) relative to the current region
- *
- * @param screen the number of the text device
- * @param position pointer to a t_point record to fill out
- */
+/* txt_a2560u_get_xy - txt_get_xy */
 static void txt_a2560u_get_xy(p_point position) {
     position->x = a2560u_cursor.x;
     position->y = a2560u_cursor.y;
 }
 
-/**
- * Print a character to the current cursor position in the current color
- *
- * @param c the character to print
- */
+/* txt_a2560u_put - txt_put */
 static void txt_a2560u_put(char c) {
     short x;
     short y;
@@ -584,9 +488,7 @@ static void txt_a2560u_put(char c) {
     txt_a2560u_set_xy(a2560u_cursor.x + 1, a2560u_cursor.y);
 }
 
-/**
- * Initialize the screen
- */
+/* txt_a2560u_init - txt_init_screen */
 static void txt_a2560u_init() {
     char buffer[255];
     t_rect region;
@@ -669,11 +571,7 @@ DEBUG("txt_a2560u_init");
 
 static     t_txt_device device;
 
-/**
- * Initialize and install the driver
- *
- * @return 0 on success, any other number is an error
- */
+/* txt_a2560u_install: see txt_a2560u.h */
 short txt_a2560u_install() {
     t_txt_device device;
 
