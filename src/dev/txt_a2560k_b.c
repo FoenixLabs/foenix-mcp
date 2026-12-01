@@ -19,28 +19,28 @@ extern const unsigned char BM437_IBM_Model3_Alt4[];
 
 /* Default text color lookup table values (AARRGGBB) */
 const unsigned long a2560k_b_lut[VKY3_B_LUT_SIZE] = {
-    0xFF000000,	// Black (transparent) - 0x00
-	0xFF800000, // Mid-Tone Red - 0x01
-	0xFF008000, // Mid-Tone Green - 0x02
-	0xFF808000, // Mid-Tone Yellow - 0x03
-	0xFF000080, // Mid-Tone Blue - 0x04
-	0xFFAA5500, // Mid-Tone Orange - 0x05
-	0xFF008080, // Mid-Tone Cian - 0x06
-	0xFF808080, // 50% Grey - 0x07
+    0xFF000000, // Black (transparent) - 0x00
+    0xFF800000, // Mid-Tone Red - 0x01
+    0xFF008000, // Mid-Tone Green - 0x02
+    0xFF808000, // Mid-Tone Yellow - 0x03
+    0xFF000080, // Mid-Tone Blue - 0x04
+    0xFFAA5500, // Mid-Tone Orange - 0x05
+    0xFF008080, // Mid-Tone Cian - 0x06
+    0xFF808080, // 50% Grey - 0x07
 /* 2.2.0: "#if MODEL_FOENIX_A2560X" was always true (it does not compare MODEL), so every machine had the
  * A2560X's near-black colour 8 ("bright black", ESC[90m). Now only the A2560X has it. */
 #if MODEL == MODEL_FOENIX_A2560X
     0xFF202020, // Dark Grey
 #else
-	0xFF555555, // Dark Grey
+    0xFF555555, // Dark Grey
 #endif
     0xFFFF0000, // Bright Red - 0x09
-	0xFF55FF55, // Bright Green - 0x0A
-	0xFFFFFF55, // Bright Yellow - 0x0B
-	0xFF5555FF, // Bright Blue - 0x0C
-	0xFFFF7FFF, // Bright Orange - 0x0D
-	0xFF55FFFF, // Bright Cyan - 0x0E
-	0xFFFFFFFF 	// White - 0x0F
+    0xFF55FF55, // Bright Green - 0x0A
+    0xFFFFFF55, // Bright Yellow - 0x0B
+    0xFF5555FF, // Bright Blue - 0x0C
+    0xFFFF7FFF, // Bright Orange - 0x0D
+    0xFF55FFFF, // Bright Cyan - 0x0E
+    0xFFFFFFFF  // White - 0x0F
 };
 
 /*

@@ -7,18 +7,18 @@
 #ifndef __GABE_A2560K_H
 #define __GABE_A2560K_H
 
-#define GABE_CTRL_REG		((volatile unsigned int *)0xFEC00000)
-#define POWER_ON_LED		0x00000001
-#define SDCARD_LED			0x00000002
-#define BUZZER_CONTROL		0x00000010
-#define MANUAL_RESET		0x00008000		// Make sure the word "DEAD" is written in GABE_RESET_ID
+#define GABE_CTRL_REG       ((volatile unsigned int *)0xFEC00000)
+#define POWER_ON_LED        0x00000001
+#define SDCARD_LED          0x00000002
+#define BUZZER_CONTROL      0x00000010
+#define MANUAL_RESET        0x00008000      // Make sure the word "DEAD" is written in GABE_RESET_ID
 
-#define GABE_LFSR_REG0		((volatile unsigned int *)0xFEC00004)
+#define GABE_LFSR_REG0      ((volatile unsigned int *)0xFEC00004)
 
-#define RGB_LED			    ((volatile unsigned int *)0xFEC00008)    // Writing Only - A2560K Only - 0x__RRGGBB
-#define GABE_LFSR_STATDATA	((volatile unsigned int *)0xFEC00008)    // Read Only
+#define RGB_LED             ((volatile unsigned int *)0xFEC00008)    // Writing Only - A2560K Only - 0x__RRGGBB
+#define GABE_LFSR_STATDATA  ((volatile unsigned int *)0xFEC00008)    // Read Only
 
-#define GABE_SUBVER_ID	    ((volatile unsigned int *)0xFEC0000C)    // Subversion[31:16], Machine ID[3:2] - Read Only
+#define GABE_SUBVER_ID      ((volatile unsigned int *)0xFEC0000C)    // Subversion[31:16], Machine ID[3:2] - Read Only
 #define GABE_CPU_ID_MASK    0x0000FF00
 #define GABE_CPU_SPD_MASK   0x000000E0
 #define GABE_ID_MASK        0x0000000C

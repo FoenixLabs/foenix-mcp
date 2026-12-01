@@ -830,8 +830,8 @@ short con_has_input(p_channel chan) {
                 c = con_kbd_getc();         /* 2.1.0: built-in keyboard, PS/2, COM1 */
     #endif
     #else
-    #ifdef KBD_POLLED  
-              c = kbd_getc_poll();      
+    #ifdef KBD_POLLED
+              c = kbd_getc_poll();
     #else
                 c = kbd_getc();
     #endif

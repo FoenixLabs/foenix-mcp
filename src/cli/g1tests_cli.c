@@ -244,7 +244,7 @@ static short g1t_blit_cmd(short ch, int argc, const char * argv[])
         sprintf(m, "  %s: %lu KB in %d s = %lu.%lu MB/s written\n", sp[mode], kb, (int)secs, mbs10 / 10, mbs10 % 10);
         print(ch, m);
         if (mode == 21 || mode == 22) {
-            unsigned long sps = secs ? (w[1] / 2 / (unsigned long)secs) : 0;	/* KB / 512 x 256 = KB / 2 */
+            unsigned long sps = secs ? (w[1] / 2 / (unsigned long)secs) : 0;    /* KB / 512 x 256 = KB / 2 */
             sprintf(m, "  = %lu sprites/s\n", sps);
             print(ch, m);
         }

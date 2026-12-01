@@ -43,97 +43,97 @@ static u32 rr(u32 lo, u32 hi) { return lo + rnd() % (hi - lo + 1); }
 
 static u32 start_and_wait(u32 ctrl)
 {
-	u32 st;
-	G(0x00) = ctrl | 1;
-	do st = G(0x20); while (st & 1);
-	return st;
+    u32 st;
+    G(0x00) = ctrl | 1;
+    do st = G(0x20); while (st & 1);
+    return st;
 }
 
 static void setregs(u32 fill, u32 src, u32 dst, u32 size, u32 xs, u32 ys, u32 ss, u32 ds)
 {
-	G(0x04) = fill; G(0x08) = src; G(0x0C) = dst; G(0x10) = size; G(0x14) = xs; G(0x18) = ys;
-	G(0x1C) = (ds << 16) | (ss & 0xFFFF);
+    G(0x04) = fill; G(0x08) = src; G(0x0C) = dst; G(0x10) = size; G(0x14) = xs; G(0x18) = ys;
+    G(0x1C) = (ds << 16) | (ss & 0xFFFF);
 }
 
 static void directed(void)
 {
-	u32 ok = 0, st, i, c1 = 0;
-	/* 1. destination in the gap between VRAM B and the SDRAM ($00C0_0000): ERROR, no memory cycle */
-	setregs(0x11223344, 0, 0x00C00000, 64, 0, 0, 0, 0);
-	st = start_and_wait(0x14);                              /* 32-bit fill */
-	if ((st & 0xE) == 0x6) ok |= 1;
-	/* 2. ABORT a 4 MB copy */
-	setregs(0, SRCA, DSTA, 0x400000, 0, 0, 0, 0);
-	G(0x00) = 1;
-	for (i = 0; i < 2000; i++) { u32 c = G(0x24); if (c != 0 && c < 0x400000) c1 = 1; }
-	G(0x00) = 0x80000000UL;
-	do st = G(0x20); while (st & 1);
-	if ((st & 0xE) == 0xA) ok |= 2;
-	if (c1) ok |= 4;
-	R(0x3C) = ok;
+    u32 ok = 0, st, i, c1 = 0;
+    /* 1. destination in the gap between VRAM B and the SDRAM ($00C0_0000): ERROR, no memory cycle */
+    setregs(0x11223344, 0, 0x00C00000, 64, 0, 0, 0, 0);
+    st = start_and_wait(0x14);                              /* 32-bit fill */
+    if ((st & 0xE) == 0x6) ok |= 1;
+    /* 2. ABORT a 4 MB copy */
+    setregs(0, SRCA, DSTA, 0x400000, 0, 0, 0, 0);
+    G(0x00) = 1;
+    for (i = 0; i < 2000; i++) { u32 c = G(0x24); if (c != 0 && c < 0x400000) c1 = 1; }
+    G(0x00) = 0x80000000UL;
+    do st = G(0x20); while (st & 1);
+    if ((st & 0xE) == 0xA) ok |= 2;
+    if (c1) ok |= 4;
+    R(0x3C) = ok;
 }
 
 /* the area of bank b for a source (lower half) or a destination (upper half): base, span */
 static void area(u32 b, u32 dst, u32 *base, u32 *span)
 {
-	switch (b) {
-	case 0:  *base = dst ? DSTA : SRCA; *span = 0x300000; break;
-	case 1:  *base = SRAMA + (dst ? 0x100000 : 0); *span = 0xC0000; break;
-	case 2:  *base = VRAMA + (dst ? 0x180000 : 0); *span = 0x140000; break;
-	default: *base = VRAMB + (dst ? 0x100000 : 0); *span = 0xC0000; break;
-	}
+    switch (b) {
+    case 0:  *base = dst ? DSTA : SRCA; *span = 0x300000; break;
+    case 1:  *base = SRAMA + (dst ? 0x100000 : 0); *span = 0xC0000; break;
+    case 2:  *base = VRAMA + (dst ? 0x180000 : 0); *span = 0x140000; break;
+    default: *base = VRAMB + (dst ? 0x100000 : 0); *span = 0xC0000; break;
+    }
 }
 
 static void check_one(u32 n)
 {
-	u32 two_d = rnd() & 1, fill = (rnd() % 5) == 0, mir = (rnd() % 3) == 0, sy = rnd() & 1, dy = rnd() & 1;
-	u32 w = rr(0, 2), ps = w == 0 ? 1 : w == 1 ? 2 : 4, fv = rnd();
-	u32 size = (rnd() & 3) ? rr(1, 6000) : rr(1, 40), xs = (rnd() & 3) ? rr(1, 2600) : rr(1, 20), ys = rr(1, 12);
-	u32 ss = xs + rr(0, 64), ds = xs + rr(0, 64), ten = (rnd() & 3) ? 0 : rr(1, 255);
-	u32 sb = rnd() & 3, db = rnd() & 3, base, span;
-	u32 X, Y, src, dst, slo, shi, dlo, dhi, a, j, p, ovl = 0, ctrl;
-	volatile u8 *m = (volatile u8 *)0;
-	if (fill) mir = 0;
-	if (mir) { size -= size % ps; xs -= xs % ps; if (!size) size = ps; if (!xs) xs = ps; if (ss < xs) ss = xs; if (ds < xs) ds = xs; }
-	X = two_d ? xs : size;
-	Y = two_d ? ys : 1;
-	area(sb, 0, &base, &span); src = base + rr(64, span - 0x20000);
-	area(db, 1, &base, &span); dst = base + rr(64, span - 0x20000);
-	if ((rnd() % 8) == 0) {                                 /* overlapping plain copy inside one bank */
-		fill = 0; mir = 0; sy = 0; dy = 0; ds = ss; ovl = 1; db = sb;
-		dst = (rnd() & 1) ? src + rr(1, 300) : src - rr(1, 300);
-	}
-	slo = src; shi = src + (Y - 1) * ss + X - 1;
-	dlo = dst - 64; dhi = dst + (Y - 1) * ds + X - 1 + 64;
-	/* snapshot of the source, the destination window as it is now, then the expected result */
-	if (!fill) for (a = slo; a <= shi; a++) m[SNAP + a - slo] = m[a];
-	for (a = dlo; a <= dhi; a++) m[EXP + a - dlo] = m[a];
-	for (j = 0; j < Y; j++) for (p = 0; p < X; p++) {
-		u32 da = dst + j * ds + p;
-		u8 b;
-		if (fill) b = ps == 1 ? (u8)fv : ps == 2 ? ((da & 1) ? (u8)fv : (u8)(fv >> 8)) : (u8)(fv >> (8 * (3 - (da & 3))));
-		else {
-			u32 sj = (sy ^ dy) ? Y - 1 - j : j;
-			u32 sp = mir ? (X / ps - 1 - p / ps) * ps + p % ps : p;
-			b = m[SNAP + sj * ss + sp];
-		}
-		m[EXP + da - dlo] = b;
-	}
-	setregs(fv, src, dst, size, xs, ys, ss, ds);
-	ctrl = (ten << 16) | (dy << 9) | (sy << 7) | (mir << 6) | (w << 3) | (fill << 2) | (two_d << 1);
-	(void)start_and_wait(ctrl);
-	for (a = dlo; a <= dhi; a++) if (m[a] != m[EXP + a - dlo]) {
-		if (R(0x0C) == 0) {
-			R(0x14) = n; R(0x18) = a; R(0x1C) = m[a]; R(0x20) = m[EXP + a - dlo]; R(0x24) = ctrl; R(0x28) = src;
-			R(0x2C) = dst; R(0x30) = two_d ? xs : size; R(0x34) = ys; R(0x38) = (ds << 16) | ss;
-		}
-		R(0x0C) = R(0x0C) + 1;
-		break;
-	}
-	if (two_d) R(0x40) = R(0x40) + 1;
-	if (fill) R(0x44) = R(0x44) + 1; else if (mir) R(0x48) = R(0x48) + 1;
-	if (ovl) R(0x4C) = R(0x4C) + 1;
-	R(0x54 + 4 * ((fill ? db : sb) * 4 + db)) = R(0x54 + 4 * ((fill ? db : sb) * 4 + db)) + 1;
+    u32 two_d = rnd() & 1, fill = (rnd() % 5) == 0, mir = (rnd() % 3) == 0, sy = rnd() & 1, dy = rnd() & 1;
+    u32 w = rr(0, 2), ps = w == 0 ? 1 : w == 1 ? 2 : 4, fv = rnd();
+    u32 size = (rnd() & 3) ? rr(1, 6000) : rr(1, 40), xs = (rnd() & 3) ? rr(1, 2600) : rr(1, 20), ys = rr(1, 12);
+    u32 ss = xs + rr(0, 64), ds = xs + rr(0, 64), ten = (rnd() & 3) ? 0 : rr(1, 255);
+    u32 sb = rnd() & 3, db = rnd() & 3, base, span;
+    u32 X, Y, src, dst, slo, shi, dlo, dhi, a, j, p, ovl = 0, ctrl;
+    volatile u8 *m = (volatile u8 *)0;
+    if (fill) mir = 0;
+    if (mir) { size -= size % ps; xs -= xs % ps; if (!size) size = ps; if (!xs) xs = ps; if (ss < xs) ss = xs; if (ds < xs) ds = xs; }
+    X = two_d ? xs : size;
+    Y = two_d ? ys : 1;
+    area(sb, 0, &base, &span); src = base + rr(64, span - 0x20000);
+    area(db, 1, &base, &span); dst = base + rr(64, span - 0x20000);
+    if ((rnd() % 8) == 0) {                                 /* overlapping plain copy inside one bank */
+        fill = 0; mir = 0; sy = 0; dy = 0; ds = ss; ovl = 1; db = sb;
+        dst = (rnd() & 1) ? src + rr(1, 300) : src - rr(1, 300);
+    }
+    slo = src; shi = src + (Y - 1) * ss + X - 1;
+    dlo = dst - 64; dhi = dst + (Y - 1) * ds + X - 1 + 64;
+    /* snapshot of the source, the destination window as it is now, then the expected result */
+    if (!fill) for (a = slo; a <= shi; a++) m[SNAP + a - slo] = m[a];
+    for (a = dlo; a <= dhi; a++) m[EXP + a - dlo] = m[a];
+    for (j = 0; j < Y; j++) for (p = 0; p < X; p++) {
+        u32 da = dst + j * ds + p;
+        u8 b;
+        if (fill) b = ps == 1 ? (u8)fv : ps == 2 ? ((da & 1) ? (u8)fv : (u8)(fv >> 8)) : (u8)(fv >> (8 * (3 - (da & 3))));
+        else {
+            u32 sj = (sy ^ dy) ? Y - 1 - j : j;
+            u32 sp = mir ? (X / ps - 1 - p / ps) * ps + p % ps : p;
+            b = m[SNAP + sj * ss + sp];
+        }
+        m[EXP + da - dlo] = b;
+    }
+    setregs(fv, src, dst, size, xs, ys, ss, ds);
+    ctrl = (ten << 16) | (dy << 9) | (sy << 7) | (mir << 6) | (w << 3) | (fill << 2) | (two_d << 1);
+    (void)start_and_wait(ctrl);
+    for (a = dlo; a <= dhi; a++) if (m[a] != m[EXP + a - dlo]) {
+        if (R(0x0C) == 0) {
+            R(0x14) = n; R(0x18) = a; R(0x1C) = m[a]; R(0x20) = m[EXP + a - dlo]; R(0x24) = ctrl; R(0x28) = src;
+            R(0x2C) = dst; R(0x30) = two_d ? xs : size; R(0x34) = ys; R(0x38) = (ds << 16) | ss;
+        }
+        R(0x0C) = R(0x0C) + 1;
+        break;
+    }
+    if (two_d) R(0x40) = R(0x40) + 1;
+    if (fill) R(0x44) = R(0x44) + 1; else if (mir) R(0x48) = R(0x48) + 1;
+    if (ovl) R(0x4C) = R(0x4C) + 1;
+    R(0x54 + 4 * ((fill ? db : sb) * 4 + db)) = R(0x54 + 4 * ((fill ? db : sb) * 4 + db)) + 1;
 }
 
 
@@ -144,82 +144,82 @@ static void check_one(u32 n)
 #define D(k)    (g1t_d[(k)])
 static void simple(u32 t, u32 ctrl, u32 fill, u32 src, u32 dst, u32 n, u32 ps, u32 mir)
 {
-	volatile u8 *m = (volatile u8 *)0;
-	u32 i, bad = 0, st;
-	u8 e;
-	for (i = 0; i < n + 32; i++) m[dst - 16 + i] = 0xEE;
-	setregs(fill, src, dst, n, 0, 0, 0, 0);
-	st = start_and_wait(ctrl);
-	D(9 + 4 * t) = st;
-	for (i = 0; i < n + 32; i++) {
-		u32 a = dst - 16 + i, p = a - dst;
-		if (a < dst || a >= dst + n) e = 0xEE;
-		else if (ctrl & 4) e = ps == 1 ? (u8)fill : ps == 2 ? ((a & 1) ? (u8)fill : (u8)(fill >> 8)) : (u8)(fill >> (8 * (3 - (a & 3))));
-		else e = m[src + (mir ? (n / ps - 1 - p / ps) * ps + p % ps : p)];
-		if (m[a] != e) { if (!bad) { D(11 + 4 * t) = i; D(12 + 4 * t) = (m[a] << 8) | e; } bad++; }
-	}
-	D(10 + 4 * t) = bad;
+    volatile u8 *m = (volatile u8 *)0;
+    u32 i, bad = 0, st;
+    u8 e;
+    for (i = 0; i < n + 32; i++) m[dst - 16 + i] = 0xEE;
+    setregs(fill, src, dst, n, 0, 0, 0, 0);
+    st = start_and_wait(ctrl);
+    D(9 + 4 * t) = st;
+    for (i = 0; i < n + 32; i++) {
+        u32 a = dst - 16 + i, p = a - dst;
+        if (a < dst || a >= dst + n) e = 0xEE;
+        else if (ctrl & 4) e = ps == 1 ? (u8)fill : ps == 2 ? ((a & 1) ? (u8)fill : (u8)(fill >> 8)) : (u8)(fill >> (8 * (3 - (a & 3))));
+        else e = m[src + (mir ? (n / ps - 1 - p / ps) * ps + p % ps : p)];
+        if (m[a] != e) { if (!bad) { D(11 + 4 * t) = i; D(12 + 4 * t) = (m[a] << 8) | e; } bad++; }
+    }
+    D(10 + 4 * t) = bad;
 }
 static void diag(void)
 {
-	u32 i, st;
-	for (i = 0; i < 60; i++) D(i) = 0;
-	setregs(0x11223344, 0x02345678, 0x0389ABCD, 0x00012345, 0x0000ABCD, 0x00001234, 0x5678, 0x9ABC);
-	for (i = 0; i < 7; i++) D(i) = G(4 + 4 * i);
-	setregs(0x11223344, 0, 0x00C00000, 64, 0, 0, 0, 0);
-	st = start_and_wait(0x14);
-	D(7) = st;
-	simple(0, 0x00, 0, SRCA, DSTA, 64, 1, 0);                  /* SDRAM aligned copy */
-	simple(1, 0x14, 0xA1B2C3D4UL, 0, DSTA + 0x1000, 64, 4, 0);  /* SDRAM 32-bit fill */
-	simple(2, 0x00, 0, SRCA + 1, SRAMA + 0x100003, 100, 1, 0);  /* SDRAM -> SRAM, odd */
-	simple(3, 0x00, 0, SRAMA + 0x5, DSTA + 0x3000, 100, 1, 0);  /* SRAM -> SDRAM, odd */
-	simple(4, 0x00, 0, SRCA + 2, VRAMA + 0x180001, 100, 1, 0);  /* SDRAM -> VRAM A */
-	simple(5, 0x00, 0, VRAMA + 0x3, DSTA + 0x5001, 100, 1, 0);  /* VRAM A -> SDRAM */
-	simple(6, 0x48, 0, VRAMB + 0x100, VRAMB + 0x100000, 32, 2, 1);	/* VRAM B -> VRAM B 16-bit mirror */
-	simple(7, 0x0C, 0x1234, 0, SRAMA + 0x100001, 33, 2, 0);    /* SRAM 16-bit fill, odd */
-	simple(8, 0x00, 0, SRAMA + 0x10, SRAMA + 0x100011, 1200, 1, 0);	/* SRAM -> SRAM, 3 chunks */
+    u32 i, st;
+    for (i = 0; i < 60; i++) D(i) = 0;
+    setregs(0x11223344, 0x02345678, 0x0389ABCD, 0x00012345, 0x0000ABCD, 0x00001234, 0x5678, 0x9ABC);
+    for (i = 0; i < 7; i++) D(i) = G(4 + 4 * i);
+    setregs(0x11223344, 0, 0x00C00000, 64, 0, 0, 0, 0);
+    st = start_and_wait(0x14);
+    D(7) = st;
+    simple(0, 0x00, 0, SRCA, DSTA, 64, 1, 0);                  /* SDRAM aligned copy */
+    simple(1, 0x14, 0xA1B2C3D4UL, 0, DSTA + 0x1000, 64, 4, 0);  /* SDRAM 32-bit fill */
+    simple(2, 0x00, 0, SRCA + 1, SRAMA + 0x100003, 100, 1, 0);  /* SDRAM -> SRAM, odd */
+    simple(3, 0x00, 0, SRAMA + 0x5, DSTA + 0x3000, 100, 1, 0);  /* SRAM -> SDRAM, odd */
+    simple(4, 0x00, 0, SRCA + 2, VRAMA + 0x180001, 100, 1, 0);  /* SDRAM -> VRAM A */
+    simple(5, 0x00, 0, VRAMA + 0x3, DSTA + 0x5001, 100, 1, 0);  /* VRAM A -> SDRAM */
+    simple(6, 0x48, 0, VRAMB + 0x100, VRAMB + 0x100000, 32, 2, 1);  /* VRAM B -> VRAM B 16-bit mirror */
+    simple(7, 0x0C, 0x1234, 0, SRAMA + 0x100001, 33, 2, 0);    /* SRAM 16-bit fill, odd */
+    simple(8, 0x00, 0, SRAMA + 0x10, SRAMA + 0x100011, 1200, 1, 0); /* SRAM -> SRAM, 3 chunks */
 }
 
 static void speed(u32 mode)
 {
-	switch (mode) {
-	case 1:  setregs(0, SRCA, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
-	case 2:  setregs(0xA5A5A5A5UL, 0, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x14); break;
-	case 3:  setregs(0, SRCA + 1, DSTA + 3, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
-	case 5:  setregs(0, SRCA, SRAMA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
-	case 6:  setregs(0, SRAMA, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
-	case 7:  setregs(0, SRAMA, SRAMA + 0x100000, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
-	case 8:  setregs(0, SRCA, VRAMA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
-	case 9:  setregs(0, VRAMA, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
-	case 10: setregs(0, VRAMB, VRAMB + 0x100000, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
-	case 11: setregs(0x5A5A5A5AUL, 0, SRAMA, 0x100000, 0, 0, 0, 0); start_and_wait(0x14); break;
-	case 12: setregs(0x5A5A5A5AUL, 0, VRAMA, 0x100000, 0, 0, 0, 0); start_and_wait(0x14); break;
-	default: setregs(0, SRAMA, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00FF0000UL); break;	/* 13: tenure 255 */
-	}
+    switch (mode) {
+    case 1:  setregs(0, SRCA, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
+    case 2:  setregs(0xA5A5A5A5UL, 0, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x14); break;
+    case 3:  setregs(0, SRCA + 1, DSTA + 3, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
+    case 5:  setregs(0, SRCA, SRAMA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
+    case 6:  setregs(0, SRAMA, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
+    case 7:  setregs(0, SRAMA, SRAMA + 0x100000, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
+    case 8:  setregs(0, SRCA, VRAMA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
+    case 9:  setregs(0, VRAMA, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
+    case 10: setregs(0, VRAMB, VRAMB + 0x100000, 0x100000, 0, 0, 0, 0); start_and_wait(0x00); break;
+    case 11: setregs(0x5A5A5A5AUL, 0, SRAMA, 0x100000, 0, 0, 0, 0); start_and_wait(0x14); break;
+    case 12: setregs(0x5A5A5A5AUL, 0, VRAMA, 0x100000, 0, 0, 0, 0); start_and_wait(0x14); break;
+    default: setregs(0, SRAMA, DSTA, 0x100000, 0, 0, 0, 0); start_and_wait(0x00FF0000UL); break;    /* 13: tenure 255 */
+    }
 }
 
 int g1t_gdma_main(void)
 {
-	u32 mode = R(0x00), n = 0, i;
-	volatile u32 *s = (volatile u32 *)SRCA;
-	for (i = 0x04; i < 0x94; i += 4) R(i) = 0;
-	for (i = 0; i < 0x100000; i++) s[i] = (i * 0x9E3779B1UL) ^ (i >> 7);   /* 4 MB of source pattern (SDRAM) */
-	if (mode == 0 || mode == 4) {											/* patterns in the other banks' areas */
-		volatile u32 *p = (volatile u32 *)SRAMA;
-		for (i = 0; i < 0x80000; i++) p[i] = (i * 0x61C88647UL) ^ 0x55AA0000UL;
-		p = (volatile u32 *)VRAMA;
-		for (i = 0; i < 0xC0000; i++) p[i] = (i * 0x2545F491UL) ^ 0x0F0F0000UL;
-		p = (volatile u32 *)VRAMB;
-		for (i = 0; i < 0x80000; i++) p[i] = (i * 0x9E3779B9UL) ^ 0xC3C30000UL;
-	}
-	if (mode == 4) { diag(); R(0x08) = 0x600DF00DUL; return 0; }
-	directed();
-	R(0x08) = 0x600DF00DUL;
-	while (timers_jiffies() < g1t_end) {
-		if (mode == 0) check_one(n); else speed(mode);
-		n++;
-		R(0x04) = n;
-		R(0x50) = *(volatile u32 *)0xFEC8010CUL;	/* GUI late lines (channel B GUI mode), for gdmarun */
-	}
-	return 0;
+    u32 mode = R(0x00), n = 0, i;
+    volatile u32 *s = (volatile u32 *)SRCA;
+    for (i = 0x04; i < 0x94; i += 4) R(i) = 0;
+    for (i = 0; i < 0x100000; i++) s[i] = (i * 0x9E3779B1UL) ^ (i >> 7);   /* 4 MB of source pattern (SDRAM) */
+    if (mode == 0 || mode == 4) {                                           /* patterns in the other banks' areas */
+        volatile u32 *p = (volatile u32 *)SRAMA;
+        for (i = 0; i < 0x80000; i++) p[i] = (i * 0x61C88647UL) ^ 0x55AA0000UL;
+        p = (volatile u32 *)VRAMA;
+        for (i = 0; i < 0xC0000; i++) p[i] = (i * 0x2545F491UL) ^ 0x0F0F0000UL;
+        p = (volatile u32 *)VRAMB;
+        for (i = 0; i < 0x80000; i++) p[i] = (i * 0x9E3779B9UL) ^ 0xC3C30000UL;
+    }
+    if (mode == 4) { diag(); R(0x08) = 0x600DF00DUL; return 0; }
+    directed();
+    R(0x08) = 0x600DF00DUL;
+    while (timers_jiffies() < g1t_end) {
+        if (mode == 0) check_one(n); else speed(mode);
+        n++;
+        R(0x04) = n;
+        R(0x50) = *(volatile u32 *)0xFEC8010CUL;    /* GUI late lines (channel B GUI mode), for gdmarun */
+    }
+    return 0;
 }

@@ -134,7 +134,7 @@ short uart_can_send(short uart) {
  */
 void uart_put(short uart, unsigned char b) {
     volatile unsigned char * uart_base = uart_get_base(uart);
-    unsigned char status = 0;   
+    unsigned char status = 0;
     unsigned char Timeout = 64;
 
     if (uart_base) {

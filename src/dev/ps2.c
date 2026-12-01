@@ -340,7 +340,7 @@ short ps2_wait_out() {
     target_ticks = rtc_get_jiffies() + PS2_TIMEOUT_JF;
     while ((*PS2_STATUS & PS2_STAT_OBF) == 0) {
         if (rtc_get_jiffies() > target_ticks) {
-			return -1;
+            return -1;
         }
     }
 
@@ -375,17 +375,17 @@ short ps2_wait_in() {
  */
 short ps2_controller_cmd(unsigned char cmd) {
     if (ps2_wait_in()) {
-		INFO("ps2_controller_cmd: ps2_wait_in timeout");
-		return -1;
-	}
+        INFO("ps2_controller_cmd: ps2_wait_in timeout");
+        return -1;
+    }
     *PS2_CMD_BUF = cmd;
 
     if (ps2_wait_out()) {
-		INFO("ps2_controller_cmd: ps2_wait_out timeout");
- 		return -1;
-	}
+        INFO("ps2_controller_cmd: ps2_wait_out timeout");
+        return -1;
+    }
 
-	short result = (short)*PS2_DATA_BUF;
+    short result = (short)*PS2_DATA_BUF;
     return result;
 }
 
@@ -396,9 +396,9 @@ short ps2_controller_cmd(unsigned char cmd) {
  */
 short ps2_controller_cmd_noreply(unsigned char cmd) {
     if (ps2_wait_in()) {
-		INFO("ps2_controller_cmd_noreply: ps2_wait_in timeout");
-		return -1;
-	}
+        INFO("ps2_controller_cmd_noreply: ps2_wait_in timeout");
+        return -1;
+    }
     *PS2_CMD_BUF = cmd;
     return 0;
 }
@@ -411,15 +411,15 @@ short ps2_controller_cmd_noreply(unsigned char cmd) {
  */
 short ps2_controller_cmd_param(unsigned char cmd, unsigned char parameter) {
     if (ps2_wait_in()) {
-		DEBUG("ps2_controller_cmd_param: ps2_wait_in #1 timeout.");
-		return -1;
-	}
+        DEBUG("ps2_controller_cmd_param: ps2_wait_in #1 timeout.");
+        return -1;
+    }
     *PS2_CMD_BUF = cmd;
 
     if (ps2_wait_in())  {
-		DEBUG("ps2_controller_cmd_param: ps2_wait_in #2 timeout.");
-		return -1;
-	}
+        DEBUG("ps2_controller_cmd_param: ps2_wait_in #2 timeout.");
+        return -1;
+    }
     *PS2_DATA_BUF = parameter;
 
     return 0;
@@ -433,17 +433,17 @@ short ps2_controller_cmd_param(unsigned char cmd, unsigned char parameter) {
  */
 short ps2_kbd_cmd_p(unsigned char cmd, unsigned char parameter) {
     if (ps2_wait_in()) {
-		DEBUG("ps2_kbd_cmd_p: ps2_wait_in #1 timeout.");
-		return -1;
-	}
+        DEBUG("ps2_kbd_cmd_p: ps2_wait_in #1 timeout.");
+        return -1;
+    }
     *PS2_DATA_BUF = cmd;
 
     // May need a delay here
 
     if (ps2_wait_in()) {
-		DEBUG("ps2_kbd_cmd_p: ps2_wait_in #2 timeout.");
-		return -1;
-	}
+        DEBUG("ps2_kbd_cmd_p: ps2_wait_in #2 timeout.");
+        return -1;
+    }
     *PS2_DATA_BUF = parameter;
 
     // Return 0 by default... maybe read DATA?
@@ -1283,43 +1283,43 @@ short kbd_layout(const char * tables) {
 
 /**
  * @brief Attempt to identify the device on the given PS/2 port
- * 
+ *
  * @param port 1 (keyboard port), or 2 (mouse port)
  */
 void ps2_identify(short port) {
-	short res = 0;
-	short byte0 = 0;
-	short byte1 = 0;
+    short res = 0;
+    short byte0 = 0;
+    short byte1 = 0;
 
-	switch(port) {
-		case 1:
-			res = ps2_kbd_cmd(KBD_CMD_DISABLE, 100);
-			res = ps2_kbd_cmd(KBD_CMD_ID, 100);
+    switch(port) {
+        case 1:
+            res = ps2_kbd_cmd(KBD_CMD_DISABLE, 100);
+            res = ps2_kbd_cmd(KBD_CMD_ID, 100);
 
-			if (ps2_wait_in()) {
-				ERROR("PS/2: ps2_identify timeout #1.");
-			} else {
-				byte0 = (short)*PS2_DATA_BUF;
-			}
+            if (ps2_wait_in()) {
+                ERROR("PS/2: ps2_identify timeout #1.");
+            } else {
+                byte0 = (short)*PS2_DATA_BUF;
+            }
 
-			if (ps2_wait_in()) {
-				ERROR("PS/2: ps2_identify timeout #2.");
-			} else {
-				byte1 = (short)*PS2_DATA_BUF;
-			}
+            if (ps2_wait_in()) {
+                ERROR("PS/2: ps2_identify timeout #2.");
+            } else {
+                byte1 = (short)*PS2_DATA_BUF;
+            }
 
-			if (byte1 >= 0) {
-				INFO2("PS/2: ps2_identification: %02X %02X.", byte0, byte1);
-			}  else {
-				INFO1("PS/2: ps2_identification: %02X.", byte0);
-			}
+            if (byte1 >= 0) {
+                INFO2("PS/2: ps2_identification: %02X %02X.", byte0, byte1);
+            }  else {
+                INFO1("PS/2: ps2_identification: %02X.", byte0);
+            }
 
-			res = ps2_kbd_cmd(KBD_CMD_ENABLE, 0);
-			break;
+            res = ps2_kbd_cmd(KBD_CMD_ENABLE, 0);
+            break;
 
-		default:
-			break;
-	}
+        default:
+            break;
+    }
 }
 
 /*
@@ -1372,7 +1372,7 @@ short ps2_init() {
     short mouse_error = 0;
     short res = 0;
 
-	DEBUG("PS/2: ps2_init entered.");
+    DEBUG("PS/2: ps2_init entered.");
 
     // Initialize the keyboard controller variables
 
@@ -1396,7 +1396,7 @@ short ps2_init() {
 
     int_disable(INT_MOUSE);     /* Disable mouse interrupts */
     int_disable(INT_KBD_PS2);   /* Disable keyboar interrupts */
-	INFO("PS/2: Interrupts disabled.");
+    INFO("PS/2: Interrupts disabled.");
 
     // Prevent the keyboard and mouse from sending events
     ps2_controller_cmd_noreply(PS2_CTRL_DISABLE_1);
@@ -1407,26 +1407,26 @@ short ps2_init() {
 
     // // Controller selftest...
     if (ps2_controller_cmd(PS2_CTRL_SELFTEST) != PS2_RESP_OK) {
-		INFO("PS/2: FAILED controller self test.");
+        INFO("PS/2: FAILED controller self test.");
         ; // return PS2_FAIL_SELFTEST;
     } else {
-		DEBUG("PS/2: PASSED controller self test.");
-	}
+        DEBUG("PS/2: PASSED controller self test.");
+    }
 
     // Keyboard test
     if (ps2_controller_cmd(PS2_CTRL_KBDTEST) != 0) {
-		INFO("PS/2: FAILED port #1 test.");
+        INFO("PS/2: FAILED port #1 test.");
         ; // return PS2_FAIL_KBDTEST;
     } else {
-		DEBUG("PS/2: PASSED port #1 test.");
-	}
+        DEBUG("PS/2: PASSED port #1 test.");
+    }
 
     /* Test if the mouse is working */
     if (ps2_controller_cmd(PS2_CTRL_MOUSETEST) != 0) {
-		INFO("PS/2: FAILED port #2 test.");
+        INFO("PS/2: FAILED port #2 test.");
         mouse_present = 0;
     } else {
-		DEBUG("PS/2: PASSED port #2 test.");
+        DEBUG("PS/2: PASSED port #2 test.");
         mouse_present = 1;
     }
 
@@ -1434,16 +1434,16 @@ short ps2_init() {
     ps2_controller_cmd_param(PS2_CTRL_WRITECMD, 0x43);  /* %01000011 */
 
     // Enable the port #1, don't check response
-	ps2_controller_cmd_noreply(PS2_CTRL_ENABLE_1);
-	INFO("PS/2: port #1 enabled.");
+    ps2_controller_cmd_noreply(PS2_CTRL_ENABLE_1);
+    INFO("PS/2: port #1 enabled.");
 
     // Reset the keyboard... waiting a bit before we check for a result
     ps2_kbd_cmd(KBD_CMD_RESET, 1000);
-	INFO("PS/2: Keyboard reset.");
+    INFO("PS/2: Keyboard reset.");
 
     // Ideally, we would attempt a re-enable several times, but this doesn't work on the U/U+ for some keyboards
     ps2_kbd_cmd(KBD_CMD_ENABLE, 0);
-	INFO("PS/2: Keyboard enabled.");
+    INFO("PS/2: Keyboard enabled.");
 
     // TODO: set the keyboard LEDs
 
@@ -1459,8 +1459,8 @@ short ps2_init() {
         }
     }
 
-	ps2_controller_cmd_noreply(PS2_CTRL_ENABLE_2);
-	INFO("PS/2: port #2 enabled.");
+    ps2_controller_cmd_noreply(PS2_CTRL_ENABLE_2);
+    INFO("PS/2: port #2 enabled.");
 
     // Make sure everything is read
     ps2_flush_out();
@@ -1473,7 +1473,7 @@ short ps2_init() {
 
     // Enable the keyboard interrupt
     int_enable(INT_KBD_PS2);
-	INFO("PS/2: Keyboard interrupt enabled.");
+    INFO("PS/2: Keyboard interrupt enabled.");
 
     if (mouse_present && kbd_on_port2) {
         /* 2.1.0: the keyboard on port 2 comes in on the mouse interrupt */

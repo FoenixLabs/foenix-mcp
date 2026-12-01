@@ -35,8 +35,8 @@ void print_c(short channel, char c) {
  * message = the ASCII-Z string to print
  */
 void print(short channel, const char * message) {
-	TRACE1("print(%d,..)", channel);
-	
+    TRACE1("print(%d,..)", channel);
+
     short ret = sys_chan_write(channel, (const unsigned char *)message, strlen(message));
     if (ret < 0)
         ERROR1("Error while printing: %d", ret);
@@ -418,7 +418,7 @@ const char * model_banner[] = {
     //"   A   A     2 5     6     0   0 K K",
     //"  AAAAA 22222 55555 66666 0   0 KK    ccc",
     //" A   A 2         5 6   6 0   0 K  K  c    ",
-    //"A   A 22222 55555 66666 00000 K    K  ccc"    
+    //"A   A 22222 55555 66666 00000 K    K  ccc"
 };
 
 /**

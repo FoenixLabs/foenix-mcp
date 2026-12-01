@@ -48,7 +48,7 @@ void txt_init() {
  */
 short txt_register(p_txt_device device) {
     DEBUG1("txt_register(%s)", device->name);
-	
+
     if (device->number < TXT_CNT_SCREENS) {
         int i = device->number;
 
@@ -367,7 +367,7 @@ void txt_get_color(short screen, unsigned char * foreground, unsigned char * bac
  * @param y the row for the cursor
  */
 void txt_set_xy(short screen, short x, short y) {
-	DEBUG3("txt_set_xy(%d,%d,%d)", screen, (int)x, (int)y);
+    DEBUG3("txt_set_xy(%d,%d,%d)", screen, (int)x, (int)y);
     p_txt_device device = txt_get_device(screen);
     if (device) {
         if (device->set_xy) {
@@ -543,8 +543,8 @@ void txt_clear(short screen, short mode) {
     t_point cursor;
     t_rect old_region, region;
 
-	TRACE2("txt_clear(%d,%d)", (int)screen, (int)mode);
-	
+    TRACE2("txt_clear(%d,%d)", (int)screen, (int)mode);
+
     txt_get_xy(screen, &cursor);
     txt_get_region(screen, &old_region);
 
@@ -618,8 +618,8 @@ void txt_clear_line(short screen, short mode) {
     t_point cursor;
     t_rect old_region, region;
 
-	TRACE2("txt_clear_line(%d,%d)", (int)screen, (int)mode);
-	
+    TRACE2("txt_clear_line(%d,%d)", (int)screen, (int)mode);
+
     txt_get_xy(screen, &cursor);
     txt_get_region(screen, &old_region);
 
@@ -683,8 +683,8 @@ void txt_insert(short screen, short count) {
     t_point cursor;
     t_rect old_region, region;
 
-	TRACE2("txt_clear_line(%d,%d)", (int)screen, (int)count);
-	
+    TRACE2("txt_clear_line(%d,%d)", (int)screen, (int)count);
+
     if (count > 0) {
         txt_get_xy(screen, &cursor);
         txt_get_region(screen, &old_region);
@@ -711,8 +711,8 @@ void txt_delete(short screen, short count) {
     t_rect old_region, region;
     short left;
 
-   	TRACE2("txt_delete(%d,%d)", screen, count);
-	
+    TRACE2("txt_delete(%d,%d)", screen, count);
+
     if (count > 0) {
         txt_get_xy(screen, &cursor);
         txt_get_region(screen, &old_region);
@@ -730,7 +730,7 @@ void txt_delete(short screen, short count) {
         txt_set_region(screen, &old_region);
     }
 
-   	TRACE("txt_delete( returning");
+    TRACE("txt_delete( returning");
 }
 
 /**

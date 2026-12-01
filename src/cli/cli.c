@@ -891,7 +891,7 @@ short cli_translate_numeric(short modifiers, short code) {
         // Function keys 6 - 10
         key_code |= CLI_FLAG_FUNC | (code - 11);
 
-    } else if (code == 30)  {        
+    } else if (code == 30)  {
         // MONITOR key
         key_code |= CLI_KEY_MONITOR;
 //    } else if ((code == 31) || (code == 21) ) { //31 is the code from the A2560K Keyboard, 21 is the code from F10 from a PS2 Keyboard
@@ -899,7 +899,7 @@ short cli_translate_numeric(short modifiers, short code) {
         // CTX SWITCH key
         key_code |= CLI_KEY_CTX;
     //} else if ((code == 32) || (code == 23) ) { //32 code for Key Help, PS2 Keyboard is F11
-    } else if (code == 32 ) { //32 code for Key Help, PS2 Keyboard is F11        
+    } else if (code == 32 ) { //32 code for Key Help, PS2 Keyboard is F11
         // MENU HELP key
         key_code |= CLI_KEY_HELP;
 
@@ -1715,7 +1715,7 @@ void cli_setup_screen(short channel, const char * path, short is_active) {
 
 
     sprintf(message, "\nFoenix/MCP v%u.%u.%u%s\n\n", (unsigned int)cli_sys_info.mcp_version, (unsigned int)cli_sys_info.mcp_rev, (unsigned int)cli_sys_info.mcp_build, VER_SUFFIX);
-    print(channel, message);   
+    print(channel, message);
     print(channel, "Type HELP or ? for help.\n");
 }
 

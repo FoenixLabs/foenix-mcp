@@ -46,7 +46,7 @@ extern const unsigned char BM437_IBM_Model3_Alt4[];
     #define SPLASH_WAIT_SEC     10      /* How many seconds to wait on the splash screen */
 #else
     #define SPLASH_WAIT_SEC     4      /* How many seconds to wait on the splash screen */
-#endif    
+#endif
 /*
  * Important scan codes
  */
@@ -209,7 +209,7 @@ void make_key_name(const char * original, char * buffer) {
 // New Code to decompress the 1bpp Graphic for the boot Moniker
 void decompress_rle_16bit(const uint8_t *source, uint16_t *destination, int32_t data_len) {
     const uint8_t *src_end = source + data_len;
-    
+
     while (source < src_end) {
         // Read the control byte (signed char)
         int8_t control = (int8_t)(*source++);
@@ -224,15 +224,15 @@ void decompress_rle_16bit(const uint8_t *source, uint16_t *destination, int32_t 
                 word |= (*source++);
                 *destination++ = word;
             }
-        } 
+        }
         else if (control < 0) {
             /* NEGATIVE: Repeat run */
             /* The next 16-bit word is repeated abs(control) times */
-            int count = -((int)control); 
-            
+            int count = -((int)control);
+
             uint16_t word = (*source++) << 8;
             word |= (*source++);
-            
+
             while (count--) {
                 *destination++ = word;
             }
@@ -258,9 +258,9 @@ short boot_screen(void) {
     int i = 0, j = 0;
     const unsigned char * pixels;
     volatile unsigned short * vram = (volatile unsigned short *)0x00800000;   // VSRAM BANK B
-    unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;   // Base Address 
+    unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;   // Base Address
     unsigned int * VKYIII_TOSGRAPH_CTRL     = (void *) 0xFEC97000;   // Base Address For Atari Style Bitmap Control
-    unsigned int * VSRAM_B                  = (void *) 0x00800000;   // Base Address For Atari Style Bitmap Control   
+    unsigned int * VSRAM_B                  = (void *) 0x00800000;   // Base Address For Atari Style Bitmap Control
     t_sys_info info;
     char f1[3], f2[3], f3[3];
     char space[10], cr_text[10];
@@ -286,8 +286,8 @@ short boot_screen(void) {
     else {
             *VKYII_LGCY_CFG = *VKYII_LGCY_CFG & 0xFFFFFEFF;
     }
-    
-    /* Set the resolution */   
+
+    /* Set the resolution */
     txt_set_resolution(screen, 0, 0);                 // The chosen resolution is set by the dipswitch
     /* Display the splashscreen at 640x480 without a border */
 
@@ -300,8 +300,8 @@ short boot_screen(void) {
     region.size.height = 0;
     txt_set_region(screen, &region);
     txt_setsizes(screen);
-    VKYIII_TOSGRAPH_CTRL[4] = 0x00000000; // Color 0 
-    VKYIII_TOSGRAPH_CTRL[5] = 0x00521A44; // Color 1 
+    VKYIII_TOSGRAPH_CTRL[4] = 0x00000000; // Color 0
+    VKYIII_TOSGRAPH_CTRL[5] = 0x00521A44; // Color 1
 
     // So decompress the data stored in Flash and go write it in its proper Buffer
     decompress_rle_16bit(FNXL_Logo1bpp, (uint16_t *)VSRAM_B, FNXL_Logo1bpp_len);
@@ -314,7 +314,7 @@ short boot_screen(void) {
             j = j + 80;
             for (i = 0; i < 80; i++) {
                 VSRAM_B[j + i] = 0x33333333;
-            } 
+            }
             j = j + 80;
         }
     }
@@ -326,13 +326,13 @@ short boot_screen(void) {
             j = j + 80;
             for (i = 0; i < 80; i++) {
                 VSRAM_B[j + i] = 0x33333333;
-            } 
+            }
             j = j + 80;
         }
     }
 
     VKYII_LGCY_CFG[0] = VKYII_LGCY_CFG[0] | 0x00100003; // Turn on TOSGraph and Overlay
-    VKYIII_TOSGRAPH_CTRL[0] = 0x01; // 1280xXXX 1bpp    
+    VKYIII_TOSGRAPH_CTRL[0] = 0x01; // 1280xXXX 1bpp
     /* Disable the cursor, set the color, clear the text screen, and display the text message */
     txt_set_cursor(screen, 0, 0, 0);    // Disable the cursor
     txt_set_color(screen, 15, 0);       // White on transparent
@@ -351,7 +351,7 @@ short boot_screen(void) {
 #endif
     if ( *VKYII_LGCY_CFG & 0x40000000 )
         txt_set_xy(screen, (160 - strlen(buffer)) / 2, 62);
-    else 
+    else
         txt_set_xy(screen, (160 - strlen(buffer)) / 2, 58);
     print(screen, buffer);
 
@@ -385,9 +385,9 @@ short boot_screen(void) {
     /* Wait until the target duration has been reached _or_ the user presses a key */
     sprintf(buffer, "Booting from default device...\n");
     min_jiffies = sys_time_jiffies();
-#if MODEL == MODEL_FOENIX_A2560K    
+#if MODEL == MODEL_FOENIX_A2560K
     target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 30;        // <<<<<
-#else 
+#else
     target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 60;        // <<<<<
 #endif
     while (target_jiffies > (current_jiffies = sys_time_jiffies())) {
@@ -426,7 +426,7 @@ short boot_screen(void) {
         }
         break;
     }
-    
+
     /* Initialise all screens */
     txt_init_screen(screen); /* This is the one used for the boot message */
     /* No need to txt_set_resolution(screen, 0, 0) because during screen_init, the defaults are applied */
@@ -456,7 +456,7 @@ void boot_from_bdev(short device) {
     unsigned int boot_dip = 0;        // The setting on the user and boot mode DIP switches
 #elif MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_A2560U_PLUS     /* 2.2.0: the last test was always true */
     unsigned short boot_dip = 0;        // The setting on the user and boot mode DIP switches
-#endif 
+#endif
     short bootable = 0;                 // Is the boot sector of the selected device bootable?
 
     TRACE1("boot_from_bdev(%d)", device);
@@ -578,7 +578,7 @@ void boot_from_bdev(short device) {
                     break;
             }
         }
-    INFO("REACHED  cli_start_repl(cli_screen, initial_path) <<<<<<<<<<<<<<<<<<<<<");    
+    INFO("REACHED  cli_start_repl(cli_screen, initial_path) <<<<<<<<<<<<<<<<<<<<<");
         // Start up the command shell
         cli_start_repl(cli_screen, initial_path);
     }

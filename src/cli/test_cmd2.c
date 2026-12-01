@@ -231,7 +231,7 @@ short cli_test_joystick(short channel, int argc, const char * argv[]) {
         else {
             char state[40];
             int i = 0;
-            
+
             if ((current & 0x00ff) != (previous & 0x00ff)) {
                 state[i] = '\0';
                 strcat(state, "JOY1:");
@@ -361,15 +361,15 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-//assign Mstr_Ctrl_TOS_Graph_Enable_o				=  VICKY_MASTER_REG[0][20] & !VICKY_MASTER_REG[0][14];	
+//assign Mstr_Ctrl_TOS_Graph_Enable_o               =  VICKY_MASTER_REG[0][20] & !VICKY_MASTER_REG[0][14];
 short tosgraph_enable_test(short channel, int argc, const char * argv[]) {
-    unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;   // Base Address 
+    unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;   // Base Address
     unsigned int * VKYIII_TOSGRAPH_CTRL     = (void *) 0xFEC97000;   // Base Address For Atari Style Bitmap Control
-    unsigned int * BufferB                  = (void *) 0x00800000;   // Base Address 
+    unsigned int * BufferB                  = (void *) 0x00800000;   // Base Address
 
     unsigned int i,j,k;
 
-    VKYII_LGCY_CFG[0] = 0x00100103;     //  Set the Graphics mode in 1280x1024 
+    VKYII_LGCY_CFG[0] = 0x00100103;     //  Set the Graphics mode in 1280x1024
     VKYII_LGCY_CFG[1] = 0x00000000;     //  Turn off border
     VKYIII_TOSGRAPH_CTRL[0] = 0x00000001;   // Enable in 1bpp
 
@@ -389,7 +389,7 @@ short tosgraph_enable_test(short channel, int argc, const char * argv[]) {
 //
 short memtext_enable_test(short channel, int argc, const char * argv[]) {
     // New Memory Address for the Memtext system, moved from GAVIN's memory region to VICKY III's Channel B
-    unsigned int * VKYII_LGCY_CFG       = (void *) 0xFEC80000;   // Base Address 
+    unsigned int * VKYII_LGCY_CFG       = (void *) 0xFEC80000;   // Base Address
     unsigned int * VKYIII_MEMTXT_CTRL   = (void *) 0xFEC98000;   // Base Address For Memtext Control
     unsigned int * VKYIII_MEMTXT_LUT    = (void *) 0xFEC99000;   // Base Address For Memtext Lookup Table
     unsigned int * VKYIII_MEMTXT_FONT   = (void *) 0xFEC9A000;   // Base Address For Memtext FONT
@@ -402,7 +402,7 @@ short memtext_enable_test(short channel, int argc, const char * argv[]) {
     unsigned int y;
     unsigned int a = 0;
 
-    *VKYII_LGCY_CFG = 0x00004003;   // Text Mode Enable but it ids 
+    *VKYII_LGCY_CFG = 0x00004003;   // Text Mode Enable but it ids
     VKYIII_MEMTXT_CTRL[0] = 0x00004103;   // Enable Block 8x8 FONT
     VKYIII_MEMTXT_CTRL[1] = 0x00010001;   // Cursor X:Y
     VKYIII_MEMTXT_CTRL[2] = 0x00400000;   // text Starting Address (160x120x2 = 0x9600)
@@ -413,7 +413,7 @@ short memtext_enable_test(short channel, int argc, const char * argv[]) {
     for (y = 0; y < 256; y++) {
         VKYIII_MEMTXT_LUT[y] = 0xFF000000 | ( y << 16)  | (y << 8 ) | (y);
     }
-    
+
 /*
     for (y = 0; y < 60; y++) {
         a = y * 160;
@@ -1632,7 +1632,7 @@ short cmd_test_ansi(short screen, int argc, const char * argv[]) {
 
 static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
     int i;
-    char c;    
+    char c;
     char *scr;
     short *swrw;
     char *dst;
@@ -1640,11 +1640,11 @@ static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
     if (argc != 2) {
         printf("Copy size missing!");
         return 0;
-    }        
+    }
 
 #if HAS_DUAL_SCREEN
     switch (screen) {
-    case TXT_SCREEN_A2560K_A: 
+    case TXT_SCREEN_A2560K_A:
         scr = (char*)ScreenText_A;
         break;
     case TXT_SCREEN_A2560K_B:
@@ -1657,14 +1657,14 @@ static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
     }
 #elif MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS
     scr = (char*)ScreenText_A;
-#endif 
+#endif
 
     // Fill screen byte by byte
     const int line_length = 640/8; // # chars on a line
-    const int full_screen_size= line_length*480/8;    
+    const int full_screen_size= line_length*480/8;
     unsigned long jiffies = sys_time_jiffies() + 60*3;
 
-    if (strcmp("word", argv[1]) == 0) {       
+    if (strcmp("word", argv[1]) == 0) {
         short *dstw;
         char w[2];
 
@@ -1674,10 +1674,10 @@ static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
                 w[0] = 'A';
                 w[1] = 'B';
             }
-                
+
             *dstw++ = *((short*)&w);
             w[0] += 2;
-            w[1] += 2;            
+            w[1] += 2;
         }
 
         // Wait a bit
@@ -1716,7 +1716,7 @@ static short cli_test_background (short screen, int argc, const char * argv[]) {
         print (screen, "AARRGGBB color code missing.");
         return 0;
     }
-    
+
     uint32_t jiffies = sys_time_jiffies() + 60*3;
 
     uint32_t old_ctrl = *MasterControlReg_A;
@@ -1900,7 +1900,7 @@ const t_cli_test_feature cli_test_features[] = {
 #if HAS_SNES_GAMEPAD
     {"GDMA", "GDMA [mode] [secs]: GDMA test (0 random transfers over all banks, checked; 4 diag; speed 1-13)", cli_test_gdma},
     {"GAMEPAD", "GAMEPAD [0 | 1]: test SNES gamepads", cli_test_gamepad},
-#endif    
+#endif
     {"JOY", "JOY: test the joystick", cli_test_joystick},
 #if HAS_PARALLEL_PORT
     {"LPT", "LPT: test the parallel port", cli_test_lpt},
@@ -1998,7 +1998,7 @@ short cmd_test(short screen, int argc, const char * argv[]) {
 
 // This is meant as a buffer so because of one byte missing in the transfer might get the whole command Test to fail.
 // Don't use this routine.
-short cmd_Dummy (short screen, int argc, const char * argv[]) 
+short cmd_Dummy (short screen, int argc, const char * argv[])
 {
     argc = argc + 1;
     return (argc);
