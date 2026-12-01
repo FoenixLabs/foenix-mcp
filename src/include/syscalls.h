@@ -1,10 +1,14 @@
-/*
- * Declarations for calling into the Foenix/MCP kernel
+/**
+ * @file syscalls.h
  *
- * Code calling into the MCP should include this or a similar set of bindings
- * The kernel will use this to allow for system calls to be replaced if needed
- * by other code.
+ * The MCP's system calls: the function numbers (KFN_xxx) and the C functions that make the
+ * calls (syscalls.c). A call is a TRAP #15 with the function number in D0 and the arguments in
+ * D1, D2, ... (the start-up code's syscall); the MCP's dispatcher (m68040/bios_m68040.c,
+ * m68k/bios_m68k.c) runs the kernel function and returns its result in D0.
  *
+ * The MCP's own command line uses these functions too, so its commands work exactly as a
+ * program's calls would. Programs use the SDK's copy (sdk/calypsi): the numbers there must stay
+ * the same, which tools/check_sdk.py checks at every build.
  */
 
 #ifndef __SYSCALLS_H
@@ -21,10 +25,8 @@
 #include "dev/txt_screen.h"
 #include "memory.h"
 
-/*
- * Define the machine-specific system call function prefix
- */
-
+/* Marks the system call functions. Empty on the 68000 / 68040 machines; the 65816 build used it
+ * for its calling convention. */
 #define SYSTEMCALL
 
 /*
@@ -33,7 +35,7 @@
 
 /* Core calls */
 
-#define KFN_EXIT                0x00    /* Quick the current program and return to the command line */
+#define KFN_EXIT                0x00    /* End the current program and go back to whoever started it */
 #define KFN_WARMBOOT            0x01    /* Do a soft re-initialization */
 #define KFN_INT_REGISTER        0x02    /* Set a handler for an exception / interrupt */
 #define KFN_INT_ENABLE          0x03    /* Enable an interrupt */
@@ -130,7 +132,7 @@
 #define KFN_TXT_SET_XY          0x6D    /* Sets the cursor's position */
 #define KFN_TXT_GET_XY          0x6E    /* Gets the cursor's position */
 #define KFN_TXT_SCROLL          0x6F    /* Scroll the current region */
-// #define KFN_TXT_FILL            0x70    /* Fill the current region */
+                                        /* 0x70: free (TXT_FILL was never made) */
 #define KFN_TXT_SET_CURSOR_VIS  0x71    /* Set cursor visibility */
 #define KFN_TXT_GET_SIZES       0x72    /* Get the screen size (visible text cells and total pixel resolution) */
 #define KFN_TXT_TOPBAR          0x73    /* 2.1.0: put a program's text in the top bar */
@@ -158,869 +160,644 @@
 #define KFN_NET_PRINT           0x8F    /* (which): 0 print_status, 1 print_tcp, 2 print_arp, 3 print_dns, to the program's screen */
 
 /*
- * Call into the kernel (provided by assembly)
+ * syscall - make a system call (start-up code: TRAP #15)
+ * Input:  function = the KFN_xxx number; then the call's arguments
+ * Output: the kernel function's result
  */
 extern ASMCALL int32_t syscall(int32_t function, ...);
+
+/*
+ * Interrupt numbers below: n[7..4] = the group, n[3..0] = the interrupt within the group
+ * (INT_xxx in interrupt.h).
+ */
 
 /***
  *** Core system calls
  ***/
 
 /*
- * Quit the current user process
- *
- * NOTE: at the moment, this relaunches the CLI. In the future, this
- *       may cause execution to return to the program that started
- *       the user process.
- *
- * Inputs:
- * result = the code to return to the kernel
+ * sys_exit - end the running program
+ * Input:  result = the program's exit code (proc_get_result)
+ * Output: does not return: goes back to whoever started the program (see proc_exit)
  */
 extern SYSTEMCALL void sys_exit(short result);
 
 /*
- * Enable all interrupts
- *
- * NOTE: this is actually provided in the low level assembly
+ * sys_int_enable_all - let the CPU take interrupts
+ * Input:  none
+ * Output: none
  */
 extern SYSTEMCALL void sys_int_enable_all();
 
 /*
- * Disable all interrupts
- *
- * NOTE: this is actually provided in the low level assembly
+ * sys_int_disable_all - stop the CPU taking interrupts
+ * Input:  none
+ * Output: none
  */
 extern SYSTEMCALL void sys_int_disable_all();
 
 /*
- * Disable an interrupt by masking it
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
+ * sys_int_disable - mask one interrupt
+ * Input:  n = the interrupt number
+ * Output: none
  */
 extern SYSTEMCALL void sys_int_disable(unsigned short n);
 
 /*
- * Enable an interrupt
- *
- * Inputs:
- * n = the number of the interrupt
+ * sys_int_enable - unmask one interrupt
+ * Input:  n = the interrupt number
+ * Output: none
  */
 extern SYSTEMCALL void sys_int_enable(unsigned short n);
 
 /*
- * Register a handler for a given interrupt.
- *
- * Inputs:
- * n = the number of the interrupt
- * handler = pointer to the interrupt handler to register
- *
- * Returns:
- * the pointer to the previous interrupt handler
+ * sys_int_register - set the handler of one interrupt
+ * Input:  n = the interrupt number
+ *         handler = the function to call when it happens
+ * Output: the handler it had before
  */
 extern SYSTEMCALL p_int_handler sys_int_register(unsigned short n, p_int_handler handler);
 
 /*
- * Return true (non-zero) if an interrupt is pending for the given interrupt
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
- *
- * Returns:
- * non-zero if interrupt n is pending, 0 if not
+ * sys_int_pending - is an interrupt waiting to be handled?
+ * Input:  n = the interrupt number
+ * Output: non-zero if it is pending, 0 if not
  */
 extern SYSTEMCALL short sys_int_pending(unsigned short n);
 
 /*
- * Fill out a s_sys_info structure with the information about the current system
- *
- * Inputs:
- * info = pointer to a s_sys_info structure to fill out
+ * sys_get_info - describe the machine: model, CPU, clocks, memory, MCP and FPGA versions, ...
+ * Input:  info = the record to fill in
+ * Output: info filled in
  */
 extern SYSTEMCALL void sys_get_info(p_sys_info info);
 
 /*
- * Acknowledge an interrupt (clear out its pending flag)
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
+ * sys_int_clear - acknowledge an interrupt (clear its pending flag)
+ * Input:  n = the interrupt number
+ * Output: none
  */
 extern SYSTEMCALL void sys_int_clear(unsigned short n);
 
 /***
  *** Channel system calls
+ ***
+ *** A channel is an open device (a screen, a serial port, a file, ...). Channel 0 is the
+ *** console the program was started from.
  ***/
 
 /*
- * Read a single byte from the channel
- *
- * Inputs:
- *  channel = the number of the channel
- *
- * Returns:
- *  the value read (if negative, error)
+ * sys_chan_read_b - read one byte from a channel
+ * Input:  channel = the channel number
+ * Output: the byte, or a negative error
  */
 extern SYSTEMCALL short sys_chan_read_b(short channel);
 
 /*
- * Read bytes from the channel
- *
- * Inputs:
- *  channel = the number of the channel
- *  buffer = the buffer into which to copy the channel data
- *  size = the size of the buffer.
- *
- * Returns:
- *  number of bytes read, any negative number is an error code
+ * sys_chan_read - read bytes from a channel
+ * Input:  channel = the channel number
+ *         buffer = where the bytes go
+ *         size = the size of the buffer
+ * Output: the number of bytes read, or a negative error
  */
 extern SYSTEMCALL short sys_chan_read(short channel, unsigned char * buffer, short size);
 
 /*
- * Read a line of text from the channel
- *
- * Inputs:
- *  channel = the number of the channel
- *  buffer = the buffer into which to copy the channel data
- *  size = the size of the buffer
- *
- * Returns:
- *  number of bytes read, any negative number is an error code
+ * sys_chan_readline - read a line of text from a channel
+ * Input:  channel = the channel number
+ *         buffer = where the line goes
+ *         size = the size of the buffer
+ * Output: the number of bytes read, or a negative error
  */
 extern SYSTEMCALL short sys_chan_readline(short channel, unsigned char * buffer, short size);
 
 /*
- * Write a single byte to the device
- *
- * Inputs:
- *  channel = the number of the channel
- *  b = the byte to write
- *
- * Returns:
- *  0 on success, a negative value on error
+ * sys_chan_write_b - write one byte to a channel
+ * Input:  channel = the channel number
+ *         b = the byte
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_chan_write_b(short channel, unsigned char b);
 
 /*
- * Write a byte to the channel
- *
- * Inputs:
- *  channel = the number of the channel
- *  b = the byte to write
- *
- * Returns:
- *  number of bytes written, any negative number is an error code
+ * sys_chan_write - write bytes to a channel
+ * Input:  channel = the channel number
+ *         buffer = the bytes
+ *         size = how many
+ * Output: the number of bytes written, or a negative error
  */
 extern SYSTEMCALL short sys_chan_write(short channel, const unsigned char * buffer, short size);
 
 /*
- * Return the status of the channel device
- *
- * Inputs:
- *  channel = the number of the channel
- *
- * Returns:
- *  the status of the device
+ * sys_chan_status - the state of a channel
+ * Input:  channel = the channel number
+ * Output: CDEV_STAT_xxx flags (dev/channel.h: end of data, error, readable, writable), or a
+ *         negative error
  */
 extern SYSTEMCALL short sys_chan_status(short channel);
 
 /*
- * Ensure that any pending writes to teh device have been completed
- *
- * Inputs:
- *  channel = the number of the channel
- *
- * Returns:
- *  0 on success, any negative number is an error code
+ * sys_chan_flush - finish any writes the channel still holds
+ * Input:  channel = the channel number
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_chan_flush(short channel);
 
 /*
- * Attempt to set the position of the channel cursor (if supported)
- *
- * Inputs:
- *  channel = the number of the channel
- *  position = the position of the cursor
- *  base = whether the position is absolute or relative to the current position
- *
- * Returns:
- *  0 = success, a negative number is an error.
+ * sys_chan_seek - move a channel's read / write position (files)
+ * Input:  channel = the channel number
+ *         position = the new position
+ *         base = CDEV_SEEK_START, CDEV_SEEK_RELATIVE or CDEV_SEEK_END (dev/channel.h)
+ * Output: 0, or a negative error (also for a channel that cannot seek)
  */
 extern SYSTEMCALL short sys_chan_seek(short channel, long position, short base);
 
 /*
- * Issue a control command to the device
- *
- * Inputs:
- *  channel = the number of the channel
- *  command = the number of the command to send
- *  buffer = pointer to bytes of additional data for the command
- *  size = the size of the buffer
- *
- * Returns:
- *  0 on success, any negative number is an error code
+ * sys_chan_ioctrl - a device-specific command to a channel
+ * Input:  channel = the channel number
+ *         command = the device's command number
+ *         buffer, size = the command's data
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_chan_ioctrl(short channel, short command, uint8_t * buffer, short size);
 
 /*
- * Open a channel
- *
- * Inputs:
- * dev = the device number to have a channel opened
- * path = a "path" describing how the device is to be open
- * mode = is the device to be read, written, both? (0x01 = READ flag, 0x02 = WRITE flag, 0x03 = READ and WRITE)
- *
- * Returns:
- * the number of the channel opened, negative number on error
+ * sys_chan_open - open a channel on a device
+ * Input:  dev = the device number
+ *         path = how the device is to be opened (device-specific)
+ *         mode = 0x01 read, 0x02 write, 0x03 both
+ * Output: the channel number, or a negative error
  */
 extern SYSTEMCALL short sys_chan_open(short dev, const uint8_t * path, short mode);
 
 /*
- * Close a channel
- *
- * Inputs:
- * chan = the number of the channel to close
- *
- * Returns:
- * nothing useful
+ * sys_chan_close - close a channel (not a file: see sys_fsys_close)
+ * Input:  chan = the channel number
+ * Output: 0
  */
 extern SYSTEMCALL short sys_chan_close(short chan);
 
-/**
- * Swap the channel ID assignments for two channels
- *
- * Before call: channel1 = "Channel A", channel2 = "Channel B"
- * After call: channel1 = "Channel B", channel2 = "Channel A"
- *
- * @param channel1 the ID of one of the channels
- * @param channel2 the ID of the other channel
- * @return 0 on success, any other number is an error
+/*
+ * sys_chan_swap - swap the devices behind two channel numbers
+ * Input:  channel1, channel2 = the two channels (after the call, channel1 is what channel2
+ *         was and the other way round)
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_chan_swap(short channel1, short channel2);
 
-/**
- * Return the device associated with the channel
- *
- * @param channel the ID of the channel to query
- * @return the ID of the device associated with the channel, negative number for error
+/*
+ * sys_chan_device - the device behind a channel
+ * Input:  channel = the channel number
+ * Output: the device number, or a negative error
  */
 extern SYSTEMCALL short sys_chan_device(short channel);
 
 /*
- * Compute the size information for the text screen based on the current settings in VICKY
- * These settings are needed to correctly position text on the screen.
- *
- * Inputs:
- * screen = the screen number 0 for channel A, 1 for channel B
+ * sys_text_setsizes - work out a screen's text size again from its current video settings
+ * (needed after a program changed the video mode itself)
+ * Input:  chan = the screen: 0 for channel A, 1 for channel B
+ * Output: none
  */
 extern SYSTEMCALL void sys_text_setsizes(short chan);
 
 /***
  *** Block device system calls
+ ***
+ *** A block device is a drive: BDEV_SDC, BDEV_FDC or BDEV_HDC (dev/block.h).
  ***/
 
-//
-// Register a block device driver
-//
+/*
+ * sys_bdev_register - add a block device driver
+ * Input:  device = the driver's record
+ * Output: 0, or a negative error
+ */
 extern SYSTEMCALL short sys_bdev_register(p_dev_block device);
 
-//
-// Read a block from the device
-//
-// Inputs:
-//  dev = the number of the device
-//  lba = the logical block address of the block to read
-//  buffer = the buffer into which to copy the block data
-//  size = the size of the buffer.
-//
-// Returns:
-//  number of bytes read, any negative number is an error code
-//
+/*
+ * sys_bdev_read - read a block from a drive
+ * Input:  dev = the drive
+ *         lba = the block's number
+ *         buffer, size = where the block goes
+ * Output: the number of bytes read, or a negative error
+ */
 extern SYSTEMCALL short sys_bdev_read(short dev, long lba, unsigned char * buffer, short size);
 
-//
-// Write a block from the device
-//
-// Inputs:
-//  dev = the number of the device
-//  lba = the logical block address of the block to write
-//  buffer = the buffer containing the data to write
-//  size = the size of the buffer.
-//
-// Returns:
-//  number of bytes written, any negative number is an error code
-//
+/*
+ * sys_bdev_write - write a block to a drive
+ * Input:  dev = the drive
+ *         lba = the block's number
+ *         buffer, size = the data
+ * Output: the number of bytes written, or a negative error
+ */
 extern SYSTEMCALL short sys_bdev_write(short dev, long lba, const unsigned char * buffer, short size);
 
-//
-// Return the status of the block device
-//
-// Inputs:
-//  dev = the number of the device
-//
-// Returns:
-//  the status of the device
-//
+/*
+ * sys_bdev_status - the state of a drive
+ * Input:  dev = the drive
+ * Output: the driver's status flags, or a negative error
+ */
 extern SYSTEMCALL short sys_bdev_status(short dev);
 
-//
-// Ensure that any pending writes to teh device have been completed
-//
-// Inputs:
-//  dev = the number of the device
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
+/*
+ * sys_bdev_flush - finish any writes the drive's driver still holds
+ * Input:  dev = the drive
+ * Output: 0, or a negative error
+ */
 extern SYSTEMCALL short sys_bdev_flush(short dev);
 
-//
-// Issue a control command to the device
-//
-// Inputs:
-//  dev = the number of the device
-//  command = the number of the command to send
-//  buffer = pointer to bytes of additional data for the command
-//  size = the size of the buffer
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
+/*
+ * sys_bdev_ioctrl - a driver-specific command to a drive
+ * Input:  dev = the drive
+ *         command = the driver's command number
+ *         buffer, size = the command's data
+ * Output: 0, or a negative error
+ */
 extern SYSTEMCALL short sys_bdev_ioctrl(short dev, short command, unsigned char * buffer, short size);
 
+/***
+ *** File system calls
+ ***
+ *** Paths start with the drive: /sd, /hd or /fd. A path without one is relative to the
+ *** current folder.
+ ***/
 
 /*
- * File System Calls
- */
-
-/**
- * Attempt to open a file given the path to the file and the mode.
- *
- * Inputs:
- * path = the ASCIIZ string containing the path to the file.
- * mode = the mode (e.g. r/w/create)
- *
- * Returns:
- * the channel ID for the open file (negative if error)
+ * sys_fsys_open - open a file as a channel
+ * Input:  path = the file
+ *         mode = FatFS's FA_xxx flags (fatfs/ff.h): FA_READ, FA_WRITE, FA_CREATE_NEW, ...
+ * Output: the channel number, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_open(const char * path, short mode);
 
-/**
- * Close access to a previously open file.
- *
- * Inputs:
- * fd = the channel ID for the file
- *
- * Returns:
- * 0 on success, negative number on failure
+/*
+ * sys_fsys_close - close a file
+ * Input:  fd = the file's channel number
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_close(short fd);
 
-/**
- * Attempt to open a directory for scanning
- *
- * Inputs:
- * path = the path to the directory to open
- *
- * Returns:
- * the handle to the directory if >= 0. An error if < 0
+/*
+ * sys_fsys_opendir - open a folder to read its entries
+ * Input:  path = the folder
+ * Output: a folder handle (0 or more), or a negative error
  */
 extern SYSTEMCALL short sys_fsys_opendir(const char * path);
 
-/**
- * Close access to a previously open file.
- *
- * Inputs:
- * fd = the channel ID for the file
- *
- * Returns:
- * 0 on success, negative number on failure
- */
-extern SYSTEMCALL short sys_fsys_close(short fd);
-
-/**
- * Attempt to open a directory for scanning
- *
- * Inputs:
- * path = the path to the directory to open
- *
- * Returns:
- * the handle to the directory if >= 0. An error if < 0
- */
-extern SYSTEMCALL short sys_fsys_opendir(const char * path);
-
-/**
- * Close a previously open directory
- *
- * Inputs:
- * dir = the directory handle to close
- *
- * Returns:
- * 0 on success, negative number on error
+/*
+ * sys_fsys_closedir - close a folder opened with sys_fsys_opendir or sys_fsys_findfirst
+ * Input:  dir = the folder handle
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_closedir(short dir);
 
-/**
- * Attempt to read an entry from an open directory
- *
- * Inputs:
- * dir = the handle of the open directory
- * file = pointer to the t_file_info structure to fill out.
- *
- * Returns:
- * 0 on success, negative number on failure
+/*
+ * sys_fsys_readdir - the next entry of an open folder
+ * Input:  dir = the folder handle
+ *         file = the record to fill in (an empty name after the last entry)
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_readdir(short dir, p_file_info file);
 
-/**
- * Open a directory given the path and search for the first file matching the pattern.
- *
- * Inputs:
- * path = the path to the directory to search
- * pattern = the file name pattern to search for
- * file = pointer to the t_file_info structure to fill out
- *
- * Returns:
- * the directory handle to use for subsequent calls if >= 0, error if negative
+/*
+ * sys_fsys_findfirst - open a folder and find the first entry that matches a pattern
+ * Input:  path = the folder
+ *         pattern = the name pattern (* and ?)
+ *         file = the record to fill in
+ * Output: a folder handle for sys_fsys_findnext, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_findfirst(const char * path, const char * pattern, p_file_info file);
 
-/**
- * Open a directory given the path and search for the first file matching the pattern.
- *
- * Inputs:
- * dir = the handle to the directory (returned by fsys_findfirst) to search
- * file = pointer to the t_file_info structure to fill out
- *
- * Returns:
- * 0 on success, error if negative
+/*
+ * sys_fsys_findnext - the next entry that matches the pattern of sys_fsys_findfirst
+ * Input:  dir = the handle sys_fsys_findfirst returned
+ *         file = the record to fill in
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_findnext(short dir, p_file_info file);
 
 /*
- * Get the label for the drive holding the path
- *
- * Inputs:
- * path = path to the drive
- * label = buffer that will hold the label... should be at least 35 bytes
+ * sys_fsys_get_label - the label of the drive that holds a path
+ * Input:  path = a path on the drive
+ *         label = where the label goes (at least 35 bytes)
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_get_label(const char * path, char * label);
 
 /*
- * Set the label for the drive holding the path
- *
- * Inputs:
- * drive = drive number
- * label = buffer that holds the label
+ * sys_fsys_set_label - set a drive's label
+ * Input:  drive = the drive (BDEV_xxx)
+ *         label = the new label
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_set_label(short drive, const char * label);
 
-/**
- * Create a directory
- *
- * Inputs:
- * path = the path of the directory to create.
- *
- * Returns:
- * 0 on success, negative number on failure.
+/*
+ * sys_fsys_mkdir - make a folder
+ * Input:  path = the new folder
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_mkdir(const char * path);
 
-/**
- * Delete a file or directory
- *
- * Inputs:
- * path = the path of the file or directory to delete.
- *
- * Returns:
- * 0 on success, negative number on failure.
+/*
+ * sys_fsys_delete - delete a file or an empty folder
+ * Input:  path = what to delete
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_delete(const char * path);
 
-/**
- * Rename a file or directory
- *
- * Inputs:
- * old_path = the current path to the file
- * new_path = the new path for the file
- *
- * Returns:
- * 0 on success, negative number on failure.
+/*
+ * sys_fsys_rename - rename (or move) a file or folder
+ * Input:  old_path = its path now
+ *         new_path = its new path
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_rename(const char * old_path, const char * new_path);
 
-/**
- * Change the current working directory (and drive)
- *
- * Inputs:
- * path = the path that should be the new current
- *
- * Returns:
- * 0 on success, negative number on failure.
+/*
+ * sys_fsys_set_cwd - change the current folder (and drive)
+ * Input:  path = the new current folder
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_set_cwd(const char * path);
 
-/**
- * Get the current working drive and directory
- *
- * Inputs:
- * path = the buffer in which to store the directory
- * size = the size of the buffer in bytes
- *
- * Returns:
- * 0 on success, negative number on failure.
+/*
+ * sys_fsys_get_cwd - the current folder, with its drive
+ * Input:  path = where it goes
+ *         size = the size of path
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_get_cwd(char * path, short size);
 
 /*
- * Load a file into memory at the designated destination address.
- *
- * If destination = 0, the file must be in a recognized binary format
- * that specifies its own loading address.
- *
- * Inputs:
- * path = the path to the file to load
- * destination = the destination address (0 for use file's address)
- * start = pointer to the long variable to fill with the starting address
- *         (0 if not an executable, any other number if file is executable
- *         with a known starting address)
- *
- * Returns:
- * 0 on success, negative number on error
+ * sys_fsys_load - load a file into memory
+ * Input:  path = the file
+ *         destination = where to load it; 0 for a program file (PGZ, PGX, ELF, ...) that
+ *         says where it goes itself
+ *         start = where to put the program's start address
+ * Output: 0, or a negative error. *start is 0 for a file that is not a program. The load may
+ *         not write the MCP's memory or another owner's SDRAM (memory.h).
  */
 extern SYSTEMCALL short sys_fsys_load(const char * path, long destination, long * start);
 
 /*
- * Register a file loading routine
- *
- * A file loader, takes a channel number to load from and returns a
- * short that is the status of the load.
- *
- * Inputs:
- * extension = the file extension to map to
- * loader = pointer to the file load routine to add
- *
- * Returns:
- * 0 on success, negative number on error
+ * sys_fsys_register_loader - add a loader for a type of program file
+ * Input:  extension = the file extension it handles
+ *         loader = the function: it gets the open file's channel, the destination and where
+ *         to put the start address, and returns 0 or a negative error
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_fsys_register_loader(const char * extension, p_file_loader loader);
 
-/**
- * Check to see if the file is present.
- * If it is not, return a file not found error.
- * If it is, populate the file info record
- *
- * @param path the path to the file to check
- * @param file pointer to a file info record to fill in, if the file is found.
- * @return 0 on success, negative number on error
+/*
+ * sys_fsys_stat - does a file exist, and what is it?
+ * Input:  path = the file
+ *         file = the record to fill in when it exists
+ * Output: 0, or a negative error (file not found, ...)
  */
 extern SYSTEMCALL short sys_fsys_stat(const char * path, p_file_info file);
 
-/**
- * Memory
- */
+/***
+ *** Memory
+ ***/
 
-/**
- * Return the top of system RAM... the user program must not use any
- * system memory from this address and above.
- *
- * @return the address of the first byte of reserved system RAM (one above the last byte the user program can use)
+/*
+ * sys_mem_get_ramtop - the top of the system RAM programs may use
+ * Input:  none
+ * Output: the first byte programs may not use (one above the last byte they may use)
  */
 extern SYSTEMCALL unsigned long sys_mem_get_ramtop();
 
-/**
- * Reserve a block of memory at the top of system RAM.
- *
- * @param bytes the number of bytes to reserve
- * @return address of the first byte of the reserved block
+/*
+ * sys_mem_reserve - take memory from the top of system RAM, for good (for code that stays
+ * after its program ends)
+ * Input:  bytes = how much
+ * Output: the reserved block's first byte (the new top of RAM). Programs can read it but no
+ *         longer write it (the MMU, 2.2.0).
  */
 extern SYSTEMCALL unsigned long sys_mem_reserve(unsigned long bytes);
 
 /*
- * 2.2.0: sys_mem_alloc - get a block of SDRAM (whole 4 KB pages)
- * Input:  size = bytes wanted; flags = MEM_KEEP (the block stays after the program ends; without
- *         it the MCP frees the block when the program ends or crashes) and / or MEM_CLEAR (zeroes)
+ * sys_mem_alloc - get a block of SDRAM (2.2.0; whole 4 KB pages)
+ * Input:  size = bytes wanted
+ *         flags = MEM_KEEP (the block stays after the program ends; without it the MCP frees
+ *         the block when the program ends or crashes) and / or MEM_CLEAR (fill with zeroes)
  * Output: the block's address, or 0 if there is no room or the machine has no SDRAM
  */
 extern SYSTEMCALL unsigned long sys_mem_alloc(unsigned long size, unsigned short flags);
 
 /*
- * 2.2.0: sys_mem_free - give a block of SDRAM back
+ * sys_mem_free - give a block of SDRAM back (2.2.0)
  * Input:  address = what sys_mem_alloc returned
- * Output: 0; ERR_NOT_FOUND if no block starts there; ERR_PROTECTED_MEMORY if it is not the program's
+ * Output: 0; ERR_NOT_FOUND if no block starts there; ERR_PROTECTED_MEMORY if it is not the
+ *         program's (a kept block may be freed by anyone)
  */
 extern SYSTEMCALL short sys_mem_free(unsigned long address);
 
 /*
- * 2.2.0: sys_mem_info - how much SDRAM there is and how much is free
- * Input:  info = where to put the answer (t_mem_info, memory.h)
+ * sys_mem_info - how much SDRAM there is and how much is free (2.2.0)
+ * Input:  info = the record to fill in (t_mem_info, memory.h)
  * Output: 0, or ERR_BAD_ARGUMENT
  */
 extern SYSTEMCALL short sys_mem_info(p_mem_info info);
 
-/*
- * Miscellaneous
- */
+/***
+ *** Miscellaneous
+ ***/
 
 /*
- * Get the number of jiffies since the system last booted.
- *
- * NOTE: a jiffie is 1/60 of a second. This timer will not be
- *       100% precise, so it should be used for timeout purposes
- *       where precision is not critical.
- *
- * Returns:
- * the number of jiffies since the last reset
+ * sys_time_jiffies - the number of jiffies (1/60 s) since the machine started
+ * Input:  none
+ * Output: the count. Good for timeouts, not for exact timing.
  */
 extern SYSTEMCALL long sys_time_jiffies();
 
 /*
- * Set the time on the RTC
- *
- * Inputs:
- * time = pointer to a t_time record containing the correct time
- *
- * sys_time_setrtc is the name to use (as in the Calypsi SDK);
- * sys_rtc_set_time is the older MCP name for the same call.
+ * sys_time_setrtc - set the real-time clock
+ * Input:  time = the date and time
+ * Output: none
+ * sys_time_setrtc is the name to use (as in the Calypsi SDK); sys_rtc_set_time is the older
+ * MCP name for the same call.
  */
 extern SYSTEMCALL void sys_time_setrtc(p_time time);
 extern SYSTEMCALL void sys_rtc_set_time(p_time time);
 
 /*
- * Get the time on the RTC
- *
- * Inputs:
- * time = pointer to a t_time record in which to put the current time
- *
- * sys_time_getrtc is the name to use (as in the Calypsi SDK);
- * sys_rtc_get_time is the older MCP name for the same call.
+ * sys_time_getrtc - read the real-time clock
+ * Input:  time = the record to fill in
+ * Output: time filled in
+ * sys_time_getrtc is the name to use (as in the Calypsi SDK); sys_rtc_get_time is the older
+ * MCP name for the same call.
  */
 extern SYSTEMCALL void sys_time_getrtc(p_time time);
 extern SYSTEMCALL void sys_rtc_get_time(p_time time);
 
 /*
- * Return the next scan code from the keyboard... 0 if nothing pending
+ * sys_kbd_scancode - the next key event as a scan code
+ * Input:  none
+ * Output: the scan code, or 0 if there is none
  */
 extern SYSTEMCALL unsigned short sys_kbd_scancode();
 
 /*
- * Return an error message given an error number
+ * sys_err_message - the text for an error number
+ * Input:  err_number = the (negative) error
+ * Output: the text
  */
 extern SYSTEMCALL const char * sys_err_message(short err_number);
 
 /*
- * Set the keyboard translation tables
- *
- * The translation tables provided to the keyboard consist of eight
- * consecutive tables of 128 characters each. Each table maps from
- * the MAKE scan code of a key to its appropriate 8-bit character code.
- *
- * The tables included must include, in order:
- * - UNMODIFIED: Used when no modifier keys are pressed or active
- * - SHIFT: Used when the SHIFT modifier is pressed
- * - CTRL: Used when the CTRL modifier is pressed
- * - CTRL-SHIFT: Used when both CTRL and SHIFT are pressed
- * - CAPSLOCK: Used when CAPSLOCK is down but SHIFT is not pressed
- * - CAPSLOCK-SHIFT: Used when CAPSLOCK is down and SHIFT is pressed
- * - ALT: Used when only ALT is presse
- * - ALT-SHIFT: Used when ALT is pressed and either CAPSLOCK is down
- *   or SHIFT is pressed (but not both)
- *
- * Inputs:
- * tables = pointer to the keyboard translation tables
+ * sys_kbd_layout - set the keyboard's translation tables
+ * Input:  tables = eight tables of 128 characters, each mapping a key's make scan code to a
+ *         character, in this order: no modifier, SHIFT, CTRL, CTRL-SHIFT, CAPSLOCK (without
+ *         SHIFT), CAPSLOCK-SHIFT, ALT, ALT-SHIFT (ALT with SHIFT or CAPSLOCK, not both)
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_kbd_layout(const char * tables);
 
-/**
- * Load and execute an executable file
- *
- * @param path the path to the executable file
- * @param argc the number of arguments passed
- * @param argv the array of string arguments
- * @return the return result of the program
+/*
+ * sys_proc_run - run a program or batch file and wait until it ends (see proc_run)
+ * Input:  path = the program; a name without a folder is looked for in the search path
+ *         argc, argv = the arguments
+ * Output: 0 when it ran, or a negative error
  */
 extern SYSTEMCALL short sys_proc_run(const char * path, int argc, char * argv[]);
 
-/**
- * Set the value of a variable
- *
- * @param name the name of the variable to set
- * @param value the value the variable should have
- * @return 0 on success, negative number on error
+/*
+ * sys_var_set - set a system variable
+ * Input:  name = the variable
+ *         value = its new value (copied)
+ * Output: 0, or a negative error
  */
 extern SYSTEMCALL short sys_var_set(const char *name, const char *value);
 
-/**
- * Get the value of a variable
- *
- * @param name the name of the variable to set
- * @return pointer to the string on success, 0 if not found
+/*
+ * sys_var_get - read a system variable
+ * Input:  name = the variable
+ * Output: its value, or 0 if there is no such variable
  */
 extern SYSTEMCALL const char * sys_var_get(const char *name);
 
-//
-// Text screen calls
-//
+/***
+ *** Text screen calls
+ ***
+ *** screen = the text device: 0 for channel A, 1 for channel B. Colours are indexes into the
+ *** screen's text colour table (0 - 15). Positions are in character cells.
+ ***/
 
-/**
- * Gets the description of a screen's capabilities
- *
- * @param screen the number of the text device
- *
- * @return a pointer to the read-only description (0 on error)
+/*
+ * sys_txt_get_capabilities - what a screen can do (resolutions, font sizes, ...)
+ * Input:  screen = the screen
+ * Output: a read-only description, or 0 for a screen that does not exist
  */
 extern SYSTEMCALL const p_txt_capabilities sys_txt_get_capabilities(short screen);
 
-/**
- * Set the display mode for the screen
- *
- * @param screen the number of the text device
- * @param mode a bitfield of desired display mode options
- *
- * @return 0 on success, any other number means the mode is invalid for the screen
+/*
+ * sys_txt_set_mode - set a screen's display mode (text, bitmap, sprites, ... combined)
+ * Input:  screen = the screen
+ *         mode = TXT_MODE_xxx flags
+ * Output: 0, or non-zero if the screen cannot show that mode
  */
 extern SYSTEMCALL short sys_txt_set_mode(short screen, short mode);
 
-/**
- * Set the position of the cursor to (x, y) relative to the current region
- * If the (x, y) coordinate is outside the region, it will be clipped to the region.
- * If y is greater than the height of the region, the region will scroll until that relative
- * position would be within view.
- *
- * @param screen the number of the text device
- * @param x the column for the cursor
- * @param y the row for the cursor
+/*
+ * sys_txt_set_xy - move the cursor, relative to the current region
+ * Input:  screen = the screen
+ *         x, y = the column and row (a column outside the region is clipped; a row below it
+ *         scrolls the region until the row is in view)
+ * Output: none
  */
 extern SYSTEMCALL void sys_txt_set_xy(short screen, short x, short y);
 
-/**
- * Get the position of the cursor (x, y) relative to the current region
- *
- * @param screen the number of the text device
- * @param position pointer to a t_point record to fill out
+/*
+ * sys_txt_get_xy - where the cursor is, relative to the current region
+ * Input:  screen = the screen
+ *         position = the record to fill in
+ * Output: position filled in
  */
 extern SYSTEMCALL void sys_txt_get_xy(short screen, p_point position);
 
-/**
- * Get the current region.
- *
- * @param screen the number of the text device
- * @param region pointer to a t_rect describing the rectangular region (using character cells for size and size)
- *
- * @return 0 on success, any other number means the region was invalid
+/*
+ * sys_txt_get_region - the current region (where text is drawn and scrolled)
+ * Input:  screen = the screen
+ *         region = the record to fill in
+ * Output: 0, or non-zero on error
  */
 extern SYSTEMCALL short sys_txt_get_region(short screen, p_rect region);
 
-/**
- * Set a region to restrict further character display, scrolling, etc.
- * Note that a region of zero size will reset the region to the full size of the screen.
- *
- * @param screen the number of the text device
- * @param region pointer to a t_rect describing the rectangular region (using character cells for size and size)
- *
- * @return 0 on success, any other number means the region was invalid
+/*
+ * sys_txt_set_region - limit text output and scrolling to a rectangle
+ * Input:  screen = the screen
+ *         region = the rectangle; a size of 0 means the whole screen
+ * Output: 0, or non-zero if the region does not fit the screen
  */
 extern SYSTEMCALL short sys_txt_set_region(short screen, p_rect region);
 
-/**
- * Set the default foreground and background colors for printing
- *
- * @param screen the number of the text device
- * @param foreground the Text LUT index of the new current foreground color (0 - 15)
- * @param background the Text LUT index of the new current background color (0 - 15)
+/*
+ * sys_txt_set_color - the colours for text printed from now on
+ * Input:  screen = the screen
+ *         foreground, background = colour numbers (0 - 15)
+ * Output: none
  */
 extern SYSTEMCALL void sys_txt_set_color(short screen, unsigned char foreground, unsigned char background);
 
 /*
- * Get the foreground and background color for printing
- *
- * Inputs:
- * screen = the screen number 0 for channel A, 1 for channel B
- * foreground = pointer to the foreground color number
- * background = pointer to the background color number
+ * sys_txt_get_color - the colours text is printed in now
+ * Input:  screen = the screen
+ *         foreground, background = where to put the colour numbers
+ * Output: both filled in
  */
 extern SYSTEMCALL void sys_txt_get_color(short screen, unsigned char * foreground, unsigned char * background);
 
-/**
- * Set if the cursor is visible or not
- *
- * @param screen the screen number 0 for channel A, 1 for channel B
- * @param is_visible TRUE if the cursor should be visible, FALSE (0) otherwise
+/*
+ * sys_txt_set_cursor_visible - show or hide the cursor
+ * Input:  screen = the screen
+ *         is_visible = non-zero to show it, 0 to hide it
+ * Output: none
  */
 extern SYSTEMCALL void sys_txt_set_cursor_visible(short screen, short is_visible);
 
-/**
- * Load a font as the current font for the screen
- *
- * @param screen the number of the text device
- * @param width width of a character in pixels
- * @param height of a character in pixels
- * @param data pointer to the raw font data to be loaded
+/*
+ * sys_txt_set_font - load a font into a screen
+ * Input:  screen = the screen
+ *         width, height = the size of a character in pixels
+ *         data = the font, one bit per pixel
+ * Output: 0, or non-zero on error
  */
 extern SYSTEMCALL short sys_txt_set_font(short screen, short width, short height, unsigned char * data);
 
-/**
- * Get the display resolutions
- *
- * @param screen the screen number 0 for channel A, 1 for channel B
- * @param text_size the size of the screen in visible characters (may be null)
- * @param pixel_size the size of the screen in pixels (may be null)
+/*
+ * sys_txt_get_sizes - a screen's size
+ * Input:  screen = the screen
+ *         text_size = where to put the size in visible characters (may be 0)
+ *         pixel_size = where to put the size in pixels (may be 0)
+ * Output: the records filled in
  */
 extern SYSTEMCALL void sys_txt_get_sizes(short screen, p_extent text_size, p_extent pixel_size);
 
-/**
- * 2.1.0: put a program's text in the USER part (the middle) of a screen's top bar.
- *
- * The MCP clears the text when the program ends. Text that does not fit is cut off on the right.
- *
- * @param screen the screen number (as for the other sys_txt calls)
- * @param text the text; 0 or "" clears the USER part
- * @return how many characters fit in the USER part (0 if the screen is too narrow for one), or a
- *         negative number for a screen that does not exist
+/*
+ * sys_txt_topbar - put a program's text in the USER part (the middle) of a screen's top bar
+ * (2.1.0). The MCP clears it when the program ends; text that does not fit is cut off.
+ * Input:  screen = the screen
+ *         text = the text; 0 or "" clears the USER part
+ * Output: how many characters fit in the USER part (0 if the screen is too narrow for one),
+ *         or a negative number for a screen that does not exist
  */
 extern SYSTEMCALL short sys_txt_topbar(short screen, const char * text);
 
-/**
- * Set the size of the border of the screen (if supported)
- *
- * @param screen the number of the text device
- * @param width the horizontal size of one side of the border (0 - 32 pixels)
- * @param height the vertical size of one side of the border (0 - 32 pixels)
+/*
+ * sys_txt_set_border - the size of a screen's border
+ * Input:  screen = the screen
+ *         width, height = the size of one side of the border, 0 - 32 pixels each
+ * Output: none
  */
 extern SYSTEMCALL void sys_txt_set_border(short screen, short width, short height);
 
-/**
- * Set the size of the border of the screen (if supported)
- *
- * @param screen the number of the text device
- * @param red the red component of the color (0 - 255)
- * @param green the green component of the color (0 - 255)
- * @param blue the blue component of the color (0 - 255)
+/*
+ * sys_txt_set_border_color - the colour of a screen's border
+ * Input:  screen = the screen
+ *         red, green, blue = the colour (0 - 255 each)
+ * Output: none
  */
 extern SYSTEMCALL void sys_txt_set_border_color(short screen, unsigned char red, unsigned char green, unsigned char blue);
-
-/**
- * Print a character to the current cursor position in the current color
- *
- * Most character codes will result in a glyph being displayed at the current
- * cursor position, advancing the cursor one spot. There are some exceptions that
- * will be treated as control codes:
- *
- * 0x08 - BS - Move the cursor back one position, erasing the character underneath
- * 0x09 - HT - Move forward to the next TAB stop
- * 0x0A - LF - Move the cursor down one line (line feed)
- * 0x0D - CR - Move the cursor to column 0 (carriage return)
- *
- * @param screen the number of the text device
- * @param c the character to print
- */
-extern SYSTEMCALL void sys_txt_put(short screen, char c);
-
-/**
- * Print an ASCII Z string to the screen
- *
- * @param screen the number of the text device
- * @param c the ASCII Z string to print
- */
-extern SYSTEMCALL void sys_txt_print(short screen, const char * message);
 
 #endif

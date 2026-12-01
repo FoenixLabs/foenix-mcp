@@ -1,20 +1,7 @@
 /**
- * @file memory.h
+ * @file memory.c
  *
- * Memory managament system: memory in Foenix/MCP is handled very simply.
- * The system will keep track of the top of available system RAM.
- * User programs can do whatever they want with system RAM from $400 (end of 68K vectors area)
- * to the top of system RAM. Memory above top of system RAM is reserved for
- * the kernel and any terminate-stay-resident code the user cares to install.
- *
- * It does not manage video RAM. 2.2.0: it also hands out the SDRAM in blocks
- * (mem_sdram_xxx, see memory.h).
- *
- * A2560K, A2560X and GenX: programs may use $0001_0000 up to the top of RAM;
- * below $0001_0000 are the vectors, the MCP's variables and the program's
- * stack. The program loaders (dev/fsys.c, fsys_check_load) refuse files that
- * would load outside that range in system RAM.
- *
+ * Who may use which memory: the top of system RAM and the SDRAM blocks. See memory.h.
  */
 
 #include <stdint.h>
@@ -26,31 +13,14 @@
 
 uint32_t mem_top_of_ram = 0;
 
-/*
- * Initialize the memory management system
- *
- * @param top_of_ram initial value for the top of system RAM
- */
 void mem_init(uint32_t top_of_ram) {
     mem_top_of_ram = top_of_ram;
 }
 
-/**
- * Return the top of system RAM... the user program must not use any
- * system memory from this address and above.
- *
- * @return the address of the first byte of reserved system RAM (one above the last byte the user program can use)
- */
 uint32_t mem_get_ramtop() {
     return mem_top_of_ram;
 }
 
-/**
- * Reserve a block of memory at the top of system RAM.
- *
- * @param bytes the number of bytes to reserve
- * @return address of the first byte of the reserved block
- */
 uint32_t mem_reserve(uint32_t bytes) {
     mem_top_of_ram -= bytes;
     mmu_set_ramtop(mem_top_of_ram);     /* 2.2.0: read-only for programs from here up */
@@ -85,7 +55,8 @@ static short mem_block_count = 0;
 
 /*
  * block_end - the first byte after a block
- * Input: block   Output: its end address
+ * Input:  block = the block
+ * Output: its end address
  */
 static uint32_t block_end(const t_mem_block * block) {
     return block->start + block->pages * MEM_PAGE_SIZE;
@@ -125,7 +96,8 @@ static uint32_t block_insert(short index, uint32_t start, uint32_t pages, uint8_
 
 /*
  * block_remove - take a block out of the table
- * Input: index = its place in the table   Output: none
+ * Input:  index = its place in the table
+ * Output: none
  */
 static void block_remove(short index) {
     if (mem_blocks[index].owner == MEM_OWNER_MCP) {
@@ -416,7 +388,8 @@ void mem_load_begin(const char * path) {
 
 /*
  * load_made - did this load make the block that starts here?
- * Input: start = a block's first byte   Output: 1 or 0
+ * Input:  start = a block's first byte
+ * Output: 1 or 0
  */
 static short load_made(uint32_t start) {
     short i;
