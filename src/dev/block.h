@@ -4,7 +4,7 @@
  * Block devices: the drives (SD card, floppy, IDE hard drive). Each drive has a driver that
  * registers its functions here under a fixed device number; the rest of the MCP (FatFS through
  * fatfs/mcp_diskio.c, the boot code, the system calls) reaches every drive through these
- * functions by number. A drive's own details stay in its driver (sdc_new.c, fdc.c, pata.c).
+ * functions by number. A drive's own details stay in its driver (sdc.c, fdc.c, pata.c).
  */
 
 #ifndef __BLOCK_H

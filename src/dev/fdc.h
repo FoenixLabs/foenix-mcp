@@ -1,5 +1,13 @@
 /**
- * Definitions support low level FDC device driver
+ * @file fdc.h
+ *
+ * The floppy drive driver: block device BDEV_FDC (dev/block.h), for the 1.44 MB drive on the
+ * SuperIO chip's floppy controller (82077-style): 80 cylinders, 2 heads, 18 sectors of 512
+ * bytes. Only on machines that have a floppy drive (HAS_FLOPPY, features.h).
+ *
+ * The drive's motor is switched off by a watchdog when the drive has not been used for a while.
+ * A disk change is noticed when the next call looks for it (FDC_CTRL_CHECK_CHANGE, which
+ * dev/fsys.c sends before every file call on /fd).
  */
 
 #ifndef __FDC_H
@@ -7,9 +15,6 @@
 
 #include "types.h"
 
-/*
- * Definitions for the FDC controller
- */
 
 #define FDC_SECTOR_SIZE         512         /* Size of a block on the FDC */
 #define FDC_MAX_PARAMS          10          /* Maximum number of parameters/result bytes in a transaction */
@@ -20,20 +25,18 @@
 #define FDC_STAT_PROTECTED      0x04        /* FD is write-protected */
 #define FDC_STAT_MOTOR_ON       0x08        /* FDC spindle motor is on */
 
-#define FDC_CTRL_MOTOR_ON       0x0001      /* IOCTRL command to start spinning the motor */
-#define FDC_CTRL_MOTOR_OFF      0x0002      /* IOCTRL command to start spinning the motor */
-#define FDC_CTRL_CHECK_CHANGE   0x0003      /* IOCTRL command to check to see if the disk has changed */
+#define FDC_CTRL_MOTOR_ON       0x0001      /* fdc_ioctrl: start the motor */
+#define FDC_CTRL_MOTOR_OFF      0x0002      /* fdc_ioctrl: stop the motor */
+#define FDC_CTRL_CHECK_CHANGE   0x0003      /* fdc_ioctrl: was the disk changed? (1 = yes) */
 
-/*
- * Structure to keep track of the information about a transaction with the floppy drive
- */
+/* One command to the controller: its parameter bytes, the data to move and the result bytes */
 typedef struct s_fdc_trans {
     short retries;                              /* The number of retries that may be attempted on the transaction */
     unsigned char command;                      /* The command code for the transaction */
     unsigned char parameters[FDC_MAX_PARAMS];   /* The parameters to send as part of the transaction */
     short parameter_count;                      /* The number of parameters to send as part of the command */
-    unsigned char results[FDC_MAX_PARAMS];      /* The parameters to send as part of the transaction */
-    short result_count;                         /* The number of parameters to send as part of the command */
+    unsigned char results[FDC_MAX_PARAMS];      /* The result bytes the controller sends back */
+    short result_count;                         /* The number of result bytes expected */
     unsigned char *data;                        /* Pointer to the data buffer to read or write to the FDC */
     short data_count;                           /* Number of data bytes to transfer */
     short direction;                            /* 0 = no data, 1 = data is written to the FDC, 2 = data is read from the FDC */
@@ -41,95 +44,84 @@ typedef struct s_fdc_trans {
 
 
 /*
- * Install the FDC driver
+ * fdc_install - register the driver as block device BDEV_FDC (at boot; the controller and
+ * drive are started later, by fdc_init)
+ * Input:  none
+ * Output: 0, or a negative error
  */
 extern short fdc_install();
 
 /*
- * Initialize the FDC
- *
- * Returns:
- *  0 on success, any negative number is an error code
+ * fdc_init - reset the controller and recalibrate the drive (bdev_init)
+ * Input:  none
+ * Output: 0, DEV_TIMEOUT (the controller does not answer) or ERR_GENERAL (no recalibration)
  */
 extern short fdc_init();
 
-/**
- * Set whether to use DMA or polled I/O for exchanging data
- *
- * @param dma 0 for polled I/O, anything else for DMA
+/*
+ * fdc_set_dma - move sector data by DMA or by polling the controller
+ * Input:  dma = 0 for polling, anything else for DMA
+ * Output: none
  */
 extern void fdc_set_dma(short dma);
 
 /*
- * Read a block from the FDC
- *
- * Inputs:
- *  lba = the logical block address of the block to read
- *  buffer = the buffer into which to copy the block data
- *  size = the size of the buffer.
- *
- * Returns:
- *  number of bytes read, any negative number is an error code
+ * fdc_read - read a sector (bdev_read)
+ * Input:  lba = the sector's number
+ *         buffer, size = where it goes (size: 512)
+ * Output: the number of bytes read, or a negative error
  */
 extern short fdc_read(long lba, unsigned char * buffer, short size);
 
 /*
- * Write a block to the FDC
- *
- * Inputs:
- *  lba = the logical block address of the block to write
- *  buffer = the buffer containing the data to write
- *  size = the size of the buffer.
- *
- * Returns:
- *  number of bytes written, any negative number is an error code
+ * fdc_write - write a sector (bdev_write)
+ * Input:  lba = the sector's number
+ *         buffer, size = the data (size: 512)
+ * Output: the number of bytes written, or a negative error
  */
 extern short fdc_write(long lba, const unsigned char * buffer, short size);
 
 /*
- * Return the status of the FDC
- *
- * Returns:
- *  the status of the device
+ * fdc_status - the drive's state (bdev_status)
+ * Input:  none
+ * Output: FDC_STAT_xxx flags
  */
 extern short fdc_status();
 
 /*
- * Return any error code of the FDC
- *
- * Returns:
- *  the error code of the device
+ * fdc_error - the last error the driver kept
+ * Input:  none
+ * Output: the error code
  */
 extern short fdc_error();
 
 /*
- * Ensure that any pending writes to teh device have been completed
- *
- * Returns:
- *  0 on success, any negative number is an error code
+ * fdc_flush - finish pending writes (bdev_flush): nothing to do, every write goes to the disk
+ * at once
+ * Input:  none
+ * Output: 0
  */
 extern short fdc_flush();
 
 /*
- * Issue a control command to the device
- *
- * Inputs:
- *  command = the number of the command to send
- *  buffer = pointer to bytes of additional data for the command
- *  size = the size of the buffer
- *
- * Returns:
- *  0 on success, any negative number is an error code
+ * fdc_ioctrl - the driver's commands (bdev_ioctrl): FDC_CTRL_xxx
+ * Input:  command = FDC_CTRL_xxx
+ *         buffer, size = not used
+ * Output: 0, or a negative error; FDC_CTRL_CHECK_CHANGE: 1 if the disk was changed
  */
 extern short fdc_ioctrl(short command, unsigned char * buffer, short size);
 
 /*
- * Move the read/write head to the indicated cylinder
+ * fdc_seek - move the heads to a cylinder (also for TEST FDC)
+ * Input:  cylinder = 0 - 79
+ * Output: 0, or a negative error
  */
 extern short fdc_seek(unsigned char cylinder);
 
 /*
- * Recalibrate the read/write head
+ * fdc_recalibrate - move the heads to cylinder 0 (also for TEST FDC)
+ * Input:  none
+ * Output: 0, or a negative error
  */
 extern short fdc_recalibrate();
 

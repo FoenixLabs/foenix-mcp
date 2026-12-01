@@ -53,7 +53,7 @@ extern char __memory_start[];
 #include "dev/pata.h"
 #include "dev/ps2.h"
 #include "dev/rtc.h"
-#include "dev/sdc_new.h"
+#include "dev/sdc.h"
 #include "dev/txt_screen.h"
 
 #include "dev/uart.h"
@@ -307,7 +307,7 @@ static void os_devices_initialize(void) {
         INFO("PATA driver installed.");
     }
 
-    if ((res = sdc_install_n())) {
+    if ((res = sdc_install())) {
         ERROR1("FAILED: SDC driver installation (%d)", res);
     } else {
         INFO("SDC driver installed.");

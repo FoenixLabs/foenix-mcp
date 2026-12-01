@@ -66,7 +66,7 @@
 #define SDX_CS          0x01
 #define SDX_SLOW        0x02
 #define SDX_BUSY        0x80
-/* 1.5: SD card-detect pin (1 = slot empty), in the DIP switch register as the MCP reads it (sdc_new.c SD0_STAT) */
+/* 1.5: SD card-detect pin (1 = slot empty), in the DIP switch register as the MCP reads it (dev/sdc.c SD0_STAT) */
 #if defined(MACHINE_X40) || defined(MACHINE_X60)
 # define SD_CD_REG      REG16(0xFEC0051A)
 # define SD_CD_EMPTY    0x0100

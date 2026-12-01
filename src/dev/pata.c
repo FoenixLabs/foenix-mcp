@@ -1,5 +1,7 @@
 /**
- * Implementation of the PATA hard drive low level driver
+ * @file pata.c
+ *
+ * The IDE (PATA) hard drive driver: see pata.h.
  */
 
 #include <string.h>
@@ -13,30 +15,17 @@
 #include "dev/rtc.h"
 #include "pata_reg.h"
 
-//
-// Constants
-//
+#define PATA_TIMEOUT_JF 20                  /* How long a drive may take between steps: 1/3 s (jiffies) */
+#define PATA_WAIT_JF    10                  /* The pause after a cache flush command (jiffies) */
 
-#define PATA_TIMEOUT_JF 20                  /* Timeout in jiffies: 1/60th second */
-#define PATA_WAIT_JF    10                  /* Delay in jiffies: 1/60th second */
+short g_pata_error = 0;                     /* The last error (pata_error) */
+short g_pata_status = PATA_STAT_NOINIT;     /* PATA_STAT_xxx (pata_status) */
 
-//
-// Variables
-//
-
-short g_pata_error = 0;                     // Most recent error code received from the PATA drive
-short g_pata_status = PATA_STAT_NOINIT;     // Status of the PATA interface
-
-//
-// Code
-//
-
-//
-// Wait until the PATA drive is no longer busy, or we've run out of time
-//
-// Returns:
-//  0 on success (PATA drive is no longer busy), DEV_TIMEOUT on timeout
-//
+/*
+ * pata_wait_not_busy - wait until the drive is not busy (BSY = 0), at most PATA_TIMEOUT_JF
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
+ */
 short pata_wait_not_busy() {
     long target_ticks;
     long ticks = 0;
@@ -60,12 +49,11 @@ short pata_wait_not_busy() {
     }
 }
 
-//
-// Wait until the PATA drive is ready, or we've run out of time
-//
-// Returns:
-//  0 on success (PATA drive is ready), DEV_TIMEOUT on timeout
-//
+/*
+ * pata_wait_ready - wait until the drive is ready (DRDY = 1), at most PATA_TIMEOUT_JF
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
+ */
 short pata_wait_ready() {
     long target_ticks;
     long ticks = 0;
@@ -87,12 +75,11 @@ short pata_wait_ready() {
     }
 }
 
-//
-// Wait until the PATA drive is ready and not busy, or we've run out of time
-//
-// Returns:
-//  0 on success (PATA drive is ready and not busy), DEV_TIMEOUT on timeout
-//
+/*
+ * pata_wait_ready_not_busy - wait until the drive is ready and not busy, at most PATA_TIMEOUT_JF
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
+ */
 short pata_wait_ready_not_busy() {
     long target_ticks = 0;
     long ticks = 0;
@@ -119,12 +106,12 @@ short pata_wait_ready_not_busy() {
     }
 }
 
-//
-// Wait until the PATA drive is ready to transfer data, or we've run out of time
-//
-// Returns:
-//  0 on success (PATA drive is ready to transfer data), DEV_TIMEOUT on timeout
-//
+/*
+ * pata_wait_data_request - wait until the drive wants to move data (DRQ = 1), at most
+ * PATA_TIMEOUT_JF
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
+ */
 short pata_wait_data_request() {
     long target_ticks = 0;
     long ticks = 0;
@@ -146,17 +133,13 @@ short pata_wait_data_request() {
     }
 }
 
-char g_buffer[512];
+char g_buffer[512];             /* The IDENTIFY answer */
 
-//
-// Identify the PATA drive
-//
-// Inputs:
-//  drive_info = pointer to a s_drive_info
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
+/*
+ * pata_identity - ask the drive who it is (ATA IDENTIFY)
+ * Input:  drive_info = the record to fill in
+ * Output: 0, or DEV_TIMEOUT
+ */
 short pata_identity(p_drive_info drive_info) {
     char * buffer = 0;
     unsigned short *wptr;
@@ -171,13 +154,13 @@ short pata_identity(p_drive_info drive_info) {
     *PATA_CLDR_LO = 0;
     *PATA_CLDR_HI = 0;
 
-    // Issue identity command
     *PATA_CMD_STAT = PATA_CMD_IDENTITY;
     if (pata_wait_not_busy()) {
         return DEV_TIMEOUT;
     }
 
-    // TODO: Wait ~500ns
+    // TODO: ATA wants 400 ns between a command and the first status read; nothing waits here
+    // (pata_write does it with one extra status read)
 
     if (pata_wait_ready_not_busy()) {
         return DEV_TIMEOUT;
@@ -185,7 +168,6 @@ short pata_identity(p_drive_info drive_info) {
 
     TRACE("copying data");
 
-    // Copy the data... let the compiler and the FPGA worry about endianess
     wptr = (unsigned short *)g_buffer;
     for (i = 0; i < 512; ) {
         unsigned short data = *PATA_DATA_16;
@@ -200,13 +182,10 @@ short pata_identity(p_drive_info drive_info) {
     drive_info->l.lbaw.lba_default_lo = g_buffer[121] << 8 | g_buffer[120];
     drive_info->l.lbaw.lba_default_hi = g_buffer[123] << 8 | g_buffer[122];
 
-    // Copy the serial number (need to swap chars)
     memcpy(&(drive_info->serial_number), g_buffer + 22, sizeof(drive_info->serial_number));
 
-    // Copy the firmware version (need to swap chars)
     memcpy(&(drive_info->firmware_version), g_buffer + 46, sizeof(drive_info->firmware_version));
 
-    // Copy the model name (need to swap chars)
     memcpy(&(drive_info->model_name), g_buffer + 54, sizeof(drive_info->model_name));
 
     return 0;
@@ -286,7 +265,6 @@ short pata_init() {
         }
     }
 
-    // Issue intialize command
     *PATA_CMD_STAT = PATA_CMD_INIT;
     if (pata_wait_not_busy()) {
         return DEV_TIMEOUT;
@@ -302,23 +280,11 @@ short pata_init() {
         return DEV_TIMEOUT;
     }
 
-    // Mark that the drive is initialized and present
     g_pata_status = PATA_STAT_PRESENT;
 
     return 0;
 }
 
-//
-// Read a block from the PATA hard drive
-//
-// Inputs:
-//  lba = the logical block address of the block to read
-//  buffer = the buffer into which to copy the block data
-//  size = the size of the buffer.
-//
-// Returns:
-//  number of chars read, any negative number is an error code
-//
 short pata_read(long lba, unsigned char * buffer, short size) {
     short i;
     unsigned short *wptr;
@@ -343,14 +309,15 @@ short pata_read(long lba, unsigned char * buffer, short size) {
         return DEV_TIMEOUT;
     }
 
-    *PATA_SECT_CNT = 1;                             // Read one sector (make this an option?)
-    *PATA_SECT_SRT = lba & 0xff;                    // Set the rest of the LBA
+    *PATA_SECT_CNT = 1;                             // One sector
+    *PATA_SECT_SRT = lba & 0xff;                    // The rest of the LBA
     *PATA_CLDR_LO = (lba >> 8) & 0xff;
     *PATA_CLDR_HI = (lba >> 16) & 0xff;
 
-    *PATA_CMD_STAT = PATA_CMD_READ_SECTOR;          // Issue the READ command 0xE4; //
+    *PATA_CMD_STAT = PATA_CMD_READ_SECTOR;
 
-    // TODO: Wait ~500ns
+    // TODO: ATA wants 400 ns between a command and the first status read; nothing waits here
+    // (pata_write does it with one extra status read)
 
     if (pata_wait_ready_not_busy()) {
         /* Turn off the HDD LED */
@@ -366,7 +333,6 @@ short pata_read(long lba, unsigned char * buffer, short size) {
         return DEV_TIMEOUT;
     }
 
-    // Copy the data... let the compiler and the FPGA worry about endianess
     for (i = 0, wptr = (unsigned short *)buffer; i < size; i += 2) {
         *wptr++ = *PATA_DATA_16;
     }
@@ -377,6 +343,12 @@ short pata_read(long lba, unsigned char * buffer, short size) {
     return i;
 }
 
+/*
+ * pata_flush_cache - make the drive write its own cache to the disk (ATA FLUSH CACHE). Not used
+ * at the moment: pata_flush does nothing.
+ * Input:  none
+ * Output: 0, DEV_TIMEOUT, or -1 (the drive reported a fault or an error)
+ */
 short pata_flush_cache() {
     long target_ticks;
     short i;
@@ -394,7 +366,7 @@ short pata_flush_cache() {
         return DEV_TIMEOUT;
     }
 
-    *PATA_SECT_SRT = 0;                    // Set the rest of the LBA
+    *PATA_SECT_SRT = 0;
     *PATA_CLDR_LO = 0;
     *PATA_CLDR_HI = 0;
 
@@ -402,9 +374,9 @@ short pata_flush_cache() {
         return DEV_TIMEOUT;
     }
 
-    *PATA_CMD_STAT = 0xE7; // PATA_CMD_FLUSH_CACHE;
+    *PATA_CMD_STAT = 0xE7;                          /* ATA FLUSH CACHE */
 
-    // Give the controller some time (100ms?)...
+    /* A flush can take a while: give the drive 1/6 s before polling */
     target_ticks = rtc_get_jiffies() + PATA_WAIT_JF;
     while (target_ticks > rtc_get_jiffies()) ;
 
@@ -426,17 +398,6 @@ short pata_flush_cache() {
     return 0;
 }
 
-//
-// Write a block to the PATA hard drive
-//
-// Inputs:
-//  lba = the logical block address of the block to write
-//  buffer = the buffer containing the data to write
-//  size = the size of the buffer.
-//
-// Returns:
-//  number of chars written, any negative number is an error code
-//
 short pata_write(long lba, const unsigned char * buffer, short size) {
     long target_ticks;
     short i;
@@ -463,8 +424,8 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
         return DEV_TIMEOUT;
     }
 
-    *PATA_SECT_CNT = 1;                             // Read one sector (make this an option?)
-    *PATA_SECT_SRT = lba & 0xff;                    // Set the rest of the LBA
+    *PATA_SECT_CNT = 1;                             // One sector
+    *PATA_SECT_SRT = lba & 0xff;                    // The rest of the LBA
     *PATA_CLDR_LO = (lba >> 8) & 0xff;
     *PATA_CLDR_HI = (lba >> 16) & 0xff;
 
@@ -489,12 +450,9 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
         return DEV_TIMEOUT;
     }
 
-    // Copy the data... let the compiler and the FPGA worry about endianess
     for (i = 0, wptr = (unsigned short *)buffer; i < size; i += 2) {
         *PATA_DATA_16 = *wptr++;
     }
-
-    // // Give the controller some time...
 
     if (pata_wait_ready_not_busy()) {
         /* Turn off the HDD LED */
@@ -502,8 +460,6 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
         logmsg(LOG_ERROR, "pata_write: pata_wait_ready_not_busy timeout 4");
         return DEV_TIMEOUT;
     }
-
-    // Give the controller some time...
 
     status = *PATA_CMD_STAT;
     if ((status & PATA_STAT_DF) != 0){
@@ -530,50 +486,21 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
     return size;
 }
 
-//
-// Return the status of the PATA hard drive
-//
-// Returns:
-//  the status of the device
-//
 short pata_status() {
     TRACE("pata_status");
     return g_pata_status;
 }
 
-//
-// Return any error code of the PATA hard drive
-//
-// Returns:
-//  the error code of the device
-//
 short pata_error() {
     TRACE("pata_error");
     return g_pata_error;
 }
 
-//
-// Ensure that any pending writes to teh device have been completed
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
 short pata_flush() {
     TRACE("pata_flush");
     return 0;
 }
 
-//
-// Issue a control command to the PATA hard drive
-//
-// Inputs:
-//  command = the number of the command to send
-//  buffer = pointer to chars of additional data for the command
-//  size = the size of the buffer
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
 short pata_ioctrl(short command, unsigned char * buffer, short size) {
     short result;
     long *p_long;
@@ -596,13 +523,11 @@ short pata_ioctrl(short command, unsigned char * buffer, short size) {
             break;
 
         case PATA_GET_SECTOR_SIZE:
-            // Return the size of a sector... always 512
             p_word = (unsigned short *)buffer;
             *p_word = PATA_SECTOR_SIZE;
             break;
 
         case PATA_GET_BLOCK_SIZE:
-            // This isn't a flash device... return 1
             p_long = (long *)buffer;
             *p_long = 1;
             break;
@@ -622,12 +547,6 @@ short pata_ioctrl(short command, unsigned char * buffer, short size) {
     return 0;
 }
 
-//
-// Install the PATA driver
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
 short pata_install() {
     t_dev_block bdev;
 
