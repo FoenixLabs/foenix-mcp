@@ -27,7 +27,6 @@
 /-------------------------------------------------------------------------*/
 
 #include <stdio.h>
-//#include "ff.h"		/* Obtains integer types for FatFs */
 #include "log_level.h"
 #ifndef DEFAULT_LOG_LEVEL
     #define DEFAULT_LOG_LEVEL LOG_INFO
@@ -43,7 +42,6 @@
 #include "sdc_reg.h"
 #include "dev/rtc.h"
 #include "dev/sdc_new.h"	/* Common include file for FatFs and disk I/O layer */
-//#include "dev/sdc.h"
 // Constant (4 the GenX/A2560K/A2560X)
 #define SDC_TIMEOUT_JF 20           /* Timeout in jiffies (1/60 second) */
 
@@ -304,7 +302,6 @@ static unsigned short SD0_blk_write ( const unsigned char *buff, unsigned short 
 /* Returns command response (bit7==1:Send failed)*/
 static unsigned char SD0_Tx_cmd ( unsigned char cmd, unsigned long arg ) {
 	unsigned char n, d, buf[6];
-	//printf("Processing Command: %d\r", cmd);
 	if (cmd & 0x80) {	/* ACMD<n> is the command sequense of CMD55-CMD<n> */
 		cmd &= 0x7F;
 		n = SD0_Tx_cmd(CMD55, 0);
@@ -360,9 +357,6 @@ static unsigned char SD0_Tx_cmd ( unsigned char cmd, unsigned long arg ) {
 
 ---------------------------------------------------------------------------*/
 
-//#define SD0_STAT      (*(volatile __far uint8_t *)0xF016A0)
-//#define SD0_STAT_CD   0x40  // When 1 = No Card, 0 = Card is Present
-//#define SD0_STAT_WP   0x80  // When 1 = Writeable, 0 = Card is Protected
 /*-----------------------------------------------------------------------*/
 /* Get Disk Status                                                       */
 /*-----------------------------------------------------------------------*/
@@ -489,9 +483,6 @@ unsigned char new_disk_initialize (
 	  g_sdc_error = s ? 1 : 0;	/* 2.2.0: sdc_init_n() reads this; it was never set, so a failed start counted as OK */
 	  SD0_deselect();
 	
-	//DEBUG1("sdc_init: sdtype=0x%x", (unsigned char)ty);
-    //log3(LOG_INFO, "cli_exec: '", argv[0], "'");
-    //log_num(LOG_INFO, "argc = ", argc);	
 		if (s) {
 	  	  logmsg(LOG_ERROR, "SDC_INIT <--- S > 0");
 		}
@@ -515,8 +506,6 @@ unsigned char new_disk_read (unsigned char drv,	unsigned char *buff, unsigned lo
 
 	logmsg(LOG_INFO, "...Entering SDC_DISK_READ");
 
-//	if (disk_status(drv) & STA_NOINIT) 
-//    	return RES_NOTRDY;
 
 	if (!(SD0_CardType & CT_BLOCK))
     	sect *= 512;	/* Convert LBA to byte address if needed */
@@ -552,8 +541,6 @@ unsigned char new_disk_read (unsigned char drv,	unsigned char *buff, unsigned lo
 unsigned char new_disk_write ( unsigned char drv, const unsigned char *buff, unsigned long sector, unsigned int count ) {
 	unsigned long sect = (unsigned long)sector;
 
-	//if (disk_status(drv) & STA_NOINIT) 
-	//return RES_NOTRDY;	
 
 	if (!(SD0_CardType & CT_BLOCK)) sect *= 512;	/* Convert LBA to byte address if needed */	
 	if (count == 1) {	/* Single block write */
@@ -626,7 +613,6 @@ short sdc_detected() {
 	else 
 		return (0);
 
-    //return (*GABE_SDC_REG & GABE_SDC_PRESENT) != GABE_SDC_PRESENT;
 }
 //
 // Return true if there is an SD card is protected
@@ -710,12 +696,8 @@ static short sdc_read_once(long lba, unsigned char * buffer, short size) {
     ind_set(IND_SDC, IND_ON);
 
 
-//unsigned char new_disk_read (unsigned char drv,	unsigned char *buff, unsigned long sector, unsigned int count ) 
-	//status = new_disk_read ( 0x00,	buffer, lba, size);
 	logmsg(LOG_INFO, "...Entering SDC_DISK_READ");
 
-//	if (disk_status(drv) & STA_NOINIT) 
-//    	return RES_NOTRDY;
 
 	if (!(SD0_CardType & CT_BLOCK))
     	sect *= 512;	/* Convert LBA to byte address if needed */
@@ -835,10 +817,7 @@ static short sdc_write_once(long lba, const unsigned char * buffer, short size) 
     /* Turn on the SDC LED */
     ind_set(IND_SDC, IND_ON);
 
-//	status = new_disk_write ( 0x00, buffer, lba, size );
 
-	//if (disk_status(drv) & STA_NOINIT) 
-	//return RES_NOTRDY;	
 
 	if (!(SD0_CardType & CT_BLOCK)) 
 		sect *= 512;	/* Convert LBA to byte address if needed */	

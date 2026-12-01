@@ -30,7 +30,6 @@ endif
 
 
 # The below doesn't seem true !
-# CPU_WDC65816                0x16  /* CPU code for the Western Design Center 65816 */
 # CPU_M68000                  0x20  /* CPU code for the Motorola 68000 */
 # CPU_M68010                  0x21  /* CPU code for the Motorola 68010 */
 # CPU_M68020                  0x22  /* CPU code for the Motorola 68020 */
@@ -38,10 +37,7 @@ endif
 # CPU_M68040                  0x24  /* CPU code for the Motorola 68040 */
 # CPU_I486DX                  0x34  /* CPU code for the Intel 486DX */
 
-# MODEL_FOENIX_FMX            0
-# MODEL_FOENIX_C256U          1
 # MODEL_FOENIX_GENX           4
-# MODEL_FOENIX_C256U_PLUS     5
 # MODEL_FOENIX_A2560U_PLUS    6
 # MODEL_FOENIX_A2560X         8
 # MODEL_FOENIX_A2560U         9
@@ -70,23 +66,6 @@ else ifeq ($(UNIT),a2560u)
 else ifeq ($(UNIT),a2560u_plus)
 	MODEL_NUMBER = 6
 	CPU = m68k
-else ifeq ($(UNIT),C256U)
-	CPU = w65816
-	MODEL_NUMBER = 1
-	SRCS_FOR_UNIT =
-	LDFLAGS_FOR_UNIT = C256/ld_lc_c256_u.scm clib-lc-ld.a
-
-else ifeq ($(UNIT),C256U_PLUS)
-	MODEL_NUMBER = 5
-	CPU = w65816
-	SRCS_FOR_UNIT = C256/jumptable.s C256/syscalls.s C256/syscalls_c256.c C256/io_stubs.c
-	LDFLAGS_FOR_UNIT = C256/ld_lc_c256_fmx.scm clib-lc-ld.a --rtattr printf=medium
-
-else ifeq ($(UNIT),C256_FMX)
-	CPU = w65816
-	MODEL_NUMBER = 0
-	SRCS_FOR_UNIT =
-	LDFLAGS_FOR_UNIT = C256/ld_lc_c256_fmx.scm clib-lc-ld.a
 endif
 
 
@@ -105,9 +84,7 @@ endif
 # Common defines and includes -------------------------------------------------
 #DEFINES = -DCPU=$(CPU_NUMBER) -DMODEL=$(MODEL_NUMBER) -DKBD_POLLED 
 DEFINES = -DCPU=$(CPU_NUMBER) -DMODEL=$(MODEL_NUMBER) # -DKBD_POLLED 
-ifeq ("$(CPU)","w65816")
-	CPU_NUMBER = 255
-else ifeq ("$(CPU)","m68040") # M68040V or 68040
+ifeq ("$(CPU)","m68040") # M68040V or 68040
 	CPU_NUMBER = 6
 else ifeq ("$(CPU)","m68k") # M68000 or 68SEC000
 	CPU_NUMBER = 0
@@ -173,9 +150,7 @@ ifeq ("$(CPU)$(COMPILER)","m68040calypsi")
 else ifeq ("$(MMU)","1")
  $(error MMU=1 needs the Calypsi build of a 68040 machine (UNIT=a2560k); this is CPU=$(CPU) COMPILER=$(COMPILER))
 endif
-ifeq ($(CPU),w65816)
-	TOOLCHAIN = calypsi
-else ifeq ($(COMPILER),calypsi)
+ifeq ($(COMPILER),calypsi)
 	TOOLCHAIN = calypsi68k
 else
 	TOOLCHAIN = vbcc
@@ -183,22 +158,7 @@ endif
 
 
 # Toolchain specific settings -------------------------------------------------
-ifeq ($(TOOLCHAIN),calypsi)
-	CC = cc65816
-	AS = as65816
-	LD = ln65816
-	AR = nlib
-
-	# Determine the correct configuration file (barring OS)
-	ifeq ($(MEMORY),ram)
-		LD_OUTPUT_TYPE = s37
-	else
-		LD_OUTPUT_TYPE = # TODO
-	endif
-
-	CFLAGS = -l --target Foenix --code-model large --data-model large
-	LDFLAGS=--target foenix --output-format $(LD_OUTPUT_TYPE) --list-file foenixmcp.map
-else ifeq ($(TOOLCHAIN),calypsi68k)
+ifeq ($(TOOLCHAIN),calypsi68k)
 	CC = cc68k
 	AS = as68k
 	LD = ln68k
@@ -294,13 +254,6 @@ ifeq ("$(CACHE)","1")
 else
  MCP_NAME := MCP $(MCP_VER_MAJOR).$(MCP_VER_MINOR).$(MCP_VER_BUILD)
 endif
-LDFLAGS := $(LDFLAGS) $(LDFLAGS_FOR_UNIT)
-
-# New make file (Calypsi / 1_makefile per folder). This needs adaptation (removal?)
-SRCS = foenixmcp.c log.c memory.c ring_buffer.c simpleio.c sys_general.c variables.c utilities.c $(SRCS_FOR_UNIT)
-OBJS = $(patsubst %.s,%.o,$(patsubst %.c,%.o,$(SRCS)))
-OBJS_TO_CLEAN = $(subst /,\\,$(OBJS))
-LIBS = dev/devices.a snd/sound.a fatfs/fatfs.a
 
 # Splashscreen
 SPLASHSCREEN = rsrc/bitmaps/splash_$(UNIT).o
@@ -332,9 +285,6 @@ dev_obj := $(addprefix dev/, $(subst .c,.o,$(dev_c_src))) $(addprefix dev/, $(su
 
 # Sound drivers
 snd_c_src = codec.c psg.c sid.c yamaha.c
-ifeq ($(UNIT),C256_FMX)
-	snd_c_src = $(snd_c_src) codec_c256.c
-endif
 snd_obj := $(addprefix snd/, $(subst .c,.o,$(snd_c_src)))
 
 # File system
@@ -359,23 +309,14 @@ $(felinc_obj): CFLAGS := $(subst -O2,,$(subst --char-is-signed,--char-is-unsigne
 c_src :=  $(wildcard *.c)
 c_obj := $(subst .c,.o,$(c_src))
 
-.PHONY: all clean $(CPU) dev fatfs snd cli
+.PHONY: all clean
 
 # Target selection ------------------------------------------------------------
 ifeq ($(MEMORY),ram)
-#	ifeq ($(CPU),"w65816")
-#all:foenixmcp.s37
-#	else
-all: foenixmcp.s68 $(CPU) dev snd cli
-#	endif
+all: foenixmcp.s68
 else
-all: foenixmcp.bin $(CPU) dev snd cli
+all: foenixmcp.bin
 endif
-
-# Per-folder libraries (used by Calypsi)
-foenixmcp.s37: $(OBJS) $(LIBS)
-	$(LD) $(LDFLAGS) -o $@  $(subst /,$(SEP),$^)
-
 
 DEPS = $(cpu_obj) $(c_obj) $(dev_obj) $(fatfs_obj) $(snd_obj) $(cli_obj) $(net_obj) $(SPLASHSCREEN)
 ifeq ($(TOOLCHAIN),calypsi68k)
@@ -452,9 +393,5 @@ rsrc/bitmaps/splash_%.c: rsrc/bitmaps/splash_%.bmp
 
 # Clean up after a build
 clean:
-	$(RM) $(subst /,$(SEP),$(OBJS_TO_CLEAN)) $(subst /,$(SEP),$(DEPS)) $(subst /,$(SEP),$(DEPS:%.o=%.lst)) foenixmcp.s37 *.lst *.map *.raw
+	$(RM) $(subst /,$(SEP),$(DEPS)) $(subst /,$(SEP),$(DEPS:%.o=%.lst)) *.lst *.map *.raw
 	$(MAKE) --directory=$(CPU) clean
-	$(MAKE) --directory=cli clean
-	$(MAKE) --directory=dev clean
-	$(MAKE) --directory=fatfs clean
-	$(MAKE) --directory=snd clean

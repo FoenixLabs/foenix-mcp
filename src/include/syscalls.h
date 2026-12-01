@@ -25,11 +25,7 @@
  * Define the machine-specific system call function prefix
  */
 
-#if MODEL == MODEL_FOENIX_FMX || MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS
-#define SYSTEMCALL __attribute__((simple_call))
-#else
 #define SYSTEMCALL
-#endif
 
 /*
  * Syscall function numbers

@@ -1,5 +1,5 @@
 #
-# Convert an image for the C256
+# Convert a BMP splash screen into C source (RLE-compressed) for the MCP
 #
 
 from PIL import Image

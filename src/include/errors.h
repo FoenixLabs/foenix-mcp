@@ -5,7 +5,6 @@
 #ifndef __ERRORS_H
 #define __ERRORS_H
 
-// #define MAX_ERROR_NUMBER    16      // Largest (absolute value) of the error number
 
 #define E_OK                            0   // Success, no error
 #define ERR_GENERAL                     -1  // A general error condition

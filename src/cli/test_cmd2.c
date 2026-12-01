@@ -221,8 +221,6 @@ short cli_test_joystick(short channel, int argc, const char * argv[]) {
 #if MODEL == MODEL_FOENIX_A2560U
     volatile uint16_t * const atari_db9 = (uint16_t *)0xb00500;
     uint16_t current,previous;
-    //const char msg[] = "Displays UPLR012 as Up/Down/Left/Right/Button0/Button1/Button2\nPress ESC to exit.\n";
-    //sys_chan_write(channel, msg, strlen(msg));
 
     current = previous = ~*atari_db9;
 
@@ -722,8 +720,6 @@ short cli_test_fdc(short screen, int argc, const char * argv[]) {
     bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_ON, 0, 0);
 
     if (is_change_test) {
-        // long target_jiffies = sys_time_jiffies() + 240;
-        // while (target_jiffies > sys_time_jiffies()) ;
 
         sprintf(message, "FDC_DIR: %02X\n", *FDC_DIR);
         print(screen, message);

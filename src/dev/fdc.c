@@ -322,7 +322,6 @@ short fdc_motor_on() {
     }
 
     // /* Flag that the motor is on */
-    // g_fdc_stat |= FDC_STAT_MOTOR_ON;
 
     ind_set(IND_FDC, IND_ON);
 
@@ -346,7 +345,6 @@ void fdc_motor_off() {
     }
 
     // /* Flag that the motor is off */
-    // g_fdc_stat &= ~FDC_STAT_MOTOR_ON;
 
     // Reset the motor off time to 0, so we know we need to reinstall the watchdog later
     fdc_motor_off_time = 0;
@@ -697,7 +695,6 @@ short fdc_command_dma(p_fdc_trans transaction) {
 
     TRACE("fdc_command");
 
-    // fdc_log_transaction(transaction);
 
     if (fdc_wait_while_busy()) {
         /* Timed out waiting for the FDC to be free */
@@ -787,7 +784,6 @@ short fdc_command(p_fdc_trans transaction) {
 
     TRACE("fdc_command");
 
-    // fdc_log_transaction(transaction);
 
     if (fdc_wait_while_busy()) {
         /* Timed out waiting for the FDC to be free */

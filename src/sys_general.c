@@ -1,6 +1,5 @@
 #include "sys_general.h"
 #include "gabe_reg.h"
-#include "exp_reg.h"
 #include "interrupt.h"
 
 /*
@@ -99,58 +98,6 @@ localparam 		CPU_SPEED_ID 	= 4'b0010,	// 2 = 25Mhz
     info->fpga_version = *FPGA_VER;
     info->fpga_subver = *FPGA_SUBVER;
 
-#elif MODEL == MODEL_FOENIX_FMX || MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS
-	machine_id = GABE_SYS_STAT->machine_id;
-	cpu = CPU_WDC65816;
-	clock_speed = SYSCLK_14MHZ;
-
-	info->has_expansion_card = (GABE_SYS_STAT->no_expansion) ? 1 : 0;
-    info->has_hard_drive = (*GABE_DIP_REG & HD_INSTALLED) ? 0 : 1;
-    info->has_ethernet = 0;
-    info->screens = 1;
-
-	if (info->has_expansion_card) {
-		// If an expansion card is present, find out what it is
-		if (EXP_CARD_INFO->vendor_id == EXP_VENDOR_FOENIX) {
-			switch (EXP_CARD_INFO->card_id) {
-				case EXP_CARD_C100_ESID:
-					// The ESID is plugged in, we add the SIDs and the ethernet port
-					info->has_ethernet = 1;
-					break;
-
-				case EXP_CARD_C200_EVID:
-					// The EVID is plugged in, we add the second screen and the ethernet port
-					info->has_ethernet = 1;
-					info->screens = 2;
-					break;
-
-				default:
-					break;
-			}
-		}
-	}
-
-    info->fpga_model = GABE_VERSION->model;
-    info->fpga_version = GABE_VERSION->version;
-    info->fpga_subver = GABE_VERSION->subversion;
-
-	switch (machine_id) {
-		case MODEL_FOENIX_FMX:
-			info->has_floppy = 1;
-			info->system_ram_size = 12l * 1024l * 1024l;
-			break;
-
-		case MODEL_FOENIX_C256U_PLUS:
-			info->has_floppy = 0;
-			info->system_ram_size = 4l * 1024l * 1024l;
-			break;
-
-		default:
-			info->has_floppy = 0;
-			info->system_ram_size = 2l * 1024l * 1024l;
-			break;
-	}
-
 #else
     machine_id = 0xFF;
     cpu = CPU_M68000;
@@ -219,10 +166,6 @@ localparam 		CPU_SPEED_ID 	= 4'b0010,	// 2 = 25Mhz
 #endif
 
     switch (info->cpu) {
-        case CPU_WDC65816:
-            info->cpu_name = "WDC65816";
-            break;
-
         case CPU_M68000:
             info->cpu_name = "M68SEC000";
             break;
@@ -289,14 +232,6 @@ localparam 		CPU_SPEED_ID 	= 4'b0010,	// 2 = 25Mhz
     }
 
     switch (info->model) {
-        case MODEL_FOENIX_FMX:
-            info->model_name = "C256 FMX";
-            break;
-
-        case MODEL_FOENIX_C256U:
-            info->model_name = "C256 U";
-            break;
-
         case MODEL_FOENIX_GENX:
             switch (genx_model_id) {
                 case 0: info->model_name = "GenX32 - PB"; break;
@@ -304,10 +239,6 @@ localparam 		CPU_SPEED_ID 	= 4'b0010,	// 2 = 25Mhz
                 case 2: info->model_name = "GenX32 - CUBE"; break;
                 default: info->model_name = "GenX32"; break;
             }        
-            break;
-
-        case MODEL_FOENIX_C256U_PLUS:
-            info->model_name = "C256 U+";
             break;
 
         case MODEL_FOENIX_A2560U_PLUS:

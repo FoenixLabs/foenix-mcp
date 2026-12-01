@@ -13,8 +13,6 @@
 #elif MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS
 #include "A2560U/timers_a2560u.h"
 
-#elif MODEL == MODEL_FOENIX_FMX || MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS
-#include "C256/timers_c256.h"
 #endif
 
 #endif

@@ -20,8 +20,6 @@ void sof_a_handler() {
 void timers_init() {
     jiffy_count = 0;
 
-    // int_register(INT_SOF_A, sof_a_handler);
-    // int_enable(INT_SOF_A);
 
     *TIMER_TCR0 = 0;    // Reset timers 0, 1, and 2
     *TIMER_TCR1 = 0;    // Reset timers 3, and 4 (if 4 is available)
@@ -40,6 +38,5 @@ void timers_init() {
  * Return the number of jiffies (1/60 of a second) since last reset time
  */
 long timers_jiffies() {
-    // return jiffy_count;
     return *TIMER_VALUE_3;
 }

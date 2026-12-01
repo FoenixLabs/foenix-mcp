@@ -10,9 +10,6 @@
  */
  void superio_init(void) {
 
-  //unsigned int i;
-   //configure_zones(); // This Init used to be done by the FPGA.
-  //for (i = 0; i < 2000000; i++);
    
 	 *GP10_REG = 0x01;
     *GP11_REG = 0x01;
