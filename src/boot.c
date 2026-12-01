@@ -25,7 +25,7 @@
 #include "syscalls.h"
 #include "vicky_general.h"
 #include "cli/cli.h"
-#include "dev/kbd_mo.h"
+#include "dev/kbd_a2560k.h"
 #include "dev/txt_screen.h"
 
 #include "rsrc/font/quadrotextFONT.h"
@@ -110,7 +110,7 @@ void boot_animate_keyboard(unsigned long max_ticks, unsigned long ticks, unsigne
     int i;
 
     for (i = 0; i < current_step; i++) {
-        kbdmo_set_led_matrix_row(current_step - i - 1, kbd_colors[5 - i]);
+        kbd_a2560k_set_led_matrix_row(current_step - i - 1, kbd_colors[5 - i]);
     }
 #endif
 }
@@ -420,7 +420,7 @@ short boot_screen(void) {
 
 #if MODEL == MODEL_FOENIX_A2560K
     // Turn off the keyboard LEDs
-    kbdmo_set_led_matrix_fill(0);
+    kbd_a2560k_set_led_matrix_fill(0);
 #endif
     VKYII_LGCY_CFG[0] = VKYII_LGCY_CFG[0] & 0xFFEFFFFF; // Turn off TOSGraph and Overlay
     VKYIII_TOSGRAPH_CTRL[0] = 0x00; // 1280xXXX 1bpp

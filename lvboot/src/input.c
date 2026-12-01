@@ -200,7 +200,7 @@ static void mouse_byte(uint8_t b) {
 
 #if MACHINE_HAS_MO_KEYBOARD
 /* built-in keyboard word: [7:0] = scan code set 1, bit 7 = break; arrows / Home / End have their own codes, as in the
-   MCP's kbd_mo table: $68 up, $69 left, $6A down, $6B right, $63 Home, $66 End, $6D keypad Enter */
+   MCP's kbd_a2560k table: $68 up, $69 left, $6A down, $6B right, $63 Home, $66 End, $6D keypad Enter */
 static void mo_word(uint32_t w) {
     uint8_t b = (uint8_t)w, code = b & 0x7F;
     if (b & 0x80) return;                           /* break */

@@ -156,7 +156,7 @@ __program_root_section:
             .long not_impl          ; 62 - Reserved
             .long not_impl          ; 63 - Reserved
             .long interrupt_x10     ; 64 - Interrupt 0x10 - SuperIO - PS/2 Keyboard
-            .long interrupt_x11     ; 65 - Interrupt 0x11 - A2560K Built-in Keyboard (Mo)
+            .long interrupt_x11     ; 65 - Interrupt 0x11 - A2560K built-in keyboard
             .long interrupt_x12     ; 66 - Interrupt 0x12 - SuperIO - PS/2 Mouse
             .long interrupt_x13     ; 67 - Interrupt 0x13 - SuperIO - COM1
             .long interrupt_x14     ; 68 - Interrupt 0x14 - SuperIO - COM2
@@ -275,7 +275,7 @@ inthandler: .macro num, mask, pend
 ;
 
 interrupt_x10:  inthandler 0x10, 0x0001, PENDING_GRP1   ; SuperIO Keyboard
-interrupt_x11:  inthandler 0x11, 0x0002, PENDING_GRP1   ; A2560K "Mo" keyboard
+interrupt_x11:  inthandler 0x11, 0x0002, PENDING_GRP1   ; A2560K built-in keyboard
 interrupt_x12:  inthandler 0x12, 0x0004, PENDING_GRP1   ; SuperIO Mouse
 interrupt_x13:  inthandler 0x13, 0x0008, PENDING_GRP1   ; COM1
 interrupt_x14:  inthandler 0x14, 0x0010, PENDING_GRP1   ; COM2

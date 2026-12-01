@@ -25,7 +25,7 @@
 #include "sys_general.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
-#include "dev/kbd_mo.h"
+#include "dev/kbd_a2560k.h"
 #else
 #include "dev/ps2.h"
 #endif
@@ -260,7 +260,7 @@ ASMCALL unsigned long syscall_dispatch(int32_t function, int32_t param0, int32_t
 
                 case KFN_KBD_SCANCODE:
 #if MODEL == MODEL_FOENIX_A2560K
-                    return kbdmo_get_scancode();
+                    return kbd_a2560k_get_scancode();
 #else
                     return kbd_get_scancode();
 #endif
@@ -270,7 +270,7 @@ ASMCALL unsigned long syscall_dispatch(int32_t function, int32_t param0, int32_t
 
                 case KFN_KBD_LAYOUT:
 #if MODEL == MODEL_FOENIX_A2560K
-                    return kbdmo_layout((const char *)param0);
+                    return kbd_a2560k_layout((const char *)param0);
 #else
                     return kbd_layout((const char *)param0);
 #endif

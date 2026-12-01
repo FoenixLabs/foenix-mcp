@@ -1,5 +1,14 @@
 /**
- * Definitions for PS/2 interface mouse and keyboard.
+ * @file ps2.h
+ *
+ * The PS/2 keyboard and mouse driver, for the 8042-style controller in the SuperIO chip.
+ *
+ * Key presses arrive by interrupt, run through a state machine that turns the scan code
+ * sequences into one Foenix scan code each, and go into a queue of scan codes; kbd_getc turns
+ * them into characters with the layout tables (US by default, sys_kbd_layout to change), and
+ * special keys into ANSI escape sequences. A keyboard may sit on port 1 or, as on the A2560K,
+ * on port 2 (the "mouse" port), which needs its own scan code translation. The mouse's packets
+ * go straight to VICKY, which moves the pointer.
  */
 
 #ifndef __PS2_H
@@ -9,10 +18,7 @@
 #include "types.h"
 #include "ps2_reg.h"
 
-/*
- * ps2_init status code flags
- */
-
+/* ps2_init results */
 #define PS2_FAIL_SELFTEST   -1
 #define PS2_FAIL_KBDTEST    -2
 
@@ -20,68 +26,57 @@
 #define PS2_MOUSE_MISSING   0x0002
 
 /*
- * Initialize the PS2 controller and any attached devices
- * Enable keyboard and mouse interrupts as appropriate.
- *
- * Returns:
- *  Status code indicating if either the mouse or the keyboard is missing.
+ * ps2_init - set up the controller and the devices on its two ports, and their interrupts (at
+ * boot)
+ * Input:  none
+ * Output: 0, PS2_FAIL_xxx, or PS2_KBD_MISSING / PS2_MOUSE_MISSING flags
  */
 extern short ps2_init();
 
 /*
- * Try to retrieve the next scancode from the keyboard.
- *
- * Returns:
- *      The next scancode to be processed, 0 if nothing.
+ * kbd_get_scancode - the next key event from the scan code queue (sys_kbd_scancode)
+ * Input:  none
+ * Output: the modifiers (high byte) and the Foenix scan code (low byte, bit 7 set: the key went
+ *         up), or 0 if there is none
  */
 extern unsigned short kbd_get_scancode();
 
 /*
- * Try to get a character from the keyboard...
- *
- * Returns:
- *      the next character to be read from the keyboard (0 if none available)
+ * kbd_getc - the next character typed, without waiting
+ * Input:  none
+ * Output: the character (a special key gives an ANSI escape sequence, one character per call),
+ *         or 0 if there is none
  */
 extern char kbd_getc();
 
+/*
+ * kbd_getc_poll - kbd_getc without interrupts: reads the controller first
+ * Input:  none
+ * Output: as kbd_getc
+ */
 extern char kbd_getc_poll();
 
 /*
- * Set the keyboard translation tables
- *
- * The translation tables provided to the keyboard consist of eight
- * consecutive tables of 128 characters each. Each table maps from
- * the MAKE scan code of a key to its appropriate 8-bit character code.
- *
- * The tables included must include, in order:
- * - UNMODIFIED: Used when no modifier keys are pressed or active
- * - SHIFT: Used when the SHIFT modifier is pressed
- * - CTRL: Used when the CTRL modifier is pressed
- * - CTRL-SHIFT: Used when both CTRL and SHIFT are pressed
- * - CAPSLOCK: Used when CAPSLOCK is down but SHIFT is not pressed
- * - CAPSLOCK-SHIFT: Used when CAPSLOCK is down and SHIFT is pressed
- * - ALT: Used when only ALT is presse
- * - ALT-SHIFT: Used when ALT is pressed and either CAPSLOCK is down
- *   or SHIFT is pressed (but not both)
- *
- * Inputs:
- * tables = pointer to the keyboard translation tables
+ * kbd_layout - set the translation tables (sys_kbd_layout)
+ * Input:  tables = eight tables of 128 characters, each mapping a key's make scan code to a
+ *         character, in this order: no modifier, SHIFT, CTRL, CTRL-SHIFT, CAPSLOCK (without
+ *         SHIFT), CAPSLOCK-SHIFT, ALT, ALT-SHIFT (ALT with SHIFT or CAPSLOCK, not both); 0 = the
+ *         built-in US layout
+ * Output: 0, or a negative error
  */
 extern short kbd_layout(const char * tables);
 
 /*
- * Query the mouse for an update packet (use if we aren't using interrupts)
- *
- * Returns:
- * 0 on success, any other number is an error
+ * ps2_mouse_get_packet - read a mouse packet without interrupts
+ * Input:  none
+ * Output: 0, or a negative error
  */
 extern short ps2_mouse_get_packet();
 
 /*
- * Set the visibility of the VICKY mouse pointer
- *
- * Input:
- * is_visible = 0 for hide, any other value to show
+ * mouse_set_visible - show or hide the VICKY mouse pointer
+ * Input:  is_visible = 0 to hide it, else show it
+ * Output: none
  */
 extern void mouse_set_visible(short is_visible);
 
