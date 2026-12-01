@@ -84,10 +84,6 @@
 #define CLI_KEY_CTX     0x8011  /* A2560K CTX Switch key */
 #define CLI_KEY_HELP    0x8012  /* A2560K Menu/Help key */
 
-/* The command line sets its screen regions with the text driver directly, not through the system
- * calls (an old note said calling the system calls here crashed) */
-#define sys_txt_get_region txt_get_region
-#define sys_txt_set_region txt_set_region
 
 /* The states of cli_getchar's ANSI escape sequence reader */
 typedef enum {
@@ -282,7 +278,7 @@ void cli_pager_start(short channel) {
     pager_height = 0;
     pager_width = 80;
 
-    sys_txt_get_region(sys_chan_device(channel), &region);
+    txt_get_region(sys_chan_device(channel), &region);
     if (region.size.height > 2) {
         pager_height = region.size.height;
     }
@@ -1164,7 +1160,7 @@ static void cli_complete_scan(t_cli_completion * comp, const char * folder,
     p_cli_command command;
 
     if (list_channel >= 0) {
-        sys_txt_get_region(sys_chan_device(list_channel), &region);
+        txt_get_region(sys_chan_device(list_channel), &region);
         if (region.size.width > 20) {
             width = region.size.width;
         }
@@ -1589,13 +1585,15 @@ void cli_setup_screen(short channel, const char * path, short is_active) {
 
     short dev = sys_chan_device(channel);
 
-    // Get the size of the screen
+    /* The command line draws the top bar itself, so it works in real screen rows and calls the text
+       driver directly: the system calls (sys_txt_set_region ...) shift every region below the top
+       bar, as programs should see it (topbar.c). */
     full_region.origin.x = 0;
     full_region.origin.y = 0;
     full_region.size.width = 0;
     full_region.size.height = 0;
-    sys_txt_set_region(dev, &full_region);
-    sys_txt_get_region(dev, &full_region);
+    txt_set_region(dev, &full_region);
+    txt_get_region(dev, &full_region);
 
     // Clear the screen
     print(channel, "\x1b[2J\x1b[H");
@@ -1608,7 +1606,7 @@ void cli_setup_screen(short channel, const char * path, short is_active) {
 
 
     // Restrict the region to the command panel
-    sys_txt_set_region(dev, &command_region);
+    txt_set_region(dev, &command_region);
 
     // Draw the window
     cli_draw_window(channel, path, is_active);
