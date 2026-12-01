@@ -1,6 +1,7 @@
-/** @file txt_a2560k_a.c
+/**
+ * @file txt_a2560k_a.c
  *
- * Text screen driver for A2560K Channel A
+ * The text screen driver for VICKY III channel A (the second screen): see txt_a2560k_a.h.
  */
 
 #include <string.h>
@@ -43,9 +44,7 @@ const unsigned long a2560k_a_lut[VKY3_A_LUT_SIZE] = {
     0xFFFFFFFF  // White
 };
 
-/*
- * Driver level variables for the screen
- */
+/* The driver's state */
 
 unsigned char a2560k_a_enable_set_sizes;    /* Flag to enable set_sizes to actually do its computation */
 t_txt_capabilities a2560k_a_caps;           /* The capabilities of Channel A */
@@ -62,20 +61,21 @@ short a2560k_a_border_height;               /* Height of the border on one side 
 unsigned char a2560k_a_color;               /* The current color */
 unsigned long msr_shadow;                   /* A shadow register for the Master Control Register */
 
-/**
- * Gets the description of a screen's capabilities
- *
- * @return a pointer to the read-only description (0 on error)
+/*
+ * The driver functions. Each does what the txt_xxx function it is named after does
+ * (txt_screen.h), for channel A, without the screen number.
  */
+
+/* txt_a2560k_a_get_capabilities - txt_get_capabilities */
 const p_txt_capabilities txt_a2560k_a_get_capabilities() {
     return &a2560k_a_caps;
 }
 
-/**
- * Calculate the size of the text screen in rows and columns so that
- * the kernel printing routines can work correctly.
+/*
+ * txt_a2560k_a_set_sizes - txt_setsizes
  *
- * NOTE: this should be called whenever the VKY3 Channel A registers are changed
+ * Called whenever the channel's VICKY registers change: the kernel's printing needs the right
+ * number of rows and columns.
  */
 void txt_a2560k_a_set_sizes() {
     if (a2560k_a_enable_set_sizes) {
@@ -88,7 +88,6 @@ void txt_a2560k_a_set_sizes() {
         a2560k_a_max_size.width = a2560k_a_resolution.width / a2560k_a_font_size.width;
         a2560k_a_max_size.height = a2560k_a_resolution.height / a2560k_a_font_size.height;
 
-        // /* Set the font manager register */
         *VKY3_A_FM1 = (a2560k_a_max_size.height & 0xff) << 8 | (a2560k_a_max_size.width & 0xff);
 
         /*
@@ -106,12 +105,7 @@ void txt_a2560k_a_set_sizes() {
     }
 }
 
-/**
- * Get the display resolutions
- *
- * @param text_size the size of the screen in visible characters (may be null)
- * @param pixel_size the size of the screen in pixels (may be null)
- */
+/* txt_a2560k_a_get_sizes - txt_get_sizes */
 void txt_a2560k_a_get_sizes(p_extent text_size, p_extent pixel_size) {
     if (text_size) {
         text_size->width = a2560k_a_visible_size.width;
@@ -124,13 +118,7 @@ void txt_a2560k_a_get_sizes(p_extent text_size, p_extent pixel_size) {
     }
 }
 
-/**
- * Set the display mode for the screen
- *
- * @param mode a bitfield of desired display mode options
- *
- * @return 0 on success, any other number means the mode is invalid for the screen
- */
+/* txt_a2560k_a_set_mode - txt_set_mode */
 short txt_a2560k_a_set_mode(short mode) {
     /* Turn off anything not set */
     msr_shadow &= ~(TXT_MODE_SLEEP | TXT_MODE_TEXT);
@@ -153,14 +141,7 @@ short txt_a2560k_a_set_mode(short mode) {
     }
 }
 
-/**
- * Set the display resolution of the screen
- *
- * @param width the desired horizontal resolution in pixels
- * @param height the desired veritical resolution in pixels
- *
- * @return 0 on success, any other number means the resolution is unsupported
- */
+/* txt_a2560k_a_set_resolution - txt_set_resolution */
 short txt_a2560k_a_set_resolution(short width, short height) {
     // If no size specified, set it based on the DIP switch
     if ((width == 0) || (height == 0)) {
@@ -188,7 +169,6 @@ short txt_a2560k_a_set_resolution(short width, short height) {
         a2560k_a_resolution.width = width;
         a2560k_a_resolution.height = height;
 
-        // Recalculate the size of the screen
         txt_a2560k_a_set_sizes();
 
         *VKY3_A_MCR = msr_shadow;
@@ -199,7 +179,6 @@ short txt_a2560k_a_set_resolution(short width, short height) {
         a2560k_a_resolution.width = width;
         a2560k_a_resolution.height = height;
 
-        // Recalculate the size of the screen
         txt_a2560k_a_set_sizes();
 
         *VKY3_A_MCR = msr_shadow;
@@ -211,19 +190,13 @@ short txt_a2560k_a_set_resolution(short width, short height) {
     }
 }
 
-/**
- * Set the size of the border of the screen (if supported)
- *
- * @param width the horizontal size of one side of the border (0 - 32 pixels)
- * @param height the vertical size of one side of the border (0 - 32 pixels)
- */
+/* txt_a2560k_a_set_border - txt_set_border */
 void txt_a2560k_a_set_border(short width, short height) {
     if ((width > 0) || (height > 0)) {
         a2560k_a_border_width = width;
         a2560k_a_border_height = height;
         *VKY3_A_BCR = (height & 0x3f) << 16 | (width & 0x3f) << 8 | VKY3_A_BCR_ENABLE;
 
-        // Recalculate the size of the screen
         txt_a2560k_a_set_sizes();
 
     } else {
@@ -231,29 +204,16 @@ void txt_a2560k_a_set_border(short width, short height) {
         a2560k_a_border_height = 0;
         *VKY3_A_BCR = 0;
 
-        // Recalculate the size of the screen
         txt_a2560k_a_set_sizes();
     }
 }
 
-/**
- * Set the size of the border of the screen (if supported)
- *
- * @param red the red component of the color (0 - 255)
- * @param green the green component of the color (0 - 255)
- * @param blue the blue component of the color (0 - 255)
- */
+/* txt_a2560k_a_set_border_color - txt_set_border_color */
 void txt_a2560k_a_set_border_color(unsigned char red, unsigned char green, unsigned char blue) {
     *VKY3_A_BRDCOLOR = (unsigned long)(((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 }
 
-/**
- * Load a font as the current font for the screen
- *
- * @param width width of a character in pixels
- * @param height of a character in pixels
- * @param data pointer to the raw font data to be loaded
- */
+/* txt_a2560k_a_set_font - txt_set_font */
 short txt_a2560k_a_set_font(short width, short height, const unsigned char * data) {
     if (((width == 8) && (height == 8)) || ((width == 8) && (height == 16))) {
         int i;
@@ -271,7 +231,6 @@ short txt_a2560k_a_set_font(short width, short height, const unsigned char * dat
             VKY3_A_FONT_MEMORY[i] = data[i];
         }
 
-        // Recalculate the size of the screen
         txt_a2560k_a_set_sizes();
 
         return 0;
@@ -281,22 +240,12 @@ short txt_a2560k_a_set_font(short width, short height, const unsigned char * dat
     }
 }
 
-/**
- * Set the appearance of the cursor
- *
- * @param enable 0 to hide, any other number to make visible
- * @param rate the blink rate for the cursor (0=1s, 1=0.5s, 2=0.25s, 3=1/5s)
- * @param c the character in the current font to use as a cursor
- */
+/* txt_a2560k_a_set_cursor - txt_set_cursor */
 void txt_a2560k_a_set_cursor(short enable, short rate, char c) {
     *VKY3_A_CCR = ((a2560k_a_color & 0xff) << 24) | ((c & 0xff) << 16) | ((rate & 0x03) << 1) | (enable & 0x01);
 }
 
-/**
- * Set if the cursor is visible or not
- *
- * @param enable 0 to hide, any other number to make visible
- */
+/* txt_a2560k_a_set_cursor_visible - txt_set_cursor_visible */
 void txt_a2560k_a_set_cursor_visible(short enable) {
     if (enable) {
         *VKY3_A_CCR |= 0x01;
@@ -305,13 +254,7 @@ void txt_a2560k_a_set_cursor_visible(short enable) {
     }
 }
 
-/**
- * get the current region
- *
- * @param region pointer to a t_rect describing the rectangular region (using character cells for size and size)
- *
- * @return 0 on success, any other number means the region was invalid
- */
+/* txt_a2560k_a_get_region - txt_get_region */
 short txt_a2560k_a_get_region(p_rect region) {
     region->origin.x = a2560k_a_region.origin.x;
     region->origin.y = a2560k_a_region.origin.y;
@@ -321,14 +264,7 @@ short txt_a2560k_a_get_region(p_rect region) {
     return 0;
 }
 
-/**
- * Set a region to restrict further character display, scrolling, etc.
- * Note that a region of zero size will reset the region to the full size of the screen.
- *
- * @param region pointer to a t_rect describing the rectangular region (using character cells for size and size)
- *
- * @return 0 on success, any other number means the region was invalid
- */
+/* txt_a2560k_a_set_region - txt_set_region */
 short txt_a2560k_a_set_region(p_rect region) {
     if ((region->size.width == 0) || (region->size.height == 0)) {
         /* Set the region to the default (full screen) */
@@ -347,37 +283,20 @@ short txt_a2560k_a_set_region(p_rect region) {
     return 0;
 }
 
-/**
- * Get the default foreground and background colors for printing
- *
- * @param pointer to the foreground the Text LUT index of the new current foreground color (0 - 15)
- * @param pointer to the background the Text LUT index of the new current background color (0 - 15)
- */
+/* txt_a2560k_a_get_color - txt_get_color */
 short txt_a2560k_a_get_color(unsigned char * foreground, unsigned char * background) {
     *foreground = (a2560k_a_color & 0xf0) >> 4;
     *background = a2560k_a_color & 0x0f;
     return 0;
 }
 
-/**
- * Set the default foreground and background colors for printing
- *
- * @param foreground the Text LUT index of the new current foreground color (0 - 15)
- * @param background the Text LUT index of the new current background color (0 - 15)
- */
+/* txt_a2560k_a_set_color - txt_set_color */
 short txt_a2560k_a_set_color(unsigned char foreground, unsigned char background) {
     a2560k_a_color = ((foreground & 0x0f) << 4) + (background & 0x0f);
     return 0;
 }
 
-
-/**
- * Scroll the text in the current region
- *
- * @param screen the number of the text device
- * @param horizontal the number of columns to scroll (negative is left, positive is right)
- * @param vertical the number of rows to scroll (negative is down, positive is up)
- */
+/* txt_a2560k_a_scroll - txt_scroll */
 void txt_a2560k_a_scroll(short horizontal, short vertical) {
     int x0, x1, x2, x3, dx;
     int y, y0, y1, y2, y3, dy;
@@ -458,12 +377,7 @@ void txt_a2560k_a_scroll(short horizontal, short vertical) {
     }
 }
 
-/**
- * Fill the current region with a character in the current color
- *
- * @param screen the number of the text device
- * @param c the character to fill the region with
- */
+/* txt_a2560k_a_fill - txt_fill */
 void txt_a2560k_a_fill(char c) {
     int y;
     int width = a2560k_a_max_size.width;
@@ -474,15 +388,7 @@ void txt_a2560k_a_fill(char c) {
     }
 }
 
-/**
- * Set the position of the cursor to (x, y) relative to the current region
- * If the (x, y) coordinate is outside the region, it will be clipped to the region.
- * If y is greater than the height of the region, the region will scroll until that relative
- * position would be within view.
- *
- * @param x the column for the cursor
- * @param y the row for the cursor
- */
+/* txt_a2560k_a_set_xy - txt_set_xy */
 void txt_a2560k_a_set_xy(short x, short y) {
     /* Make sure X is within range for the current region... "print" a newline if not */
     if (x < 0) {
@@ -507,23 +413,13 @@ void txt_a2560k_a_set_xy(short x, short y) {
     *VKY3_A_CPR = (((a2560k_a_region.origin.y + y) & 0xffff) << 16) | ((a2560k_a_region.origin.x + x) & 0xffff);
 }
 
-/**
- * Get the position of the cursor (x, y) relative to the current region
- *
- * @param screen the number of the text device
- * @param position pointer to a t_point record to fill out
- */
+/* txt_a2560k_a_get_xy - txt_get_xy */
 void txt_a2560k_a_get_xy(p_point position) {
     position->x = a2560k_a_cursor.x;
     position->y = a2560k_a_cursor.y;
 }
 
-/**
- * Print a character to the current cursor position in the current color
- *
- * @param screen the number of the text device
- * @param c the character to print
- */
+/* txt_a2560k_a_put - txt_put */
 void txt_a2560k_a_put(char c) {
     int x;
     int y;
@@ -538,15 +434,11 @@ void txt_a2560k_a_put(char c) {
     txt_a2560k_a_set_xy(a2560k_a_cursor.x + 1, a2560k_a_cursor.y);
 }
 
-/**
- * Print a run of plain characters at the cursor (2.1.2)
+/*
+ * txt_a2560k_a_put_run - txt_put_run
  *
- * Input:  s = the characters (no control characters); count = how many
- * Output: none
- *
- * The same as txt_a2560k_a_put for each character, but the cursor register is written once at the
- * end instead of after every character. At the end of a line set_xy moves to the next line (and
- * scrolls), exactly as put does.
+ * 2.1.2: the cursor register is written once at the end instead of after every character. At
+ * the end of a line set_xy moves to the next line (and scrolls), exactly as put does.
  */
 void txt_a2560k_a_put_run(const char * s, short count) {
     int x = a2560k_a_cursor.x;
@@ -570,9 +462,7 @@ void txt_a2560k_a_put_run(const char * s, short count) {
     txt_a2560k_a_set_xy(x, y);
 }
 
-/**
- * Initialize the screen
- */
+/* txt_a2560k_a_init - txt_init_screen */
 void txt_a2560k_a_init() {
     char buffer[255];
     t_rect region;
@@ -679,11 +569,7 @@ void txt_a2560k_a_init() {
     txt_a2560k_a_fill(' ');
 }
 
-/**
- * Initialize and install the driver
- *
- * @return 0 on success, any other number is an error
- */
+/* txt_a2560k_a_install: see txt_a2560k_a.h */
 short txt_a2560k_a_install() {
     t_txt_device device;
 
