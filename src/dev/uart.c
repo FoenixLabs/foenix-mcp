@@ -1,5 +1,7 @@
-/*
- * Definitions of the UART routines
+/**
+ * @file uart.c
+ *
+ * The serial ports COM1 and COM2: see uart.h.
  */
 
 #include <stdlib.h>
@@ -13,8 +15,10 @@
 #include "simpleio.h"
 #include "utilities.h"
 
-/**
- * Return the UART index for the given channel device
+/*
+ * cdev_to_uart - the UART number of a serial channel device
+ * Input:  dev = CDEV_COM1 or CDEV_COM2
+ * Output: 0 or 1
  */
 short cdev_to_uart(short dev) {
     return dev - CDEV_COM1;
@@ -28,13 +32,6 @@ volatile unsigned char * uart_get_base(short uart) {
     }
 }
 
-/*
- * Set the data transfer speed
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- * bps_code = the UART_* code number for the bits-per-second
- */
 void uart_setbps(short uart, unsigned short bps_code) {
     volatile unsigned char * uart_base = uart_get_base(uart);
 
@@ -51,13 +48,6 @@ void uart_setbps(short uart, unsigned short bps_code) {
     }
 }
 
-/*
- * Set the line control register
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- * lcr_bits = the LCR settings
- */
 void uart_setlcr(short uart, unsigned char lcr_bits) {
     volatile unsigned char * uart_base = uart_get_base(uart);
 
@@ -69,17 +59,11 @@ void uart_setlcr(short uart, unsigned char lcr_bits) {
     }
 }
 
-/*
- * Initialize a UART
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- */
 void uart_init(short uart) {
     volatile unsigned char * uart_base = uart_get_base(uart);
 
     if (uart_base) {
-        /* Default to 9600 bps */
+        /* Default: 115200 bps */
         uart_setbps(uart, UART_115200);
 
         /* Set: no parity, 1 stop bit, 8 data bits */
@@ -90,26 +74,16 @@ void uart_init(short uart) {
     }
 }
 
-/*
- * Return true (non-zero) if the UART has data ready to read in its FIFO
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- *
- * Returns:
- * true if there is data to read, false if there is no data.
- */
 bool uart_has_bytes(short uart) {
     volatile unsigned char * uart_base = uart_get_base(uart);
 
     return uart_base && (uart_base[UART_LSR] & LSR_DATA_AVAIL) ? true : false;
 }
 
-/**
- * Return true (non-zero) if the UART transmit FIFO is not full
- *
- * @param uart the number of the UART: 0 for COM1, 1 for COM2
- * @return non-zero if the FIFO can accept a byte, 0 if it is full
+/*
+ * uart_can_send - can the UART take another byte (its transmit FIFO is not full)?
+ * Input:  uart = 0 for COM1, 1 for COM2
+ * Output: non-zero or 0
  */
 short uart_can_send(short uart) {
     volatile unsigned char * uart_base = uart_get_base(uart);
@@ -125,13 +99,6 @@ short uart_can_send(short uart) {
     }
 }
 
-/*
- * Send a byte to the UART. Blocks until the FIFO is ready to recieve a byte.
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- * b = the byte to send
- */
 void uart_put(short uart, unsigned char b) {
     volatile unsigned char * uart_base = uart_get_base(uart);
     unsigned char status = 0;
@@ -149,15 +116,6 @@ void uart_put(short uart, unsigned char b) {
     }
 }
 
-/*
- * Get a byte from the UART. Blocks until there is data to read.
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- *
- * Returns:
- * the byte read from the UART
- */
 unsigned char uart_get(short uart) {
     volatile unsigned char * uart_base = uart_get_base(uart);
 
@@ -175,12 +133,12 @@ unsigned char uart_get(short uart) {
     return 0;       // 2.1.0: no such UART: nothing was returned
 }
 
-/**
- * Return the status of the UART
- *
- * @param channel the descriptor for the channel
- * @return the status of the device
+/*
+ * The channel driver functions. Each gets the serial channel and returns what the matching
+ * chan_xxx call returns (dev/channel.h).
  */
+
+/* uart_status - readable when a byte is waiting, writable when the FIFO has room */
 short uart_status(p_channel chan) {
     short status = 0;
 
@@ -199,19 +157,14 @@ short uart_status(p_channel chan) {
     return status;
 }
 
-/**
- * Open a serial connection... allow specification for bps, data size, etc.
- *
- * The specification provided to open is a string of four comma separated values:
- * 1. Bits-per-second: 300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200
- * 2. Number of data bits: 5, 6, 7, 8
- * 3. Stop bits: 1, or 2
- * 4. Parity: NONE, ODD, EVEN, MARK, or SPACE
- *
- * @param chan the channel descriptor to open
- * @param spec a string describing the connection to open: <bps>,<data bits>,<stop bits>,<parity Y/N>
- * @param mode an unused parameter
- * @return 0 on success, any other number is an error
+/*
+ * uart_open - open a serial channel with a description of the line: four values separated by
+ * commas, "<bps>,<data bits>,<stop bits>,<parity>":
+ *   bits per second: 300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200
+ *   data bits: 5, 6, 7, 8
+ *   stop bits: 1 or 2
+ *   parity: NONE, ODD, EVEN, MARK or SPACE
+ * (mode is not used)
  */
 short uart_open(p_channel chan, const uint8_t * spec, short mode) {
     unsigned short bps = 0, lcr = 0;
@@ -360,24 +313,12 @@ short uart_open(p_channel chan, const uint8_t * spec, short mode) {
     return 0;
 }
 
-/*
- * Read a single char from the UART
- *
- * @param channel the number of the channel
- * @return the value read (if negative, error)
- */
+/* uart_read_b - wait for one byte */
 short uart_read_b(p_channel chan) {
     return uart_get(cdev_to_uart(chan->dev));
 }
 
-/**
- * Read bytes from the UART
- *
- * @param channel the number of the channel
- * @param buffer the buffer into which to copy the channel data
- * @param size the size of the buffer.
- * @return number of bytes read, any negative number is an error code
- */
+/* uart_read - wait for size bytes */
 short uart_read(p_channel chan, uint8_t * buffer, short size) {
     short i = 0, count = 0;
     for (i = 0; i < size; i++) {
@@ -388,14 +329,7 @@ short uart_read(p_channel chan, uint8_t * buffer, short size) {
     return count;
 }
 
-/**
- * Read a line from the UART
- *
- * @param channel the number of the channel
- * @param buffer the buffer into which to copy the channel data
- * @param size the size of the buffer.
- * @returns number of bytes read, any negative number is an error code
- */
+/* uart_readline - read a line (until CR or LF, or the buffer is full) */
 short uart_readline(p_channel chan, uint8_t * buffer, short size) {
     short i = 0, count = 0;
     for (i = 0; i < size; i++) {
@@ -410,26 +344,13 @@ short uart_readline(p_channel chan, uint8_t * buffer, short size) {
     return count;
 }
 
-/**
- * Write a single unsigned char to the UART
- *
- * @param channel the number of the channel
- * @param b the unsigned char to write
- * @return 0 on success, a negative value on error
- */
+/* uart_write_b - send one byte */
 short uart_write_b(p_channel chan, unsigned char c) {
     uart_put(cdev_to_uart(chan->dev), c);
     return 0;
 }
 
-/**
- * Write a bytes to the UART
- *
- * @param channel the number of the channel
- * @param buffer the buffer containing the data to write
- * @param size the size of the buffer.
- * @return number of bytes written, any negative number is an error code
- */
+/* uart_write - send size bytes */
 short uart_write(p_channel chan, const uint8_t * buffer, short size) {
     int i;
     for (i = 0; i < size; i++) {
@@ -438,9 +359,6 @@ short uart_write(p_channel chan, const uint8_t * buffer, short size) {
     return 0;
 }
 
-/**
- * Install the UART driver
- */
 short uart_install() {
     t_dev_chan dev;
     short result = 0;

@@ -1,5 +1,7 @@
-/*
- * Parallel port printer driver
+/**
+ * @file lpt.c
+ *
+ * The parallel printer port: see lpt.h.
  */
 
 #include "features.h"
@@ -18,17 +20,22 @@ short lpt_write_b(p_channel chan, unsigned char b);
 
 #define MAX_LPT_JIFFIES     600
 
-/**
- * Wait a little bit...
+/*
+ * lpt_delay - wait at least one jiffy (the printer's minimum pulse and set-up times)
+ * Input:  none
+ * Output: none
  */
 void lpt_delay() {
     long target_jiffies = sys_time_jiffies() + 1;
     while (target_jiffies > sys_time_jiffies()) ;
 }
 
-/**
- * Initialize the printer... assert the INIT pin to trigger a reset on the printer
+/*
+ * The channel driver functions. Each gets the printer channel and returns what the matching
+ * chan_xxx call returns (dev/channel.h).
  */
+
+/* lpt_initialize - start the device: pulse the INIT line, which resets the printer */
 short lpt_initialize() {
     int i;
 
@@ -42,9 +49,7 @@ short lpt_initialize() {
     return 0;
 }
 
-/**
- * Open a connection to the printer... all we do is assert the SELECT pin
- */
+/* lpt_open - open the printer channel: assert SELECT (path and mode are not used) */
 short lpt_open(t_channel * chan, const uint8_t * path, short mode) {
     lpt_initialize();
 
@@ -58,17 +63,13 @@ short lpt_open(t_channel * chan, const uint8_t * path, short mode) {
     return 0;
 }
 
-/**
- * Close the connection to the printer... all we do is deassert the SELECT pin
- */
+/* lpt_close - close the printer channel: release SELECT */
 short lpt_close(t_channel * chan) {
     *LPT_CTRL_PORT = LPT_CTRL_mINIT;
     return 0;
 }
 
-/**
- * Write a character to the parallel port
- */
+/* lpt_write_b - send one byte; waits while the printer is busy, at most 10 s (then DEV_TIMEOUT) */
 short lpt_write_b(p_channel chan, unsigned char b) {
     /* This write routine is polled I/O. */
     long target_jiffies = 0;
@@ -114,9 +115,7 @@ short lpt_write_b(p_channel chan, unsigned char b) {
     return 0;
 }
 
-/*
- * Write a buffer of bytes to the parallel port
- */
+/* lpt_write - send size bytes */
 short lpt_write(p_channel chan, const uint8_t * buffer, short size) {
     int i;
     short result;
@@ -131,9 +130,7 @@ short lpt_write(p_channel chan, const uint8_t * buffer, short size) {
     return 0;
 }
 
-/**
- * Return the status of the printer
- */
+/* lpt_status - LPT_STATUS_xxx flags (lpt.h), from the printer's status lines */
 short lpt_status(p_channel chan) {
     short result = 0;
 
@@ -154,9 +151,6 @@ short lpt_status(p_channel chan) {
     return result;
 }
 
-/**
- * Install the LPT driver
- */
 short lpt_install() {
     t_dev_chan dev;
 

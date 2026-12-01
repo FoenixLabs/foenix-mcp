@@ -1,5 +1,7 @@
-/*
- * Definitions for access the bq4802LY real time clock
+/**
+ * @file rtc.c
+ *
+ * The real-time clock and the top bar clock: see rtc.h.
  */
 
 #include "log.h"
@@ -43,7 +45,9 @@ static short rtc_bar_width = 0;             /* visible width of row 0 of the con
 static short rtc_bar_width2 = 0;            /* the same for the second screen */
 
 /*
- * Draw the time in the right-hand end of the title bar, if the seconds changed
+ * rtc_clock_draw - draw the time in the right-hand end of the top bar(s), if the seconds changed
+ * Input:  none
+ * Output: none
  *
  * 2.0.32. Called from the RTC interrupt (64 times a second), so it does not use the screen driver:
  * it writes the characters straight into the text memory of row 0 and leaves the colours alone, so
@@ -124,7 +128,9 @@ static void rtc_clock_draw() {
 }
 
 /*
- * Clear the clock area at the right-hand end of the title bar
+ * rtc_clock_clear - blank the clock area at the right-hand end of the top bar(s)
+ * Input:  none
+ * Output: none
  */
 static void rtc_clock_clear() {
 #ifdef RTC_CLOCK_TEXT
@@ -145,11 +151,6 @@ static void rtc_clock_clear() {
 #endif
 }
 
-/**
- * Switch the title bar clock on or off (2.0.32, SET CLOCK ON / OFF)
- *
- * @param on 1 = show the time in the right-hand end of the title bar, 0 = stop showing it
- */
 void rtc_clock_set(short on) {
 #ifdef RTC_CLOCK_TEXT
     t_extent text_size;
@@ -181,36 +182,17 @@ void rtc_clock_set(short on) {
 #endif
 }
 
-/**
- * Choose 24-hour or 12-hour display for the title bar clock (2.0.32, SET CLOCK 24 / 12)
- *
- * Only the display changes; the RTC itself and GET TIME stay as they are.
- *
- * @param hours24 1 = show 00:00:00 - 23:59:59, 0 = show 12:00:00 AM - 11:59:59 PM
- */
 void rtc_clock_set_24h(short hours24) {
     rtc_clock_24h = hours24 ? 1 : 0;
     rtc_clock_clear();                  /* the two formats have a different width */
     rtc_clock_sec = 0xFF;               /* redraw at the next interrupt */
 }
 
-/*
- * rtc_clock_get - is the clock in the top bar on, and how is it shown (2.1.0, for CLOCK)
- *
- * Input:  hours24 = set to 1 for 24 hours, 0 for 12 hours with AM / PM
- * Output: 1 if the clock is shown, 0 if not
- */
 short rtc_clock_get(short * hours24) {
     *hours24 = rtc_clock_24h;
     return rtc_clock_on;
 }
 
-/*
- * rtc_set_bar_width - the width of row 0 of a screen, from the top bar (2.1.0)
- *
- * Input:  screen = 0 or 1, width = its visible width in columns
- * Output: none
- */
 void rtc_set_bar_width(short screen, short width) {
     if (screen == 0) {
         rtc_bar_width = width;
@@ -221,13 +203,12 @@ void rtc_set_bar_width(short screen, short width) {
 
 /*
  * rtc_net_draw - put the network's character in the first column of the CLOCK part (2.1.0)
+ * Input:  none
+ * Output: none
  *
  * Called from the RTC interrupt, so, like the clock, it writes straight into the text memory of
  * row 0 (the screen driver keeps a cursor and is not safe in an interrupt). It is written at every
  * interrupt: when the command line redraws its bar, the character is back 15 ms later.
- *
- * Input:  none
- * Output: none
  */
 static void rtc_net_draw() {
 #ifdef RTC_CLOCK_TEXT
@@ -252,7 +233,10 @@ static void rtc_net_draw() {
 }
 
 /*
- * Interrupt handler for the real time clock
+ * rtc_handle_int - the clock's periodic interrupt: count it, and draw the top bar clock and the
+ * network's character
+ * Input:  none
+ * Output: none
  */
 void rtc_handle_int() {
     unsigned char flags;
@@ -270,9 +254,6 @@ void rtc_handle_int() {
     rtc_net_draw();
 }
 
-/*
- * Initialize the RTC
- */
 void rtc_init() {
     unsigned char flags;
     unsigned char rates;
@@ -309,9 +290,6 @@ void rtc_init() {
     rtc_enable_ticks();
 }
 
-/*
- * Make sure the RTC tick counter is enabled
- */
 void rtc_enable_ticks() {
     /* Set the periodic interrupt to 15 millisecs */
     *RTC_RATES = RTC_RATE_15ms;
@@ -323,13 +301,6 @@ void rtc_enable_ticks() {
     int_enable(INT_RTC);
 }
 
-/**
- * Register a function to be called periodically
- *
- * @param rate the rate at which the function should be called using the bq4802LY periodic rate values (0 to disable)
- * @param handler a pointer to a function from void to void to be called
- * @return 0 on success, any other number is an error
- */
 short rtc_register_periodic(short rate, FUNC_V_2_V handler) {
     if (rate == 0) {
         int_disable(INT_RTC);
@@ -347,12 +318,6 @@ short rtc_register_periodic(short rate, FUNC_V_2_V handler) {
     return 0;
 }
 
-/*
- * Set the time on the RTC
- *
- * Inputs:
- * time = pointer to a t_time record containing the correct time
- */
 void rtc_set_time(p_time time) {
     unsigned char ctrl;
     unsigned char century_bcd, year_bcd, month_bcd, day_bcd;
@@ -439,12 +404,6 @@ void rtc_set_time(p_time time) {
     log_num(LOG_INFO, "RTC Control: ", *RTC_CTRL);
 }
 
-/*
- * Get the time on the RTC
- *
- * Inputs:
- * time = pointer to a t_time record in which to put the current time
- */
 void rtc_get_time(p_time time) {
     unsigned char ctrl;
     unsigned char century_bcd, year_bcd, month_bcd, day_bcd;
@@ -500,16 +459,6 @@ void rtc_get_time(p_time time) {
     time->second = bcd_to_i(second_bcd);
 }
 
-/*
- * Get the number of jiffies since the system last booted.
- *
- * NOTE: a jiffie is 1/60 of a second. This timer will not be
- *       100% precise, so it should be used for timeout purposes
- *       where precision is not critical.
- *
- * Returns:
- * the number of jiffies since the last reset
- */
 long rtc_get_jiffies() {
     return timers_jiffies();
 }

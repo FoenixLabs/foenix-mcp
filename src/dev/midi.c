@@ -1,5 +1,7 @@
-/*
- * Definitions for the MIDI ports
+/**
+ * @file midi.c
+ *
+ * The MIDI port: see midi.h.
  */
 
 #include "features.h"
@@ -16,10 +18,10 @@
 /** Timeout for waiting on the MIDI interface */
 const long midi_timeout = 60;
 
-/**
- * Wait for data to be ready to read...
- *
- * @return 1 on success, 0 if there is a timeout
+/*
+ * midi_can_read - wait until the MPU-401 has a byte to read
+ * Input:  none
+ * Output: 1, or 0 on time-out
  */
 short midi_can_read() {
     long target = timers_jiffies() + midi_timeout;
@@ -34,10 +36,10 @@ short midi_can_read() {
     return 0;
 }
 
-/**
- * Wait for the MIDI transmiter to be empty...
- *
- * @return 1 on success, 0 if there is a timeout
+/*
+ * midi_can_write - wait until the MPU-401 can take a byte
+ * Input:  none
+ * Output: 1, or 0 on time-out
  */
 short midi_can_write() {
     long target = timers_jiffies() + midi_timeout;
@@ -52,11 +54,10 @@ short midi_can_write() {
     return 0;
 }
 
-/**
- * Send a command to the MPU-401
- *
- * @param cmd the command byte
- * @return 0 on success, any other number is an error
+/*
+ * midi_command - send a command to the MPU-401
+ * Input:  cmd = the command byte
+ * Output: 0 (the byte is written without waiting)
  */
 short midi_command(unsigned char cmd) {
     /* Send the byte */
@@ -64,10 +65,10 @@ short midi_command(unsigned char cmd) {
     return 0;
 }
 
-/**
- * Initilialize the MIDI port
- *
- * @return 0 on success, any other number is an error
+/*
+ * midi_init - set the MPU-401 up (UART mode)
+ * Input:  none
+ * Output: 0, or a negative error
  */
 short midi_init() {
     unsigned char dummy;
@@ -96,12 +97,12 @@ short midi_init() {
     return 0;
 }
 
-/**
- * Send a byte to the MIDI port
- *
- * @param b the byte to send
- * @return 0 on success, any other number is an error
+/*
+ * The channel driver functions. Each gets the MIDI channel (not used: there is one port) and
+ * returns what the matching chan_xxx call returns (dev/channel.h).
  */
+
+/* midi_write_b - send one byte */
 short midi_write_b(p_channel chan, const unsigned char b) {
     if (midi_can_write()) {
         /* Send the byte */
@@ -113,13 +114,7 @@ short midi_write_b(p_channel chan, const unsigned char b) {
     }
 }
 
-/**
- * Write a buffer's worth of bytes to the MIDI port
- *
- * @param chan the channel record (ignored)
- * @param buffer the array of bytes to send
- * @param size the number of bytes to send
- */
+/* midi_write - send size bytes */
 short midi_write(p_channel chan, const unsigned char * buffer, short size) {
     short i = 0;
     short result = 0;
@@ -134,12 +129,7 @@ short midi_write(p_channel chan, const unsigned char * buffer, short size) {
     return 0;
 }
 
-/**
- * Get a byte from the MIDI port
- *
- * @param chan the channel record (ignored)
- * @return the byte read, negative on error
- */
+/* midi_read_b - wait for one byte */
 short midi_read_b(p_channel chan) {
     if (midi_can_read()) {
         return ((short)*MIDI_DATA & 0x00ff);
@@ -149,13 +139,7 @@ short midi_read_b(p_channel chan) {
     }
 }
 
-/**
- * Read a number of bytes from the MIDI port into the buffer
- *
- * @param chan the channel record (ignored)
- * @param buffer the byte buffer into which to store the read data
- * @size the number of bytes to read
- */
+/* midi_read - wait for size bytes */
 short midi_read(p_channel chan, unsigned char * buffer, short size) {
     short i = 0;
     short result = 0;
@@ -172,12 +156,7 @@ short midi_read(p_channel chan, unsigned char * buffer, short size) {
     return size;
 }
 
-/**
- * Return the status of the MIDI port
- *
- * @param chan the channel record (ignored)
- * @return the channel status flags
- */
+/* midi_status - readable / writable flags of the MPU-401 */
 short midi_status(p_channel chan) {
     short status = 0;
     unsigned char midi_stat_value = *MIDI_STAT;
@@ -193,13 +172,11 @@ short midi_status(p_channel chan) {
     return status;
 }
 
+/* midi_open - open the MIDI channel: sets the MPU-401 up (path and mode are not used) */
 short midi_open(p_channel chan, const uint8_t * path, short mode) {
     return midi_init();
 }
 
-/**
- * Install the driver for the MIDI port
- */
 short midi_install() {
     short result;
     t_dev_chan dev;
