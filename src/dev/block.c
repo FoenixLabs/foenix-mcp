@@ -1,5 +1,8 @@
 /**
- * Implementation of block device routines
+ * @file block.c
+ *
+ * The table of block device drivers and the functions that pass a call to the right driver.
+ * See block.h.
  */
 
 #include "log_level.h"
@@ -10,11 +13,9 @@
 #include "log.h"
 #include "block.h"
 
+/* The drivers, by device number */
 t_dev_block g_block_devs[BDEV_DEVICES_MAX];
 
-//
-// Initialize the block driver system
-//
 void bdev_init_system() {
     int i;
 
@@ -26,9 +27,6 @@ void bdev_init_system() {
     }
 }
 
-//
-// Register a block device driver
-//
 short bdev_register(p_dev_block device) {
     short dev;
 
@@ -36,8 +34,6 @@ short bdev_register(p_dev_block device) {
 
     dev = device->number;
     if (dev < BDEV_DEVICES_MAX) {
-        // Copy the device description into the master table
-
         p_dev_block bdev = &g_block_devs[dev];
         bdev->number = device->number;
         bdev->name = device->name;
@@ -55,15 +51,6 @@ short bdev_register(p_dev_block device) {
     }
 }
 
-//
-// Initialize the device
-//
-// Inputs:
-//  dev = the number of the device
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
 short bdev_init(short dev) {
     TRACE1("bdev_init(%d)", (int)dev);
 
@@ -79,18 +66,6 @@ short bdev_init(short dev) {
     return ret;
 }
 
-//
-// Read a block from the device
-//
-// Inputs:
-//  dev = the number of the device
-//  lba = the logical block address of the block to read
-//  buffer = the buffer into which to copy the block data
-//  size = the size of the buffer.
-//
-// Returns:
-//  number of bytes read, any negative number is an error code
-//
 short bdev_read(short dev, long lba, unsigned char * buffer, short size) {
     TRACE4("bdev_read(%d,%ld,%p,%d)", (int)dev, lba, buffer, (int)size);
 
@@ -106,18 +81,6 @@ short bdev_read(short dev, long lba, unsigned char * buffer, short size) {
     return ret;
 }
 
-//
-// Write a block from the device
-//
-// Inputs:
-//  dev = the number of the device
-//  lba = the logical block address of the block to write
-//  buffer = the buffer containing the data to write
-//  size = the size of the buffer.
-//
-// Returns:
-//  number of bytes written, any negative number is an error code
-//
 short bdev_write(short dev, long lba, const unsigned char * buffer, short size) {
     TRACE4("bdev_write(%d,%ld,%p,%d)", (int)dev, lba, buffer, (int)size);
 
@@ -133,15 +96,6 @@ short bdev_write(short dev, long lba, const unsigned char * buffer, short size) 
     return ret;
 }
 
-//
-// Return the status of the block device
-//
-// Inputs:
-//  dev = the number of the device
-//
-// Returns:
-//  the status of the device
-//
 short bdev_status(short dev) {
     TRACE1("bdev_status(%d)", dev);
 
@@ -157,15 +111,6 @@ short bdev_status(short dev) {
     return ret;
 }
 
-//
-// Ensure that any pending writes to teh device have been completed
-//
-// Inputs:
-//  dev = the number of the device
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
 short bdev_flush(short dev) {
     TRACE1("bdev_flush(%d)", (int)dev);
 
@@ -181,18 +126,6 @@ short bdev_flush(short dev) {
     return ret;
 }
 
-//
-// Issue a control command to the device
-//
-// Inputs:
-//  dev = the number of the device
-//  command = the number of the command to send
-//  buffer = pointer to bytes of additional data for the command
-//  size = the size of the buffer
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
 short bdev_ioctrl(short dev, short command, unsigned char * buffer, short size) {
     TRACE4("bdev_ioctrl(%d, %d, %p, %d)", (int)dev, command, buffer, (int)size);
 
