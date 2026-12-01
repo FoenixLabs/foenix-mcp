@@ -8,7 +8,8 @@
 #include "version.h"
 #include "types.h"
 
-/* IDs for the various Foenix machines supported */
+/* The Foenix machine IDs (t_sys_info.model; the same numbers as in the SDK). The MCP runs on the
+ * 68000 / 68040 machines; the 65816 machines (FMX, C256 U, C256 U+) keep their numbers only. */
 
 #define MODEL_FOENIX_FMX            0
 #define MODEL_FOENIX_C256U          1
@@ -22,7 +23,7 @@
 
 /* IDs for the CPUs supported */
 
-#define CPU_WDC65816                0xFF  /* CPU code for the Western Design Center 65816 */
+#define CPU_WDC65816                0xFF  /* The 65816 of the C256 machines (number only; no MCP for them) */
 #define CPU_M68000                  0x00  /* Motorola 680X0 chips... */
 #define CPU_M68020                  0x01
 #define CPU_M68EC020                0x02

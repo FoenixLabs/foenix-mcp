@@ -30,9 +30,6 @@
 #include "dev/txt_a2560k_b.h"
 #elif MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS
 #include "dev/txt_a2560u.h"
-#elif MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS || MODEL == MODEL_FOENIX_FMX
-#include "dev/txt_c256.h"
-#include "dev/txt_evid.h"
 #endif
 
 #include "syscalls.h"
@@ -44,7 +41,6 @@
 extern char __memory_start[];
 #endif
 #include "boot.h"
-#include "dev/bitmap.h"
 #include "memory.h"
 #include "netpool.h"
 #include "mmu.h"
@@ -57,7 +53,6 @@ extern char __memory_start[];
 #include "dev/pata.h"
 #include "dev/ps2.h"
 #include "dev/rtc.h"
-#include "dev/sdc.h"
 #include "dev/sdc_new.h"
 #include "dev/txt_screen.h"
 
@@ -72,7 +67,6 @@ extern char __memory_start[];
 #include "cli/cli.h"
 #include "cache.h"
 #include "rsrc/font/MSX_CP437_8x8.h"
-//#include "rsrc/bitmaps/image.h"
 
 /* Performs all hardware initializations */
 static void hw_initialize(void);
@@ -114,7 +108,6 @@ int main(int argc, char * argv[]) {
     // Make sure the command path is set to the default before we get started
     cli_command_set("");
     INFO("Calling boot_screen() <<<<<<<<<<<<<<<<<<<<<");
-//TRACE("Calling boot_screen()");
     // Display the splash screen and wait for user input
     short boot_dev = boot_screen();
     INFO("RETURNED from boot_screen() <<<<<<<<<<<<<<<<<<<<<");    
@@ -123,33 +116,6 @@ TRACE1("Booting from device %d",boot_dev);
     boot_from_bdev(boot_dev);
 
     INFO("Stopping.");
-#elif MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS || MODEL == MODEL_FOENIX_FMX
-	printf("\n\nSDC directory:\n");
-	int directory = fsys_opendir("/sd/");
-	while (fsys_readdir(directory, &file) == 0) {
-		if (file.name[0] == 0) {
-			break;
-		}
-		printf("%s\n", file.name);
-	}
-	fsys_closedir(directory);
-
-	printf("\n\nHDC directory:\n");
-	directory = fsys_opendir("/hd/");
-	while (fsys_readdir(directory, &file) == 0) {
-		if (file.name[0] == 0) {
-			break;
-		}
-		printf("%s\n", file.name);
-	}
-	fsys_closedir(directory);
-
-	txt_clear(0, 2);
-	bm_fill((uint8_t *)0xb00000, 0, 640, 480);
-	bm_load_clut(0, splashscreen_lut);
-	bm_load_rle((uint8_t *)0xb00000, splashscreen_pix, 640, 480);
-	bm_set_data(0, (uint8_t *)0xb00000);
-	bm_set_visibility(0, 0, 1);
 #endif
 
     /* Infinite loop... TODO: we could STOP the processor. */
@@ -259,11 +225,6 @@ static void hw_initialize(void) {
     }
 #endif
 
-#if MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS || MODEL == MODEL_FOENIX_FMX
-	// Initialize the bitmap system
-	bm_init();
-	INFO("Bitmap system initialized...");
-#endif
 
 	/* Initialize the text channels */
     txt_init();
@@ -323,16 +284,6 @@ static void os_devices_initialize(void) {
     txt_a2560u_install();
     txt_init_screen(TXT_SCREEN_A2560U);
 
-#elif MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS || MODEL == MODEL_FOENIX_FMX
-	// Install and initialize the main screen text driver
-	txt_c256_install();
-	txt_init_screen(TXT_SCREEN_C256);
-
-	// If the EVID card is plugged in, install and initialize the EVID driver
-	if (info.screens > 1) {
-		short result = txt_evid_install();
-		txt_init_screen(TXT_SCREEN_EVID);
-	}
 #else
 #error Cannot identify screen setup
 #endif

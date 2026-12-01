@@ -358,8 +358,6 @@ static short txt_a2560u_set_region(const p_rect region) {
         a2560u_region.size.width = region->size.width;
         a2560u_region.size.height = region->size.height;
 
-        //sprintf(msg,"specific region %d %d %d %d", region->origin.x, region->origin.y, region->size.width, region->size.height);
-        //DEBUG(msg);
     }
 
     DEBUG7("txt_a2560u_set_region: NEW REGION %p x:%d, y:%d, w:%d, h:%d (visible:%d,%d)", region, region->origin.x, region->origin.y, region->size.width, region->size.height, a2560u_visible_size.width, a2560u_visible_size.height);

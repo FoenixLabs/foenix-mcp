@@ -498,43 +498,6 @@ short opm_test(short channel, int argc, const char * argv[]) {
     volatile unsigned char * opm_base = OPM_INT_BASE;
 
     Test_EXT_FM2151();
-    //
-    // if (argc >= 2) {
-    //     /* Allow the user to select the external OPM */
-    //     if ((strcmp(argv[1], "ext") == 0) || (strcmp(argv[1], "EXT") == 0)) {
-    //         opm_base = OPM_EXT_BASE;
-    //     }
-    // }
-    //
-    // /* Clear all the OPM registers */
-    // for (i = 0; i < 0x100; i++) {
-    //     opm_base[reg] = 0;
-    // }
-    //
-    // i = 0;
-    // while (1) {
-    //     reg = opm_tone_on[i++];
-    //     if (reg == 0x00) {
-    //         break;
-    //     } else {
-    //         data = opm_tone_on[i++];
-    //         opm_base[reg] = data;
-    //     }
-    // }
-    //
-    // target_time = sys_time_jiffies() + 60;
-    // while (target_time > sys_time_jiffies()) ;
-    //
-    // i = 0;
-    // while (1) {
-    //     reg = opm_tone_off[i++];
-    //     if (reg == 0x00) {
-    //         break;
-    //     } else {
-    //         data = opm_tone_off[i++];
-    //         opm_base[reg] = data;
-    //     }
-    // }
 
     return 0;
 }
@@ -622,38 +585,6 @@ short opn_test(short channel, int argc, const char * argv[]) {
     volatile unsigned char * opn_base = OPN2_INT_BASE;
 
     Test_EXT_FM2612();
-    //
-    // if (argc >= 2) {
-    //     /* Allow the user to select the external OPM */
-    //     if ((strcmp(argv[1], "ext") == 0) || (strcmp(argv[1], "EXT") == 0)) {
-    //         opn_base = OPN2_EXT_BASE;
-    //     }
-    // }
-    //
-    // i = 0;
-    // while (1) {
-    //     reg = opn_tone_on[i++];
-    //     if (reg == 0x00) {
-    //         break;
-    //     } else {
-    //         data = opn_tone_on[i++];
-    //         opn_base[reg] = data;
-    //     }
-    // }
-    //
-    // target_time = sys_time_jiffies() + 60;
-    // while (target_time > sys_time_jiffies()) ;
-    //
-    // i = 0;
-    // while (1) {
-    //     reg = opn_tone_off[i++];
-    //     if (reg == 0x00) {
-    //         break;
-    //     } else {
-    //         data = opn_tone_off[i++];
-    //         opn_base[reg] = data;
-    //     }
-    // }
 
     return 0;
 }

@@ -763,7 +763,6 @@ short cli_exec(short channel, char * command, int argc, const char * argv[]) {
     while ((commands != 0) && (commands->name != 0)) {
         // Does the command match the name?
         if (strcmp(commands->name, command) == 0) {
-            //print(channel,"Executing:");print(channel,commands->name);print(channel,"\r\n");
             // Found it, execute the handler
             return commands->handler(channel, argc, argv);
         } else {
@@ -892,7 +891,6 @@ short cli_translate_numeric(short modifiers, short code) {
         // Function keys 6 - 10
         key_code |= CLI_FLAG_FUNC | (code - 11);
 
-    //} else if ((code == 30) || (code == 20 )) {
     } else if (code == 30)  {        
         // MONITOR key
         key_code |= CLI_KEY_MONITOR;
@@ -1705,22 +1703,15 @@ void cli_setup_screen(short channel, const char * path, short is_active) {
     command_region.size.width = full_region.size.width;             // Comes back with 158 (160 - 2(border))
     command_region.size.height = full_region.size.height - 1;       // Comes back with 58 (60 - 2(8pixels Border))
 
-    //DEBUG2("command_region.size.width:%d command_region.size.height:%d", command_region.size.width, command_region.size.height);
 
     // Restrict the region to the command panel
-    //INFO(" ENTERIN   sys_txt_set_region(dev, &command_region);<<<<<<<<<<<<<<<<");
     sys_txt_set_region(dev, &command_region);
-    //INFO(" EXITING   sys_txt_set_region(dev, &command_region);<<<<<<<<<<<<<<<<");
 
     // Draw the window
-    //INFO(" ENTERIN   cli_draw_window(channel, path, is_active);<<<<<<<<<<<<<<<<");
     cli_draw_window(channel, path, is_active);
-    //INFO(" EXITING   cli_draw_window(channel, path, is_active);<<<<<<<<<<<<<<<<");
 
     print(channel, "\x1b[2J\x1b[1;2H");
-    //INFO(" ENTERIN   print_banner(channel, cli_sys_info.model);<<<<<<<<<<<<<<<<");
     print_banner(channel, cli_sys_info.model);
-    //INFO(" EXITING   print_banner(channel, cli_sys_info.model);<<<<<<<<<<<<<<<<");
 
 
     sprintf(message, "\nFoenix/MCP v%u.%u.%u%s\n\n", (unsigned int)cli_sys_info.mcp_version, (unsigned int)cli_sys_info.mcp_rev, (unsigned int)cli_sys_info.mcp_build, VER_SUFFIX);
@@ -1753,8 +1744,6 @@ short cli_repl(short channel) {
 
             // Get and display the new working directory
             if (sys_fsys_get_cwd(cwd_buffer, MAX_PATH_LEN) == 0) {
-                // char message[160];
-                // sprintf(message, "%d", strlen(cwd_buffer));
                 print(CDEV_CONSOLE, "");
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
                 if (g_channels_swapped) {
@@ -1772,7 +1761,6 @@ short cli_repl(short channel) {
         result = cli_readline(g_current_channel, command_line);
         switch (result) {
             case -1:
-                // g_current_channel = (g_current_channel == 0) ? 1 : 0;
                 sys_chan_swap(0, 1);
                 g_channels_swapped = 1;
                 break;

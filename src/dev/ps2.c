@@ -336,7 +336,6 @@ const char g_us_sc_alt_shift[] = {
 short ps2_wait_out() {
     long target_ticks;
 
-    // logmsg(LOG_TRACE, "ps2_wait_out");
 
     target_ticks = rtc_get_jiffies() + PS2_TIMEOUT_JF;
     while ((*PS2_STATUS & PS2_STAT_OBF) == 0) {
@@ -357,7 +356,6 @@ short ps2_wait_out() {
 short ps2_wait_in() {
     long target_ticks;
 
-    // logmsg(LOG_TRACE, "ps2_wait_in");
 
     target_ticks = rtc_get_jiffies() + PS2_TIMEOUT_JF;
     while ((*PS2_STATUS & PS2_STAT_IBF) != 0) {
@@ -388,7 +386,6 @@ short ps2_controller_cmd(unsigned char cmd) {
 	}
 
 	short result = (short)*PS2_DATA_BUF;
-	// DEBUG2("PS/2: ps2_controller_cmd(%02X) = %02X", cmd, result);
     return result;
 }
 
@@ -590,10 +587,6 @@ void kbd_handle_irq() {
     /* Clear the pending flag */
     int_clear(INT_KBD_PS2);
 
-#if MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS || MODEL == MODEL_FOENIX_FMX
-	volatile __attribute__((far)) char * text = (char *)0xafa002;
-	*text = *text + 1;
-#endif
 
     kbd_process_scan(scan_code);
 }
@@ -1015,7 +1008,6 @@ char kbd_getc_poll() {
  * Handle an interrupt from the PS/2 mouse port
  */
 void mouse_handle_irq() {
-    //unsigned char status = *PS2_STATUS;
     unsigned char mouse_byte = *PS2_DATA_BUF;
 
     /* Clear the pending interrupt flag for the mouse */
@@ -1055,7 +1047,6 @@ short ps2_mouse_command(unsigned char cmd) {
     if (ps2_wait_in()) return -1;
     *PS2_CMD_BUF = MOUSE_CMD_PREFIX;
 
-    // log_num(LOG_VERBOSE, "ps_mouse_command command: ", cmd);
 
     if (ps2_wait_in()) return -1;
     *PS2_DATA_BUF = cmd;
@@ -1063,7 +1054,6 @@ short ps2_mouse_command(unsigned char cmd) {
     if (ps2_wait_out()) return -1;
     result = *PS2_DATA_BUF;
 
-    // log_num(LOG_VERBOSE, "ps_mouse_command result: ", result);
 
     return (short)result;
 }

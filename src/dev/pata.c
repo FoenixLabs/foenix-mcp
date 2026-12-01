@@ -100,9 +100,6 @@ short pata_wait_ready_not_busy() {
 
     TRACE("pata_wait_ready_not_busy");
 
-    // do {
-    //     status = *PATA_CMD_STAT;
-    // } while (((status & (PATA_STAT_DRDY | PATA_STAT_BSY)) != PATA_STAT_DRDY) && (count-- > 0));
 
     target_ticks = rtc_get_jiffies() + PATA_TIMEOUT_JF;
     do {
@@ -498,7 +495,6 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
     }
 
     // // Give the controller some time...
-    // for (i = 0; i < 32000; i++) ;
 
     if (pata_wait_ready_not_busy()) {
         /* Turn off the HDD LED */
@@ -508,7 +504,6 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
     }
 
     // Give the controller some time...
-    // for (i = 0; i < 32000; i++) ;
 
     status = *PATA_CMD_STAT;
     if ((status & PATA_STAT_DF) != 0){
@@ -641,8 +636,6 @@ short pata_install() {
     g_pata_error = 0;
     g_pata_status = PATA_STAT_NOINIT;
 
-    // Check if drive is installed
-    // if ((*DIP_BOOTMODE & HD_INSTALLED) == 0) {
         bdev.number = BDEV_HDC;
         bdev.name = "HDD";
         bdev.init = pata_init;
@@ -655,7 +648,4 @@ short pata_install() {
         g_pata_status = PATA_STAT_PRESENT & PATA_STAT_NOINIT;
 
         return bdev_register(&bdev);
-    // } else {
-    //     return 0;
-    // }
 }

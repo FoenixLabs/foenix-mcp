@@ -99,7 +99,6 @@ static unsigned int getbyte() {
     uint8_t * ptr =  (uint8_t *) address;
 	const int byte = *ptr;
 	++ address;
-	//printf("%02x ", byte);
 	return byte;
 }
 
@@ -235,7 +234,6 @@ void disasm(unsigned long int start, unsigned long int end) {
 		for (int opnum = 1; opnum <= 87; ++opnum) {
 			if ((word & optab[opnum].and) == optab[opnum].xor) {
 				/* Diagnostic code */
-				//diagnostic_printf("(%i) ",opnum);
 
 				switch(opnum) { /* opnum = 1..85 */
 					case 1  :
@@ -266,7 +264,6 @@ void disasm(unsigned long int start, unsigned long int end) {
 						const int size = (word & 0x00C0) >> 6;
 
 						/* Diagnostic code */
-						//diagnostic_printf("dmode = %i, dreg = %i, size = %i",dmode,dreg,size);
 
 						if (size == 3) break;
 						/*
@@ -1091,7 +1088,6 @@ void disasm(unsigned long int start, unsigned long int end) {
 
 		const int fetched = address - start_address;
 		
-		//for (int i = 0 ; i < (5 - fetched); ++i) print(0,"     ");
 		
 		if (decoded != 0) {
 			sprintf(line_buf, "%-8s %s\n", opcode_s, operand_s);

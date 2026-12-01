@@ -23,8 +23,6 @@
 #include "A2560K/gabe_a2560k.h"
 #include "A2560K/vky_chan_a.h"
 #include "A2560K/vky_chan_b.h"
-#elif MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS || MODEL == MODEL_FOENIX_FMX
-#include "C256/gabe_c256.h"
 #endif
 
 /* Channel to which the logging output should go.

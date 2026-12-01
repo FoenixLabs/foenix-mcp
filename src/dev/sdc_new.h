@@ -12,7 +12,6 @@ extern "C" {
 #include "types.h"
 
 /* Status of Disk Functions */
-//typedef unsigned char	DSTATUS;
 
 /* Results of Disk Functions */
 
@@ -29,11 +28,6 @@ typedef enum {
 /* Prototypes for disk control functions */
 
 
-//unsigned char disk_initialize (unsigned char pdrv);
-//unsigned char disk_status (unsigned char pdrv);
-//unsigned char disk_read (unsigned char pdrv, unsigned char *buff, LBA_t sector, unsigned int count);
-//unsigned char disk_write (unsigned char pdrv, const unsigned char* buff, LBA_t sector, unsigned int count);
-//unsigned char disk_ioctl (unsigned char pdrv, unsigned char cmd, void* buff);
 
 
 

@@ -299,7 +299,6 @@ void rtc_init() {
      * without clearing the flags. Until I can sort out why, I will use
      * the SOF A interrupt as a surrogate for the RTC jiffie timer
      */
-#if !(MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS || MODEL == MODEL_FOENIX_FMX)
     // /* Set the periodic interrupt to 15 millisecs */
     *RTC_RATES = RTC_RATE_15ms;
 
@@ -308,7 +307,6 @@ void rtc_init() {
 
     /* Enable the periodic interrupt */
     rtc_enable_ticks();
-#endif
 }
 
 /*

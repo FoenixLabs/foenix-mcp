@@ -40,7 +40,6 @@ extern const unsigned char BM437_IBM_Model3_Alt4[];
 //#include "rsrc/bitmaps/splash_a2560k.h"
 #elif MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
 //#include "rsrc/bitmaps/splash_a2560x.h"
-#elif MODEL == MODEL_FOENIX_C256U || MODEL == MODEL_FOENIX_C256U_PLUS || MODEL == MODEL_FOENIX_FMX
 #endif
 
 #if MODEL == MODEL_FOENIX_A2560K
@@ -202,7 +201,6 @@ void boot_sector_run(short device) {
 void make_key_name(const char * original, char * buffer) {
     int x;
     for (x = 0; x < strlen(original); x++) {
-        //buffer[x] = 0x80 | original[x];
         buffer[x] = original[x];        // The 8x16 doesn't have inversion
     }
     buffer[strlen(original)] = 0;
@@ -302,8 +300,6 @@ short boot_screen(void) {
     region.size.height = 0;
     txt_set_region(screen, &region);
     txt_setsizes(screen);
-    //txt_set_mode(screen, TXT_MODE_TEXT | TXT_MODE_BITMAP | TXT_MODE_SPRITE);
-    //txt_set_mode(screen, TXT_MODE_TEXT );
     VKYIII_TOSGRAPH_CTRL[4] = 0x00000000; // Color 0 
     VKYIII_TOSGRAPH_CTRL[5] = 0x00521A44; // Color 1 
 

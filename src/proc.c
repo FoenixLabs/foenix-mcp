@@ -65,8 +65,6 @@ extern ASMCALL void proc_return(int result);
 void proc_exec(long start, long stack, int argc, char * argv[]) {
     TRACE("proc_exec");
 
-    //INFO1(LOG_INFO, "proc_exec start: %d");
-    //INFO1(LOG_INFO, "proc_exec stack: %d");
 
     g_proc_result = 0;
     call_user(start, stack, argc, argv);

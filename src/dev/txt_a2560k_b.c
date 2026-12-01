@@ -179,8 +179,6 @@ short txt_a2560k_b_set_mode(short mode) {
 short txt_a2560k_b_set_resolution(short width, short height) {
     int i;
     unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;
-    //width = 1280;
-    //height= 1024;
 
     /*
      * 2.0.28 fix: the mode bit (bit 8, VKY3_B_MODE0) must also go into msr_shadow_b.

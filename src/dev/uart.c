@@ -146,7 +146,6 @@ void uart_put(short uart, unsigned char b) {
 
         /* Send the byte */
         uart_base[UART_TRHB] = b;
-        //uart_base[UART_TRHB] = 0x55;
     }
 }
 
