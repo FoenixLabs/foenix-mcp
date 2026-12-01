@@ -14,26 +14,23 @@
 #ifndef __TXT_CELLS_H
 #define __TXT_CELLS_H
 
-/**
- * Copy a run of cells in one row, text and colour; used for scrolling.
- *
- * @param text the first cell to write in the text memory
- * @param color the same cell in the colour memory
- * @param distance how far the cell to copy from is (the same for every cell of the run)
- * @param count how many cells
- * @param step 1 to go right, -1 to go left (so that cells are read before they are overwritten)
+/*
+ * txt_cells_copy - copy a run of cells in one row, text and colour (for scrolling)
+ * Input:  text, color = the first cell to write, in the text and in the colour memory
+ *         distance = how far the cell to copy from is (the same for every cell of the run)
+ *         count = how many cells
+ *         step = 1 to go right, -1 to go left (so that cells are read before they are overwritten)
+ * Output: none
  */
 extern void txt_cells_copy(volatile unsigned char * text, volatile unsigned char * color, int distance, int count, int step);
 
-/**
- * Set a run of cells in one row to one character in one colour.
- *
- * @param text the first cell in the text memory
- * @param color the same cell in the colour memory
- * @param c the character
- * @param attr the colour byte (foreground and background)
- * @param count how many cells
- * @param step 1 to go right, -1 to go left
+/*
+ * txt_cells_set - set a run of cells in one row to one character in one colour
+ * Input:  text, color = the first cell, in the text and in the colour memory
+ *         c = the character; attr = the colour byte (foreground and background)
+ *         count = how many cells
+ *         step = 1 to go right, -1 to go left
+ * Output: none
  */
 extern void txt_cells_set(volatile unsigned char * text, volatile unsigned char * color, char c, unsigned char attr, int count, int step);
 

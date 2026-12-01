@@ -1,8 +1,7 @@
 /**
- * Implementation of the console channel device
+ * @file console.c
  *
- * The console maps to the main screen and keyboard.
- *
+ * The console channel driver: see console.h.
  */
 
 #include "log_level.h"
@@ -24,35 +23,33 @@
 #include "dev/txt_screen.h"
 #include "simpleio.h"
 
-#define ANSI_BUFFER_SIZE    16
-#define MAX_ANSI_ARGS       10
+#define ANSI_BUFFER_SIZE    16              /* The longest escape sequence kept */
+#define MAX_ANSI_ARGS       10              /* Numbers in one escape sequence */
 
 #define CON_CTRL_ANSI       0x80            /* Set to enable ANSI escape processing */
 #define CON_CTRL_ECHO       0x40            /* Set to enable echo of input characters */
 
+/*
+ * An ANSI handler: carries out one escape sequence ESC [ n ; n ... <code>
+ * Input:  chan = the console channel
+ *         arg_count, args = the numbers in the sequence (a missing number is 0)
+ * Output: none
+ */
 typedef void (*ansi_handler)(p_channel, short, short[]);
 
-/*
- * Structure to map an ANSI escape sequence pattern to a handler
- */
+/* Which handler an escape sequence's last character (its code) calls */
 typedef struct s_ansi_seq {
     char code;
     ansi_handler handler;
 } t_ansi_seq, *p_ansi_seq;
 
-/*
- * Structure to track console state
- */
+/* A console channel's own state, kept in the channel's data bytes (CHAN_DATA_SIZE) */
 typedef struct s_console_data {
     unsigned char control;              /* Control flags for the console: e.g. process ANSI codes */
     unsigned char ansi_buffer_count;    /* Number of characters in the ANSI BUFFER */
     char ansi_buffer[ANSI_BUFFER_SIZE]; /* Used to keep track of characters in the ANSI escape sequences */
     char key_buffer;                    /* Used to peek at keyboard input */
 } t_console_data, *p_console_data;
-
-/*
- * Forwards
- */
 
 extern void ansi_cuu(p_channel chan, short arg_count, short args[]);
 extern void ansi_cuf(p_channel chan, short arg_count, short args[]);
@@ -67,13 +64,7 @@ extern void ansi_dch(p_channel chan, short arg_count, short args[]);
 extern void ansi_sgr(p_channel chan, short arg_count, short args[]);
 static short con_flush(p_channel chan);
 
-/*
- * Console variables and constants
- */
-
-/*
- * ANSI escape sequences
- */
+/* The escape sequences the console understands */
 const t_ansi_seq ansi_sequence[] = {
     { '@', ansi_ich },
     { 'A', ansi_cuu },
@@ -90,13 +81,9 @@ const t_ansi_seq ansi_sequence[] = {
 };
 
 /*
- * Return true if a character is an initial character for an ANSI escape code
- *
- * Inputs:
- * c = the character to test
- *
- * Returns:
- * 0 if the character is not an ANSI initial, 1 if it is
+ * ansi_start_code - does an escape sequence start with this character (ESC)?
+ * Input:  c = the character
+ * Output: 1 or 0
  */
 short ansi_start_code(char c) {
     switch (c) {
@@ -109,10 +96,10 @@ short ansi_start_code(char c) {
 }
 
 /*
- * Find the escape sequence pattern that matches what we've collected.
- *
- * If one is found, execute it.
- * If one is not found, just dump the ANSI buffer
+ * ansi_match_pattern - carry out the escape sequence collected in the channel's buffer; one the
+ * console does not know is printed as it is
+ * Input:  chan = the console channel; con_data = its state
+ * Output: none
  */
 void ansi_match_pattern(p_channel chan, p_console_data con_data) {
     char c;
@@ -169,7 +156,10 @@ void ansi_match_pattern(p_channel chan, p_console_data con_data) {
 }
 
 /*
- * Add a character to the ANSI buffer... and process when an escape sequence is found
+ * ansi_process_c - print a character, or collect it when it is part of an escape sequence (a
+ * letter ends the sequence, which is then carried out)
+ * Input:  chan = the console channel; con_data = its state; c = the character
+ * Output: none
  */
 void ansi_process_c(p_channel chan, p_console_data con_data, char c) {
 
@@ -195,9 +185,7 @@ void ansi_process_c(p_channel chan, p_console_data con_data, char c) {
     }
 }
 
-/*
- * ANSI Handler: cursor up
- */
+/* ansi_cuu - ESC [ n A: cursor up n rows (default 1) */
 void ansi_cuu(p_channel chan, short arg_count, short args[]) {
     t_point position;
     short delta = 1;
@@ -215,9 +203,7 @@ void ansi_cuu(p_channel chan, short arg_count, short args[]) {
     txt_set_xy(chan->dev, position.x, position.y);
 }
 
-/*
- * ANSI Handler: cursor forward
- */
+/* ansi_cuf - ESC [ n C: cursor right n columns (default 1) */
 void ansi_cuf(p_channel chan, short arg_count, short args[]) {
     t_point position;
     short delta = 1;
@@ -235,9 +221,7 @@ void ansi_cuf(p_channel chan, short arg_count, short args[]) {
     txt_set_xy(chan->dev, position.x, position.y);
 }
 
-/*
- * ANSI Handler: cursor back
- */
+/* ansi_cub - ESC [ n D: cursor left n columns (default 1) */
 void ansi_cub(p_channel chan, short arg_count, short args[]) {
     t_point position;
     short delta = 1;
@@ -255,9 +239,7 @@ void ansi_cub(p_channel chan, short arg_count, short args[]) {
     txt_set_xy(chan->dev, position.x, position.y);
 }
 
-/*
- * ANSI Handler: cursor down
- */
+/* ansi_cud - ESC [ n B: cursor down n rows (default 1) */
 void ansi_cud(p_channel chan, short arg_count, short args[]) {
     t_point position;
     short delta = 1;
@@ -275,9 +257,7 @@ void ansi_cud(p_channel chan, short arg_count, short args[]) {
     txt_set_xy(chan->dev, position.x, position.y);
 }
 
-/*
- * ANSI Handler: cursor position
- */
+/* ansi_cup - ESC [ x ; y H: cursor to column x, row y, counted from 1 (no numbers: 1;1) */
 void ansi_cup(p_channel chan, short arg_count, short args[]) {
     unsigned short x = 1;
     unsigned short y = 1;
@@ -297,9 +277,7 @@ void ansi_cup(p_channel chan, short arg_count, short args[]) {
     txt_set_xy(chan->dev, x - 1, y - 1);
 }
 
-/*
- * ANSI Handler: cursor horizontal absolute
- */
+/* ansi_cha - ESC [ n G: cursor to column n, counted from 1 */
 void ansi_cha(p_channel chan, short arg_count, short args[]) {
     t_point position;
     short column = 1;
@@ -316,9 +294,7 @@ void ansi_cha(p_channel chan, short arg_count, short args[]) {
     txt_set_xy(chan->dev, column - 1, position.y);
 }
 
-/*
- * ANSI Handler: erase in display
- */
+/* ansi_ed - ESC [ n J: erase in the screen (txt_clear: 0 to the end, 1 to the start, 2 all; default 2) */
 void ansi_ed(p_channel chan, short arg_count, short args[]) {
     unsigned short n = 2;
 
@@ -331,9 +307,7 @@ void ansi_ed(p_channel chan, short arg_count, short args[]) {
     txt_clear(chan->dev, n);
 }
 
-/*
- * ANSI Handler: erase in line
- */
+/* ansi_el - ESC [ n K: erase in the line (txt_clear_line, as for J; default 2) */
 void ansi_el(p_channel chan, short arg_count, short args[]) {
     unsigned short n = 2;
 
@@ -346,9 +320,7 @@ void ansi_el(p_channel chan, short arg_count, short args[]) {
     txt_clear_line(chan->dev, n);
 }
 
-/*
- * ANSI Handler: insert a character
- */
+/* ansi_ich - ESC [ n @: insert n spaces at the cursor (default 2) */
 void ansi_ich(p_channel chan, short arg_count, short args[]) {
     unsigned short n = 2;
 
@@ -361,9 +333,7 @@ void ansi_ich(p_channel chan, short arg_count, short args[]) {
     txt_insert(chan->dev, n);
 }
 
-/*
- * ANSI Handler: delete a character
- */
+/* ansi_dch - ESC [ n P: delete n characters at the cursor (default 1) */
 void ansi_dch(p_channel chan, short arg_count, short args[]) {
     unsigned short n = 1;
 
@@ -378,9 +348,8 @@ void ansi_dch(p_channel chan, short arg_count, short args[]) {
     }
 }
 
-/*
- * Set Graphics Rendition
- */
+/* ansi_sgr - ESC [ n ; ... m: colours: 30-37 / 90-97 text, 40-47 / 100-107 background,
+ * 1 bright, 0 / 2 / 22 normal */
 void ansi_sgr(p_channel chan, short argc, short args[]) {
     unsigned char foreground = 0, background = 0;
     short i;
@@ -425,31 +394,22 @@ void ansi_sgr(p_channel chan, short argc, short args[]) {
     txt_set_color(chan->dev, foreground, background);
 }
 
-//
-// Initialize the console... nothing needs to happen here
-//
+/*
+ * The channel driver functions. Each gets the console channel and returns what the matching
+ * chan_xxx call returns (dev/channel.h).
+ */
+
+/* con_init - start the device: nothing to do */
 short con_init() {
     return 0;
 }
 
-/*
- * Open the console device for the given channel
- *
- * Inputs:
- * chan = the channel record for this console device
- * path = unused
- * mode = unused
- *
- * Returns
- * 0 on success, negative number on failure
- */
+/* con_open - open a console channel: ANSI sequences and echo on (path and mode are not used) */
 short con_open(p_channel chan, const uint8_t * path, short mode) {
     int i;
     p_console_data con_data;
 
     TRACE("con_open");
-
-    /* Initialize the console data for this channel */
 
     con_data = (p_console_data)&(chan->data);
     con_data->control = CON_CTRL_ANSI | CON_CTRL_ECHO;
@@ -462,12 +422,7 @@ short con_open(p_channel chan, const uint8_t * path, short mode) {
     return 0;
 }
 
-/*
- * Flush the output to the console...
- *
- * Really only does something if the console is set to process ANSI escape codes
- *
- */
+/* con_flush - print an unfinished escape sequence as it is */
 static short con_flush(p_channel chan) {
     int i;
     p_console_data con_data;
@@ -484,12 +439,7 @@ static short con_flush(p_channel chan) {
     return 0;
 }
 
-/*
- * Close the console channel... just flush the data
- *
- * Inputs:
- * chan = the channel record for this console device
- */
+/* con_close - close a console channel (an unfinished escape sequence is printed) */
 short con_close(p_channel chan) {
     con_flush(chan);
     return 0;
@@ -515,8 +465,7 @@ static short rc_ready = 0;          /* bit 0: COM1 set up, bit 1: COM2 set up */
 static short rc_target = CON_COPY_OFF;  /* 2.1.2: where console output is copied to (SET CONSOLE) */
 
 /*
- * Set up one UART for the remote console, once
- *
+ * rc_init - set up one UART for the remote console, once
  * Input:  port = 1 for COM1, 2 for COM2
  * Output: none
  */
@@ -535,6 +484,11 @@ static void rc_init(short port) {
     rc_ready |= bit;
 }
 
+/*
+ * rc_getc - a character from COM1, without waiting
+ * Input:  none
+ * Output: the character (DEL becomes backspace), or 0 if there is none
+ */
 char rc_getc() {
     char c;
     rc_init(1);
@@ -544,12 +498,6 @@ char rc_getc() {
     return c;
 }
 
-/*
- * Choose where console output is copied to (2.1.2, SET CONSOLE OFF|COM1|COM2)
- *
- * Input:  target = CON_COPY_OFF, CON_COPY_COM1 or CON_COPY_COM2
- * Output: 0, or ERR_BAD_ARGUMENT for another value
- */
 short con_set_copy(short target) {
     if ((target != CON_COPY_OFF) && (target != CON_COPY_COM1) && (target != CON_COPY_COM2)) {
         return ERR_BAD_ARGUMENT;
@@ -559,19 +507,12 @@ short con_set_copy(short target) {
     return 0;
 }
 
-/*
- * Where is console output copied to? (2.1.2)
- *
- * Input:  none
- * Output: CON_COPY_OFF, CON_COPY_COM1 or CON_COPY_COM2
- */
 short con_get_copy() {
     return rc_target;
 }
 
 /*
- * Copy one character of console output to the chosen serial port
- *
+ * rc_putc - copy one character of console output to the chosen serial port
  * Input:  c = the character (LF goes out as CR LF)
  * Output: none. Does nothing with SET CONSOLE OFF.
  */
@@ -593,8 +534,10 @@ void rc_putc(char c) {
  */
 static short con_last_kbd = 0;
 
-/**
- * Get a character from the keyboards of the A2560K, without waiting.
+/*
+ * con_kbd_getc - a character from the keyboards of the A2560K, without waiting
+ * Input:  none
+ * Output: the character, or 0 if no keyboard has one
  *
  * 2.1.0. The A2560K has its built-in keyboard and a PS/2 port. Before, the console only read the
  * built-in keyboard: the PS/2 driver filled its buffer (ps2_init sets it up at boot), but nobody
@@ -603,8 +546,6 @@ static short con_last_kbd = 0;
  * A key such as an arrow or a function key gives several characters (an ESC sequence), which the
  * keyboard driver puts in its buffer all at once. The keyboard read last is asked first, so the
  * rest of a sequence is read before the other keyboard gets a turn: the two never get mixed.
- *
- * @return the character, or 0 if no keyboard has one
  */
 static char con_kbd_getc() {
     char c;
@@ -622,9 +563,7 @@ static char con_kbd_getc() {
 }
 #endif
 
-/*
- * Send a byte to the console screen
- */
+/* con_write_b - print one character (or collect it into an escape sequence) */
 short con_write_b(p_channel chan, uint8_t b) {
     p_console_data con_data;
 
@@ -632,26 +571,20 @@ short con_write_b(p_channel chan, uint8_t b) {
     if (rc_target != CON_COPY_OFF) rc_putc((char)b);   /* 2.1.2: only with SET CONSOLE COM1 / COM2 */
 #endif
 
-    /* Check to see if we need to process ANSI codes */
     con_data = (p_console_data)&(chan->data);
     if (con_data->control & CON_CTRL_ANSI) {
-        /* ANSI codes are to be processed */
         ansi_process_c(chan, con_data, (char)b);
 
     } else {
-        /* Not processing ANSI codes... just pass it to the text driver */
         txt_put(chan->dev, (char)b);
     }
     return 0;
 }
 
-/*
- * Attempt to read from the keyboard.
- */
+/* con_read_b - wait for a key and return its character (shown on the screen when echo is on) */
 short con_read_b(p_channel chan) {
     p_console_data con_data;
 
-    /* Check to see if we need to process ANSI codes */
     con_data = (p_console_data)&(chan->data);
 
     char c;
@@ -682,7 +615,6 @@ short con_read_b(p_channel chan) {
     } while (c == 0);
 
     if ((con_data->control & CON_CTRL_ECHO) != 0) {
-        // Echo the character to the screen
         con_write_b(chan, c);
     }
 
@@ -690,9 +622,7 @@ short con_read_b(p_channel chan) {
 }
 
 
-//
-// Attempt to read a buffer's worth of bytes from the keyboard
-//
+/* con_read - wait for size keys */
 short con_read(p_channel chan, uint8_t * buffer, short size) {
     int i;
 
@@ -708,45 +638,36 @@ short con_read(p_channel chan, uint8_t * buffer, short size) {
     return i;
 }
 
-//
-// Attempt to read a line of text from the keyboard (stops at buffer size or newline)
-//
-// This routine also allows for some basic line editing
-//
+/* con_readline - read a line (until RETURN, or the buffer is full); backspace deletes */
 short con_readline(p_channel chan, uint8_t * buffer, short size) {
     int i = 0;
 
     while (i < size - 1) {
         short c = con_read_b(chan);
         if (c < 0) {
-            // Return the error, if we got one
             return c;
 
         } else if (c > 0) {
             c = c & 0xff;
 
-            buffer[i] = 0;          // By default, we'll have this as the end of string sentinel
+            buffer[i] = 0;
 
             switch (c) {
                 case CHAR_NL:
-                    // Newline character, end the string and return the size of the string
                     buffer[i] = 0;
                     return i;
 
                 case CHAR_CR:
-                    // Newline character, end the string and return the size of the string
                     buffer[i] = 0;
                     return i;
 
                 case CHAR_BS:
-                    // Backspace character, delete the character to the left
                     if (i > 0) {
                         buffer[--i] = 0;
                     }
                     break;
 
                 default:
-                    // Ordinary character, add it to the buffer
                     buffer[i++] = (char)c;
                     buffer[i] = 0;
                     break;
@@ -757,15 +678,7 @@ short con_readline(p_channel chan, uint8_t * buffer, short size) {
     return i;
 }
 
-//
-// Write a string of bytes to the console.
-//
-// Terminates writing bytes at a null.
-//
-// Inputs:
-//  buffer = the string of bytes
-//  size = the number of bytes to write
-//
+/* con_write - print size characters, or up to a 0 byte */
 short con_write(p_channel chan, const uint8_t * buffer, short size) {
     p_console_data con_data = (p_console_data)&(chan->data);
     int i, run;
@@ -807,19 +720,21 @@ short con_write(p_channel chan, const uint8_t * buffer, short size) {
     return i;
 }
 
+/*
+ * con_has_input - is there a key to read? A key found is kept for the next read.
+ * Input:  chan = the console channel
+ * Output: 1 or 0
+ */
 short con_has_input(p_channel chan) {
     p_console_data con_data;
     char c;
 
-    /* Check to see if we need to process ANSI codes */
     con_data = (p_console_data)&(chan->data);
 
     if (con_data->key_buffer != 0) {
-        /* If we already peeked and have a character... return true */
         return 1;
 
     } else {
-        /* Otherwise, peek at the keyboard to see if there is a valid key */
 
     #if MODEL == MODEL_FOENIX_A2560K
     #ifdef KBD_POLLED
@@ -838,90 +753,75 @@ short con_has_input(p_channel chan) {
     #endif
 
         if (c == 0) {
-            /* No: return false */
             return 0;
 
         } else {
-            /* Yes: save the key we got and return true */
             con_data->key_buffer = c;
             return 1;
         }
     }
 }
 
-//
-// Return the status of the console
-//
+/* con_status - always writable; readable when a key is waiting */
 short con_status(p_channel chan) {
-    short status = CDEV_STAT_WRITABLE;  /* The console is always writable */
+    short status = CDEV_STAT_WRITABLE;
     if (con_has_input(chan)) {
-        /* If there is data available, flag that it's readable */
         status |= CDEV_STAT_READABLE;
     }
 
     return status;
 }
 
-//
-// We can't seek on the console... just return 0
-//
+/* con_seek - a console cannot seek: does nothing */
 short con_seek(p_channel chan, long position, short base) {
     return 0;
 }
 
-/**
- * Show or hide the cursor
- *
- * @param chan
- * @param is_visible boolean to indicate if the cursor should be seen (non-zero) or hidden (0)
+/*
+ * con_set_cursor_visible - show or hide the cursor of the channel's screen
+ * Input:  chan = the console channel; is_visible = non-zero to show it
+ * Output: 0
  */
 short con_set_cursor_visible(p_channel chan, short is_visible) {
     txt_set_cursor_visible(chan->dev, is_visible);
     return 0;
 }
 
+/* con_ioctrl - the CON_IOCTRL_xxx commands (console.h) */
 short con_ioctrl(p_channel chan, short command, uint8_t * buffer, short size) {
     p_console_data con_data;
 
-    /* Check to see if we need to process ANSI codes */
     con_data = (p_console_data)&(chan->data);
 
     switch (command) {
         case CON_IOCTRL_ANSI_ON:
-            /* Turn on ANSI interpreting */
             con_data->control |= CON_CTRL_ANSI;
             return 0;
 
         case CON_IOCTRL_ANSI_OFF:
-            /* Turn off ANSI interpreting */
             con_data->control &= ~CON_CTRL_ANSI;
             return 0;
 
         case CON_IOCTRL_ECHO_ON:
-            /* Turn on echo interpreting */
             con_data->control |= CON_CTRL_ECHO;
             return 0;
 
         case CON_IOCTRL_ECHO_OFF:
-            /* Turn off echo */
             con_data->control &= ~CON_CTRL_ECHO;
             return 0;
 
         case CON_IOCTRL_BREAK:
-            /* Return the result of the BREAK key test */
 #if MODEL == MODEL_FOENIX_A2560K
             return kbdmo_break();
 #else
-            /* TODO: flesh this out for the A2560U */
+            /* TODO: BREAK on the A2560U's keyboard */
             return 0;
 #endif
 
         case CON_IOCTRL_CURS_ON:
-            // Show the cursor
             return con_set_cursor_visible(chan, 1);
 
         case CON_IOCTRL_CURS_OFF:
-            // Hide the cursor
             return con_set_cursor_visible(chan, 0);
 
         default:
@@ -930,9 +830,6 @@ short con_ioctrl(p_channel chan, short command, uint8_t * buffer, short size) {
     return 0;
 }
 
-//
-// Install the console device driver
-//
 short con_install() {
     short result;
     t_dev_chan dev;
@@ -977,7 +874,7 @@ short con_install() {
         return result;
     }
 
-    /* Pre-open the console and EVID channels */
+    /* The consoles are always open: their channels exist from boot on */
 
     chan_open(CDEV_CONSOLE, 0, 0);
 

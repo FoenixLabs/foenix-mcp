@@ -1,7 +1,12 @@
 /**
  * @file txt_screen.h
  *
- * Uniform routines to manage the text screens
+ * The text screens. Each screen (channel A and channel B of the A2560K, the A2560U's one
+ * screen) has a driver (txt_a2560k_a.c, txt_a2560k_b.c, txt_a2560u.c) that registers its
+ * functions here under its screen number; the console, the command line and the system calls
+ * reach every screen through these functions. Positions are character cells, relative to the
+ * current region (a rectangle that limits printing and scrolling); colours are indexes 0 - 15
+ * into the screen's text colour table.
  */
 
 #ifndef __TXT_SCREEN_H
@@ -9,29 +14,27 @@
 
 #include "types.h"
 
-#define TXT_CNT_SCREENS 2       /**< The maximum number of screens supported */
+#define TXT_CNT_SCREENS 2       /* Screens 0 and 1 */
 
-#define TXT_MODE_TEXT   0x0001  /**< The bit to enable text mode */
-#define TXT_MODE_BITMAP 0x0002  /**< The bit to enable bitmap graphics mode */
-#define TXT_MODE_SPRITE 0x0004  /**< The bit to enable sprite graphics mode */
-#define TXT_MODE_TILE   0x0008  /**< The bit to enable tile graphics mode */
-#define TXT_MODE_SLEEP  0x0010  /**< The bit to put the monitor to sleep by disabling sync */
-#define VID_SLEEP_GENX  0x0080  /**< The bit to put the monitor to sleep by disabling sync */
+/* Display mode flags (txt_set_mode; combine them) */
+#define TXT_MODE_TEXT   0x0001  /* Text */
+#define TXT_MODE_BITMAP 0x0002  /* Bitmap graphics */
+#define TXT_MODE_SPRITE 0x0004  /* Sprites */
+#define TXT_MODE_TILE   0x0008  /* Tiles */
+#define TXT_MODE_SLEEP  0x0010  /* Monitor asleep (no sync signals) */
+#define VID_SLEEP_GENX  0x0080  /* The same on the GenX */
 
-/**
- * @struct s_txt_capabilities
- *
- * A description of a screen's capabilities
- */
+/* What a screen can do (txt_get_capabilities) */
 typedef struct s_txt_capabilities {
-    short number;               /**< The unique ID of the screen */
-    short supported_modes;      /**< The display modes supported on this screen */
-    short font_size_count;      /**< The number of supported font sizes */
-    p_extent font_sizes;        /**< Pointer to a list of t_extent listing all supported font sizes */
-    short resolution_count;     /**< The number of supported display resolutions */
-    p_extent resolutions;       /**< Pointer to a list of t_extent listing all supported display resolutions (in pixels) */
+    short number;               /* The screen number */
+    short supported_modes;      /* TXT_MODE_xxx flags it supports */
+    short font_size_count;      /* Entries in font_sizes */
+    p_extent font_sizes;        /* The font sizes it can use (pixels) */
+    short resolution_count;     /* Entries in resolutions */
+    p_extent resolutions;       /* The resolutions it can show (pixels) */
 } t_txt_capabilities, *p_txt_capabilities;
 
+/* The driver functions: the same as the txt_xxx functions below, without the screen number */
 typedef void (*p_init)();
 typedef const p_txt_capabilities (*p_get_capabilities)();
 typedef short (*p_set_mode)(short mode);
@@ -53,314 +56,267 @@ typedef void (*p_scroll)(short horizontal, short vertical);
 typedef void (*p_fill)(char c);
 typedef void (*p_get_sizes)(p_extent text_size, p_extent pixel_size);
 
-/**
- * @struct s_txt_device
- *
- * A device driver for a text screen
- *
- * The driver contains basic information about the device and pointers
- * to all the functions that implement actions the driver can take.
- */
+/* A text screen driver: its number and name, and its functions (one left 0 makes the matching
+ * txt_xxx call do nothing) */
 typedef struct s_txt_device {
-    short number;           /**< The unique ID of the screen */
-    const char * name;      /**< A human-readable (mostly) name for the screen */
+    short number;           /* The screen number */
+    const char * name;      /* The name, for messages */
 
-    p_init init;                            /**< Pointer to the device's init function */
-    p_get_capabilities get_capabilities;    /**< Pointer to the device's get_capabilities function */
-    p_set_mode set_mode;                    /**< Pointer to the device's set_mode function */
-    p_setsizes set_sizes;                   /**< Pointer to the device's set_sizes function */
-    p_set_resolution set_resolution;        /**< Pointer to the device's set_resolution function */
-    p_set_border set_border;                /**< Pointer to the device's set_border function */
-    p_set_border_color set_border_color;    /**< Pointer to the device's set_border function */
-    p_set_font set_font;                    /**< Pointer to the device's set_font function */
-    p_set_region get_region;                /**< Pointer to the device's get_region function */
-    p_set_region set_region;                /**< Pointer to the device's set_region function */
-    p_get_color get_color;                  /**< Pointer to the device's get_color function */
-    p_set_color set_color;                  /**< Pointer to the device's set_color function */
-    p_set_cursor set_cursor;                /**< Pointer to the device's set_cursor function */
-    p_set_cursor_visible set_cursor_visible;  /**< Pointer to the device's set_cursor_visible function */
-    p_set_xy set_xy;                        /**< Pointer to the device's set_xy function */
-    p_get_xy get_xy;                        /**< Pointer to the device's get_xy function */
-    p_put put;                              /**< Pointer to the device's put function */
-    p_put_run put_run;                      /**< 2.1.2: prints a run of plain characters at once (0 = none, put is used) */
-    p_scroll scroll;                        /**< Pointer to the device's scroll function */
-    p_fill fill;                            /**< Pointer to the device's fill function */
-    p_get_sizes get_sizes;                  /**< Pointer to the device's get_sizes function */
+    p_init init;
+    p_get_capabilities get_capabilities;
+    p_set_mode set_mode;
+    p_setsizes set_sizes;
+    p_set_resolution set_resolution;
+    p_set_border set_border;
+    p_set_border_color set_border_color;
+    p_set_font set_font;
+    p_set_region get_region;
+    p_set_region set_region;
+    p_get_color get_color;
+    p_set_color set_color;
+    p_set_cursor set_cursor;
+    p_set_cursor_visible set_cursor_visible;
+    p_set_xy set_xy;
+    p_get_xy get_xy;
+    p_put put;
+    p_put_run put_run;                      /* 2.1.2: 0 = none: txt_put_run uses put */
+    p_scroll scroll;
+    p_fill fill;
+    p_get_sizes get_sizes;
 } t_txt_device, *p_txt_device;
 
-/**
- * Initialize the text system.
+/*
+ * txt_init - empty the table of screen drivers (at boot, before the drivers register)
+ * Input:  none
+ * Output: none
  */
 extern void txt_init();
 
-/**
- * Register a device driver for a text screen
- *
- * @param device the pointer to the device driver (all will be copied into the kernel's internal storage)
- *
- * @return 0 on success, any other number is an error
+/*
+ * txt_register - add a screen driver
+ * Input:  device = the driver; its number says which screen it is. The record is copied.
+ * Output: 0, or an error for a number out of range
  */
 extern short txt_register(p_txt_device device);
 
-/**
- * Initialize a screen
- *
- * @param screen the number of the text device
+/*
+ * txt_init_screen - set a screen up in its default mode (its driver's init)
+ * Input:  screen = the screen number
+ * Output: none
  */
 extern void txt_init_screen(short screen);
 
-/**
- * Gets the description of a screen's capabilities
- *
- * @param screen the number of the text device
- *
- * @return a pointer to the read-only description (0 on error)
+/*
+ * txt_get_capabilities - what a screen can do (sys_txt_get_capabilities)
+ * Input:  screen = the screen number
+ * Output: a read-only description, or 0 for a screen that does not exist
  */
 extern const p_txt_capabilities txt_get_capabilities(short screen);
 
-/**
- * Set the display mode for the screen
- *
- * @param screen the number of the text device
- * @param mode a bitfield of desired display mode options
- *
- * @return 0 on success, any other number means the mode is invalid for the screen
+/*
+ * txt_set_mode - set the display mode (sys_txt_set_mode)
+ * Input:  screen = the screen number
+ *         mode = TXT_MODE_xxx flags
+ * Output: 0, or non-zero if the screen cannot show that mode
  */
 extern short txt_set_mode(short screen, short mode);
 
-/**
- * Recalculate the size of the text screen
- *
- * @return 0 on success, any other number means the mode is invalid for the screen
+/*
+ * txt_setsizes - work out the text size again from the screen's video settings
+ * (sys_text_setsizes)
+ * Input:  screen = the screen number
+ * Output: 0, or non-zero on error
  */
 extern short txt_setsizes(short screen);
 
-/**
- * Set the display resolution of the screen
- *
- * @param screen the number of the text device
- * @param width the desired horizontal resolution in pixels
- * @param height the desired veritical resolution in pixels
- *
- * @return 0 on success, any other number means the resolution is unsupported
+/*
+ * txt_set_resolution - set the display resolution
+ * Input:  screen = the screen number
+ *         width, height = the resolution in pixels; 0, 0 = the one the DIP switches choose
+ * Output: 0, or non-zero if the screen cannot show it
  */
 extern short txt_set_resolution(short screen, short width, short height);
 
-/**
- * Set the size of the border of the screen (if supported)
- *
- * @param screen the number of the text device
- * @param width the horizontal size of one side of the border (0 - 32 pixels)
- * @param height the vertical size of one side of the border (0 - 32 pixels)
+/*
+ * txt_set_border - the size of the border (sys_txt_set_border)
+ * Input:  screen = the screen number
+ *         width, height = the size of one side of the border, 0 - 32 pixels each
+ * Output: none
  */
 extern void txt_set_border(short screen, short width, short height);
 
-/**
- * Set the size of the border of the screen (if supported)
- *
- * @param screen the number of the text device
- * @param red the red component of the color (0 - 255)
- * @param green the green component of the color (0 - 255)
- * @param blue the blue component of the color (0 - 255)
+/*
+ * txt_set_border_color - the colour of the border (sys_txt_set_border_color)
+ * Input:  screen = the screen number
+ *         red, green, blue = the colour (0 - 255 each)
+ * Output: none
  */
 extern void txt_set_border_color(short screen, unsigned char red, unsigned char green, unsigned char blue);
 
-/**
- * Load a font as the current font for the screen
- *
- * @param screen the number of the text device
- * @param width width of a character in pixels
- * @param height of a character in pixels
- * @param data pointer to the raw font data to be loaded
+/*
+ * txt_set_font - load a font (sys_txt_set_font)
+ * Input:  screen = the screen number
+ *         width, height = the size of a character in pixels
+ *         data = the font, one bit per pixel
+ * Output: 0, or non-zero on error
  */
 extern short txt_set_font(short screen, short width, short height, const unsigned char * data);
 
-/**
- * Set the appearance of the cursor
- *
- * @param screen the number of the text device
- * @param enable 0 to hide, any other number to make visible
- * @param rate the blink rate for the cursor (0=1s, 1=0.5s, 2=0.25s, 3=1/5s)
- * @param c the character in the current font to use as a cursor
+/*
+ * txt_set_cursor - how the cursor looks
+ * Input:  screen = the screen number
+ *         enable = 0 to hide it, else show it
+ *         rate = its blink rate: 0 = 1 s, 1 = 0.5 s, 2 = 0.25 s, 3 = 0.2 s
+ *         c = the character of the font used as the cursor
+ * Output: none
  */
 extern void txt_set_cursor(short screen, short enable, short rate, char c);
 
-/**
- * Set the appearance of the cursor
- *
- * @param screen the number of the text device
- * @param enable 0 to hide, any other number to make visible
+/*
+ * txt_set_cursor_visible - show or hide the cursor (sys_txt_set_cursor_visible)
+ * Input:  screen = the screen number
+ *         enable = 0 to hide it, else show it
+ * Output: none
  */
 extern void txt_set_cursor_visible(short screen, short enable);
 
-/**
- * Get the current region.
- *
- * @param screen the number of the text device
- * @param region pointer to a t_rect describing the rectangular region (using character cells for size and size)
- *
- * @return 0 on success, any other number means the region was invalid
+/*
+ * txt_get_region - the current region (sys_txt_get_region)
+ * Input:  screen = the screen number
+ *         region = the record to fill in (character cells)
+ * Output: 0, or non-zero on error
  */
 extern short txt_get_region(short screen, p_rect region);
 
-/**
- * Set a region to restrict further character display, scrolling, etc.
- * Note that a region of zero size will reset the region to the full size of the screen.
- *
- * @param screen the number of the text device
- * @param region pointer to a t_rect describing the rectangular region (using character cells for size and size)
- *
- * @return 0 on success, any other number means the region was invalid
+/*
+ * txt_set_region - limit printing and scrolling to a rectangle (sys_txt_set_region)
+ * Input:  screen = the screen number
+ *         region = the rectangle in character cells; a size of 0 means the whole screen
+ * Output: 0, or non-zero if it does not fit the screen
  */
 extern short txt_set_region(short screen, p_rect region);
 
-/**
- * Set the default foreground and background colors for printing
- *
- * @param screen the number of the text device
- * @param foreground the Text LUT index of the new current foreground color (0 - 15)
- * @param background the Text LUT index of the new current background color (0 - 15)
+/*
+ * txt_set_color - the colours for text printed from now on (sys_txt_set_color)
+ * Input:  screen = the screen number
+ *         foreground, background = colour numbers (0 - 15)
+ * Output: 0, or non-zero on error
  */
 extern short txt_set_color(short screen, unsigned char foreground, unsigned char background);
 
 /*
- * Get the foreground and background color for printing
- *
- * Inputs:
- * screen = the screen number 0 for channel A, 1 for channel B
- * foreground = pointer to the foreground color number
- * background = pointer to the background color number
+ * txt_get_color - the colours text is printed in now (sys_txt_get_color)
+ * Input:  screen = the screen number
+ * Output: foreground, background = the colour numbers
  */
 extern void txt_get_color(short screen, unsigned char * foreground, unsigned char * background);
 
-/**
- * Set the position of the cursor to (x, y) relative to the current region
- * If the (x, y) coordinate is outside the region, it will be clipped to the region.
- * If y is greater than the height of the region, the region will scroll until that relative
- * position would be within view.
- *
- * @param screen the number of the text device
- * @param x the column for the cursor
- * @param y the row for the cursor
+/*
+ * txt_set_xy - move the cursor, relative to the region (sys_txt_set_xy). A column outside the
+ * region is clipped; a row below it scrolls the region until the row is in view.
+ * Input:  screen = the screen number
+ *         x, y = the column and row
+ * Output: none
  */
 extern void txt_set_xy(short screen, short x, short y);
 
-/**
- * Get the position of the cursor (x, y) relative to the current region
- *
- * @param screen the number of the text device
- * @param position pointer to a t_point record to fill out
+/*
+ * txt_get_xy - where the cursor is, relative to the region (sys_txt_get_xy)
+ * Input:  screen = the screen number
+ * Output: position = the column and row
  */
 extern void txt_get_xy(short screen, p_point position);
 
-/**
- * Print a character to the current cursor position in the current color
- *
- * Most character codes will result in a glyph being displayed at the current
- * cursor position, advancing the cursor one spot. There are some exceptions that
- * will be treated as control codes:
- *
- * 0x08 - BS - Move the cursor back one position, erasing the character underneath
- * 0x09 - HT - Move forward to the next TAB stop
- * 0x0A - LF - Move the cursor down one line (line feed)
- * 0x0D - CR - Move the cursor to column 0 (carriage return)
- *
- * @param screen the number of the text device
- * @param c the character to print
+/*
+ * txt_put - print a character at the cursor in the current colours and move the cursor on.
+ * Control characters: BS ($08) back one place, erasing; HT ($09) to the next tab stop;
+ * LF ($0A) down one row; CR ($0D) to column 0.
+ * Input:  screen = the screen number
+ *         c = the character
+ * Output: none
  */
 extern void txt_put(short screen, char c);
 
-/**
- * Print a run of plain characters at the cursor (2.1.2)
- *
- * Input:  screen = the text screen; s = the characters (none of them a control character: BS, TAB,
- *         LF, CR, ESC ...); count = how many
- * Output: none. The result is the same as txt_put for each character, but the driver writes the run
- *         in one go and sets the cursor once.
+/*
+ * txt_put_run - print several plain characters at once (2.1.2): the same as txt_put for each,
+ * but the driver writes them in one go and sets the cursor once
+ * Input:  screen = the screen number
+ *         s, count = the characters (none of them a control character: BS, TAB, LF, CR, ESC, ...)
+ * Output: none
  */
 extern void txt_put_run(short screen, const char * s, short count);
 
 /*
- * Send a character to the screen without any escape code interpretation
- *
- * Deprecated legacy function
- *
- * @param screen the screen number 0 for channel A, 1 for channel B
- * @param c the character to print
+ * text_put_raw - txt_put under its old name (kept for old callers)
+ * Input:  screen = the screen number
+ *         c = the character
+ * Output: none
  */
 extern void text_put_raw(short screen, char c);
 
-/**
- * Print an ASCII Z string to the screen
- *
- * @param screen the number of the text device
- * @param c the ASCII Z string to print
+/*
+ * txt_print - print a string (txt_put for each character)
+ * Input:  screen = the screen number
+ *         message = the string, ended by a 0
+ * Output: none
  */
 extern void txt_print(short screen, const char * message);
 
-/**
- * Scroll the text in the current region
- *
- * @param screen the number of the text device
- * @param horizontal the number of columns to scroll (negative is left, positive is right)
- * @param vertical the number of rows to scroll (negative is down, positive is up)
+/*
+ * txt_scroll - scroll the text in the region
+ * Input:  screen = the screen number
+ *         horizontal = columns (negative: left, positive: right)
+ *         vertical = rows (negative: down, positive: up)
+ * Output: none
  */
 extern void txt_scroll(short screen, short horiztonal, short vertical);
 
-/**
- * Fill the current region with a character in the current color
- *
- * @param screen the number of the text device
- * @param c the character to fill the region with
+/*
+ * txt_fill - fill the region with a character in the current colours
+ * Input:  screen = the screen number
+ *         c = the character
+ * Output: none
  */
 extern void txt_fill(short screen, char c);
 
 /*
- * Clear the screen of data
- *
- * Inputs:
- * screen = the screen number 0 for channel A, 1 for channel B
- * mode = 0: erase from the cursor to the end of the screen,
-          1: erase from start of the screen to the cursor,
-          2: erase entire screen
+ * txt_clear - erase (part of) the region (ANSI ESC [ n J)
+ * Input:  screen = the screen number
+ *         mode = 0: from the cursor to the end; 1: from the start to the cursor; 2: all
+ * Output: none
  */
 extern void txt_clear(short screen, short mode);
 
 /*
- * Clear part or all of the current line
- *
- * Inputs:
- * screen = the screen number 0 for channel A, 1 for channel B
- * mode = 0: erase from the start of the line to the cursor,
- *        1: erase from cursor to end of the line,
- *        2: erase entire line
+ * txt_clear_line - erase (part of) the cursor's row (ANSI ESC [ n K)
+ * Input:  screen = the screen number
+ *         mode = 0: from the cursor to the end of the row; 1: from its start to the cursor;
+ *         2: the whole row
+ * Output: none
  */
 extern void txt_clear_line(short screen, short mode);
 
 /*
- * Insert a number of characters at the cursor position
- *
- * Inputs:
- * screen = the screen number 0 for channel A, 1 for channel B
- * count = the number of characters to insert
+ * txt_insert - insert spaces at the cursor, moving the rest of the row right
+ * Input:  screen = the screen number
+ *         count = how many
+ * Output: none
  */
 extern void txt_insert(short screen, short count);
 
 /*
- * Delete a number of characters at the cursor position
- *
- * Inputs:
- * screen = the screen number 0 for channel A, 1 for channel B
- * count = the number of characters to delete
+ * txt_delete - delete characters at the cursor, moving the rest of the row left
+ * Input:  screen = the screen number
+ *         count = how many
+ * Output: none
  */
 extern void txt_delete(short screen, short count);
 
-/**
- * Get the display resolutions
- *
- * @param screen the screen number 0 for channel A, 1 for channel B
- * @param text_size the size of the screen in visible characters (may be null)
- * @param pixel_size the size of the screen in pixels (may be null)
+/*
+ * txt_get_sizes - a screen's size (sys_txt_get_sizes)
+ * Input:  screen = the screen number
+ * Output: text_size = the size in visible characters; pixel_size = the size in pixels (either
+ *         may be 0 if not wanted)
  */
 extern void txt_get_sizes(short screen, p_extent text_size, p_extent pixel_size);
 
