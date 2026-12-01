@@ -1,13 +1,14 @@
-/* Functions for the SuperIO */
+/**
+ * @file superio.c
+ *
+ * The SuperIO chip's start-up: see superio.h.
+ */
 
 #include "features.h"
 #include "superio.h"
 
 #if HAS_SUPERIO
 
-/*
- * Initialize the SuperIO registers
- */
  void superio_init(void) {
 
 
@@ -59,14 +60,13 @@
     *LED1_REG = 0x01;
     *LED2_REG = 0x02;
 
-    *FAN1_REG = 0xE0;       // <= Value to change to Get the Fan running.
-                            // See doc for more options, need to set $80 to get it started and use other bits to change the PWN...
+    *FAN1_REG = 0xE0;       /* fan on ($80 starts it; the other bits set its PWM speed) */
     *FAN_CTRL_REG = 0x01;
  }
 
 void configure_zones(void) {
     // First step is to get into the Configuration Mode
-    *CONFIG_0x2E_REG = 0x55;    // We need to Get into the Config Mode with 0x55
+    *CONFIG_0x2E_REG = 0x55;    // $55 to the index port: configuration mode
 
     // Setting Up Device 0 - Floppy
     // {8'h06,16'h03F0,8'h00};
@@ -223,23 +223,21 @@ void configure_zones(void) {
     *CONFIG_0x2E_REG = 0x22;
     *CONFIG_0x2F_REG = 0xFF;
     // We are done with config.
-    *CONFIG_0x2E_REG = 0xAA;    // We need to Get into the Config Mode with 0x55
+    *CONFIG_0x2E_REG = 0xAA;    // $AA: leave configuration mode
 
-    *GP60_REG = 0x84;           // THis is to replicate the FPGA behavior when it did the config.
-    *LED1_REG = 0x01;           // THis is to replace the FPGA behavior when it did the config in hardware.
+    *GP60_REG = 0x84;           // as the FPGA did when it configured the chip
+    *LED1_REG = 0x01;
  }
 
 void UnReset_LPC( ) {
   unsigned int i;
-  *GABE_CTRL_LPC = *GABE_CTRL_LPC | 0x100; // This will set the LPC_RSTn which is its normal operation state.
+  *GABE_CTRL_LPC = *GABE_CTRL_LPC | 0x100;     /* LPC_RSTn = 1: running */
   for (i = 0; i< 1000; i++);
 
-  *GABE_CTRL_LPC = *GABE_CTRL_LPC & 0xFEFF; // This will set the LPC_RSTn which is its normal operation state.
+  *GABE_CTRL_LPC = *GABE_CTRL_LPC & 0xFEFF;    /* LPC_RSTn = 0: reset */
   for (i = 0; i< 400000; i++);
-  // So let's Unreset it
-  *GABE_CTRL_LPC = *GABE_CTRL_LPC | 0x100; // This will set the LPC_RSTn which is its normal operation state.
-  // Now, let's pause a bit before configuration time
-  for (i = 0; i< 2000000; i++);
+  *GABE_CTRL_LPC = *GABE_CTRL_LPC | 0x100;     /* running again */
+  for (i = 0; i< 2000000; i++);                /* give the chip time before it is configured */
 }
 
 #endif

@@ -1,76 +1,70 @@
-/*
- * Declare low level routines for the UARTs
+/**
+ * @file uart.h
+ *
+ * The serial ports COM1 and COM2 (16550 UARTs in the SuperIO chip): the low-level functions,
+ * and the channel driver for CDEV_COM1 / CDEV_COM2. A channel is opened with a description of
+ * the line, for example "9600,8,1,NONE" (see uart_open in uart.c). Polled, no interrupts.
  */
 
 #ifndef __UART_H
 #define __UART_H
 
-/**
- * Returns the address of the first register in the given UART
- *
- * @param uart the number of the UART 0 = COM1, 1 = COM2
+/*
+ * uart_get_base - the address of a UART's first register
+ * Input:  uart = 0 for COM1, 1 for COM2
+ * Output: the address
  */
 extern volatile unsigned char * uart_get_base(short uart);
 
 /*
- * Set the data transfer speed
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- * bps_code = the UART_* code number for the bits-per-second
+ * uart_setbps - set the speed
+ * Input:  uart = 0 for COM1, 1 for COM2
+ *         bps_code = UART_300 ... UART_115200 (uart_reg.h: the divisor for that speed)
+ * Output: none
  */
 extern void uart_setbps(short uart, unsigned short bps_code);
 
 /*
- * Set the line control register
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- * lcr_bits = the LCR settings
+ * uart_setlcr - set the line control register (data bits, stop bits, parity)
+ * Input:  uart = 0 for COM1, 1 for COM2
+ *         lcr_bits = the LCR value (LCR_xxx in uart_reg.h)
+ * Output: none
  */
 extern void uart_setlcr(short uart, unsigned char lcr_bits);
 
 /*
- * Initialize a UART
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
+ * uart_init - set a UART up: 115200 bps, 8 data bits, 1 stop bit, no parity, FIFOs on
+ * Input:  uart = 0 for COM1, 1 for COM2
+ * Output: none
  */
 extern void uart_init(short uart);
 
 /*
- * Return true (non-zero) if the UART has data ready to read in its FIFO
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- *
- * Returns:
- * non-zero if there is data to read, 0 if there is no data.
+ * uart_has_bytes - is there a byte to read?
+ * Input:  uart = 0 for COM1, 1 for COM2
+ * Output: true or false
  */
 extern bool uart_has_bytes(short uart);
 
 /*
- * Send a byte to the UART. Blocks until the FIFO is ready to recieve a byte.
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- * b = the byte to send
+ * uart_put - send a byte; waits until the UART can take it
+ * Input:  uart = 0 for COM1, 1 for COM2
+ *         b = the byte
+ * Output: none
  */
 extern void uart_put(short uart, unsigned char b);
 
 /*
- * Get a byte from the UART. Blocks until there is data to read.
- *
- * Inputs:
- * uart = the number of the UART: 0 for COM1, 1 for COM2
- *
- * Returns:
- * the byte read from the UART
+ * uart_get - receive a byte; waits until there is one
+ * Input:  uart = 0 for COM1, 1 for COM2
+ * Output: the byte
  */
 extern unsigned char uart_get(short uart);
 
-/**
- * Install the UART driver
+/*
+ * uart_install - register the channel drivers for COM1 and COM2 (at boot)
+ * Input:  none
+ * Output: 0, or a negative error
  */
 extern short uart_install();
 

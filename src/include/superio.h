@@ -1,8 +1,12 @@
-/*
- * Define the SuperIO control registers
+/**
+ * @file superio.h
  *
- * See official documentation on the LPC47M107S for details on what
- * these registers all do:
+ * The SuperIO chip (an LPC47M107S on the LPC bus): its configuration and run-time registers,
+ * and the start-up that sets it up. The chip holds the PS/2 controller, the serial ports, the
+ * printer port, the floppy controller and the MIDI port, whose drivers are in dev/. The FPGA
+ * used to configure it; now the MCP does it at boot.
+ *
+ * What the registers do: the LPC47M107S data sheet,
  * https://ww1.microchip.com/downloads/en/DeviceDoc/47m10x.pdf
  */
 
@@ -13,8 +17,28 @@
 
 #define SUPERIO_BASE (0xFEC02000)
 
+/*
+ * superio_init - set the run-time registers: GPIO pins, LEDs and the fan (at boot, after
+ * configure_zones)
+ * Input:  none
+ * Output: none
+ */
 void superio_init(void);
+
+/*
+ * configure_zones - give each device of the chip (floppy, printer, serial ports, keyboard, game
+ * port, power management, ...) its address and interrupt, and switch it on (at boot)
+ * Input:  none
+ * Output: none
+ */
 void configure_zones(void);
+
+/*
+ * UnReset_LPC - pulse the LPC bus reset (GAVIN control register bit 8, LPC_RSTn: 0 = reset)
+ * and give the chip time to start (at boot, before configure_zones)
+ * Input:  none
+ * Output: none
+ */
 void UnReset_LPC(void);
 
 #define GABE_CTRL_LPC   ((volatile uint32_t *)0xFEC00000)
