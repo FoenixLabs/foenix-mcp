@@ -26,8 +26,10 @@ void cdev_init_system() {
 
     TRACE("cdev_init_system");
 
+    /* 2.2.0: -1, not 0, so the empty slot 0 does not look like the console's driver (as in
+       block.c) */
     for (i = 0; i < CDEV_DEVICES_MAX; i++) {
-        g_channel_devs[i].number = 0;
+        g_channel_devs[i].number = -1;
         g_channel_devs[i].name = 0;
     }
 
@@ -43,7 +45,7 @@ short cdev_register(const p_dev_chan device) {
     short dev;
 
     dev = device->number;
-    if (dev < CDEV_DEVICES_MAX) {
+    if ((dev >= 0) && (dev < CDEV_DEVICES_MAX)) {
         memcpy(&g_channel_devs[dev], device, sizeof(t_dev_chan));
         return E_OK;
     } else {
@@ -104,10 +106,10 @@ void chan_free(p_channel chan) {
  *         chan, cdev = the two records
  */
 short chan_get_records(short channel, p_channel * chan, p_dev_chan * cdev) {
-    if (channel < CHAN_MAX) {
+    if ((channel >= 0) && (channel < CHAN_MAX)) {
         *chan = &g_channels[channel];
         if ((*chan)->number == channel) {
-            if ((*chan)->dev < CDEV_DEVICES_MAX) {
+            if (((*chan)->dev >= 0) && ((*chan)->dev < CDEV_DEVICES_MAX)) {
                 *cdev = &g_channel_devs[(*chan)->dev];
                 return 0;
             } else {
@@ -127,7 +129,7 @@ short chan_get_records(short channel, p_channel * chan, p_dev_chan * cdev) {
 
 short cdev_init(short dev) {
     short ret = DEV_ERR_BADDEV;
-    if (dev < CDEV_DEVICES_MAX) {
+    if ((dev >= 0) && (dev < CDEV_DEVICES_MAX)) {
         p_dev_chan cdev = &g_channel_devs[dev];
         if (cdev->number == dev)
             ret = cdev->init ? cdev->init() : 0;
@@ -143,8 +145,7 @@ short chan_open(short dev, const uint8_t * path, short mode) {
     TRACE("chan_open");
     log_num(LOG_DEBUG, "dev = ", dev);
 
-    if (dev < CDEV_DEVICES_MAX) {
-        /* Get the device record */
+    if ((dev >= 0) && (dev < CDEV_DEVICES_MAX)) {
         cdev = &g_channel_devs[dev];
         if (cdev->number != dev) {
             return DEV_ERR_BADDEV;
@@ -326,7 +327,7 @@ short chan_ioctrl(short channel, short command, uint8_t * buffer, short size) {
 }
 
 short chan_device(short channel) {
-    if (channel >= CHAN_MAX) {
+    if ((channel < 0) || (channel >= CHAN_MAX)) {
         return ERR_BADCHANNEL;
 
     } else {
@@ -340,7 +341,7 @@ short chan_device(short channel) {
 }
 
 short chan_swap(short channel1, short channel2) {
-    if ((channel1 >= CHAN_MAX) || (channel2 >= CHAN_MAX)) {
+    if ((channel1 < 0) || (channel1 >= CHAN_MAX) || (channel2 < 0) || (channel2 >= CHAN_MAX)) {
         return ERR_BADCHANNEL;
 
     } else {

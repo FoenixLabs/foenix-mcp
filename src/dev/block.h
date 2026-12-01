@@ -20,7 +20,8 @@
 #define BDEV_FDC 1
 #define BDEV_HDC 2
 
-/* A block device driver: its number and name, and its functions */
+/* A block device driver: its number and name, and its functions (any may be 0: the call then
+ * does nothing and returns 0) */
 typedef struct s_dev_block {
     short number;           /* The device number (BDEV_xxx) */
     char * name;            /* The name, for messages */
