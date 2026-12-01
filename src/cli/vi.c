@@ -617,7 +617,7 @@ static void vi_redraw(void) {
  * Wait for a key; the special keys come as ESC [ sequences and become VI_KEY_...
  *
  * The keyboard driver puts a whole sequence in the queue at once. The built-in keyboard
- * (kbd_mo.c) sends the Esc key as ESC ESC, so a sequence can't be taken for it; other
+ * (kbd_a2560k.c) sends the Esc key as ESC ESC, so a sequence can't be taken for it; other
  * keyboards send a lone ESC. Both become VI_KEY_ESC.
  *
  * Returns:

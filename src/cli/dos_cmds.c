@@ -15,7 +15,7 @@
 #include "dev/block.h"
 #include "dev/console.h"
 #include "dev/fsys.h"
-#include "dev/kbd_mo.h"
+#include "dev/kbd_a2560k.h"
 #include "fatfs/ff.h"
 
 /*

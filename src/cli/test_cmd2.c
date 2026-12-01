@@ -38,7 +38,7 @@
 #include "cli/mem_cmds.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
-#include "dev/kbd_mo.h"
+#include "dev/kbd_a2560k.h"
 #endif
 
 #if HAS_DUAL_SCREEN

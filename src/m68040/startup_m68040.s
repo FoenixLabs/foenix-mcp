@@ -122,7 +122,7 @@ MCP_INFO_VER = (MCP_VER_MAJOR<<24)|(MCP_VER_MINOR<<16)|MCP_VER_BUILD
             dc.l not_impl           ; 62 - Reserved
             dc.l not_impl           ; 63 - Reserved
             dc.l interrupt_x10      ; 64 - Interrupt 0x10 - SuperIO - PS/2 Keyboard
-            dc.l interrupt_x11      ; 65 - Interrupt 0x11 - A2560K Built-in Keyboard (Mo)
+            dc.l interrupt_x11      ; 65 - Interrupt 0x11 - A2560K built-in keyboard
             dc.l interrupt_x12      ; 66 - Interrupt 0x12 - SuperIO - PS/2 Mouse
             dc.l interrupt_x13      ; 67 - Interrupt 0x13 - SuperIO - COM1
             dc.l interrupt_x14      ; 68 - Interrupt 0x14 - SuperIO - COM2
@@ -281,7 +281,7 @@ intdis_end: movem.l (a7)+,d0-d7/a0-a6       ; Restore affected registers
 ;
 
 interrupt_x10:  inthandler $10, $0001, PENDING_GRP1     ; Interrupt Vector 0x10 -- SuperIO Keyboard
-interrupt_x11:  inthandler $11, $0002, PENDING_GRP1     ; Interrupt Vector 0x11 -- A2560K "Mo" keyboard
+interrupt_x11:  inthandler $11, $0002, PENDING_GRP1     ; Interrupt Vector 0x11 -- A2560K built-in keyboard
 interrupt_x12:  inthandler $12, $0004, PENDING_GRP1     ; Interrupt Vector 0x12 -- SuperIO Mouse
 interrupt_x13:  inthandler $13, $0008, PENDING_GRP1     ; Interrupt Vector 0x13 -- COM1
 interrupt_x14:  inthandler $14, $0010, PENDING_GRP1     ; Interrupt Vector 0x14 -- COM2

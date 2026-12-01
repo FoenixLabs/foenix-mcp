@@ -1,5 +1,7 @@
 /**
- * Definitions for the PS/2 interface devices... mouse and keyboard
+ * @file ps2.c
+ *
+ * The PS/2 keyboard and mouse driver: see ps2.h.
  */
 
 #include <stdio.h>
@@ -43,10 +45,6 @@
 #define KBD_SC_PIVOT        0x38
 
 /*
- * Structures
- */
-
-/*
  * States the keyboard driver can be in
  */
 typedef enum kbd_state {
@@ -87,10 +85,6 @@ struct s_ps2_kbd {
 
     char * translation_table;
 };
-
-/*
- * Driver global variables
- */
 
 struct s_ps2_kbd g_kbd_control;
 
@@ -324,14 +318,10 @@ const char g_us_sc_alt_shift[] = {
 };
 
 /*
- * Code...
- */
-
-/*
- * Wait for the output buffer of the PS/2 controller to have data.
- *
- * Returns:
- *  0 if successful, -1 if there was no response after PS2_RETRY_MAX tries
+ * ps2_wait_out - wait until the controller has a byte for the CPU (status OBF), at most
+ * PS2_TIMEOUT_JF
+ * Input:  none
+ * Output: 0, or -1 on time-out
  */
 short ps2_wait_out() {
     long target_ticks;
@@ -348,10 +338,10 @@ short ps2_wait_out() {
 }
 
 /*
- * Wait for the input buffer of the PS/2 controller to be clear.
- *
- * Returns:
- *  0 if successful, -1 if there was no response after PS2_RETRY_MAX tries
+ * ps2_wait_in - wait until the controller can take a byte from the CPU (status IBF clear), at
+ * most PS2_TIMEOUT_JF
+ * Input:  none
+ * Output: 0, or -1 on time-out
  */
 short ps2_wait_in() {
     long target_ticks;
@@ -368,10 +358,9 @@ short ps2_wait_in() {
 }
 
 /*
- * Send a command to the controller and wait for a response.
- *
- * Returns:
- *  The response from the PS/2 controller, -1 if there was a timeout
+ * ps2_controller_cmd - send a command to the controller and read its answer
+ * Input:  cmd = the controller command
+ * Output: the answer byte, or -1 on time-out
  */
 short ps2_controller_cmd(unsigned char cmd) {
     if (ps2_wait_in()) {
@@ -390,9 +379,9 @@ short ps2_controller_cmd(unsigned char cmd) {
 }
 
 /*
- * Send a command to the controller and wait for a response.
- *
- * Returns: 0 on success, -1 on timeout
+ * ps2_controller_cmd_noreply - send a command to the controller that has no answer
+ * Input:  cmd = the controller command
+ * Output: 0, or -1 on time-out
  */
 short ps2_controller_cmd_noreply(unsigned char cmd) {
     if (ps2_wait_in()) {
@@ -404,10 +393,9 @@ short ps2_controller_cmd_noreply(unsigned char cmd) {
 }
 
 /*
- * Send a command with parameter to the controller and wait for a response.
- *
- * Returns:
- *  The response from the PS/2 controller, -1 if there was a timeout
+ * ps2_controller_cmd_param - send a command and its parameter byte to the controller
+ * Input:  cmd = the controller command; parameter = its parameter
+ * Output: 0, or -1 on time-out
  */
 short ps2_controller_cmd_param(unsigned char cmd, unsigned char parameter) {
     if (ps2_wait_in()) {
@@ -426,10 +414,10 @@ short ps2_controller_cmd_param(unsigned char cmd, unsigned char parameter) {
 }
 
 /*
- * Send a command with parameter to the keyboard and wait for a response.
- *
- * Returns:
- *  The response from the PS/2 controller, -1 if there was a timeout
+ * ps2_kbd_cmd_p - send a command and its parameter byte to the keyboard on port 1 (the answer is
+ * not read)
+ * Input:  cmd = the keyboard command; parameter = its parameter
+ * Output: 0, or -1 on time-out
  */
 short ps2_kbd_cmd_p(unsigned char cmd, unsigned char parameter) {
     if (ps2_wait_in()) {
@@ -438,7 +426,6 @@ short ps2_kbd_cmd_p(unsigned char cmd, unsigned char parameter) {
     }
     *PS2_DATA_BUF = cmd;
 
-    // May need a delay here
 
     if (ps2_wait_in()) {
         DEBUG("ps2_kbd_cmd_p: ps2_wait_in #2 timeout.");
@@ -446,25 +433,19 @@ short ps2_kbd_cmd_p(unsigned char cmd, unsigned char parameter) {
     }
     *PS2_DATA_BUF = parameter;
 
-    // Return 0 by default... maybe read DATA?
     return 0;
 }
 
 /*
- * Send a command to the keyboard and wait for a response.
- *
- * Inputs:
- *  cmd = the command byte to send to the keyboard
- *  delay = an indication of how much to wait before checking for output
- *
- * Returns:
- *  The response from the PS/2 controller, -1 if there was a timeout
+ * ps2_kbd_cmd - send a command to the keyboard on port 1 and read its answer
+ * Input:  cmd = the keyboard command
+ *         delay = loop rounds to wait before reading the answer
+ * Output: the answer byte, or -1 on time-out
  */
 short ps2_kbd_cmd(unsigned char cmd, short delay) {
     if (ps2_wait_in()) return -1;
     *PS2_DATA_BUF = cmd;
 
-    // A delay may be needed here
     while (delay-- > 0) {
         ;
     }
@@ -474,7 +455,9 @@ short ps2_kbd_cmd(unsigned char cmd, short delay) {
 }
 
 /*
- * Read from the PS/2 data port until there are no more bytes ready.
+ * ps2_flush_out - throw away every byte the controller still has for the CPU
+ * Input:  none
+ * Output: none
  */
 void ps2_flush_out() {
     while (*PS2_STATUS & PS2_STAT_OBF) {
@@ -483,14 +466,18 @@ void ps2_flush_out() {
 }
 
 /*
- * Toggle the lock bit based on the flag.
+ * kbd_toggle_modifier - switch a lock (Caps, Num, Scroll Lock) over
+ * Input:  flag = KBD_LOCK_xxx
+ * Output: none
  */
 void kbd_toggle_modifier(short flag) {
     g_kbd_control.modifiers ^= flag;
 }
 
 /*
- * Set or clear the modifier flag depending on if the scan code is a make or break code.
+ * kbd_makebreak_modifier - a modifier key (Shift, Ctrl, Alt, ...) went down or up
+ * Input:  flag = KBD_MOD_xxx; is_break = non-zero when the key went up
+ * Output: none
  */
 void kbd_makebreak_modifier(short flag, short is_break) {
     if (is_break) {
@@ -501,15 +488,16 @@ void kbd_makebreak_modifier(short flag, short is_break) {
 }
 
 /*
- * Add the scan code to the queue of scan codes
+ * kbd_enqueue_scan - keep track of the modifiers and locks, and put a key event in the scan
+ * code queue (with the modifiers in the high byte)
+ * Input:  scan_code = the Foenix scan code (bit 7 set: the key went up)
+ * Output: none
  */
 void kbd_enqueue_scan(unsigned char scan_code) {
     // Make sure the scan code isn't 0 or 128, which are invalid make/break codes
     if ((scan_code != 0) && (scan_code != 0x80)) {
         unsigned char is_break = scan_code & 0x80;
 
-        // Check the scan code to see if it's a modifier key or a lock key
-        // update the modifier and lock variables accordingly...
         switch (scan_code & 0x7f) {
             case 0x2A:
             case 0x36:
@@ -565,12 +553,6 @@ void kbd_enqueue_scan(unsigned char scan_code) {
     }
 }
 
-/*
- * Try to retrieve the next scancode from the keyboard.
- *
- * Returns:
- *      The next scancode to be processed, 0 if nothing.
- */
 unsigned short kbd_get_scancode() {
     return rb_word_get(&g_kbd_control.sc_buf);
 }
@@ -578,7 +560,10 @@ unsigned short kbd_get_scancode() {
 static void kbd_process_scan(unsigned char scan_code);
 
 /*
- * IRQ handler for the keyboard... read a scan code and queue it
+ * kbd_handle_irq - interrupt: a byte from the keyboard on port 1 (scan code set 1, translated by
+ * the controller)
+ * Input:  none
+ * Output: none
  */
 void kbd_handle_irq() {
     volatile unsigned char *data = (unsigned char *)PS2_DATA_BUF;
@@ -618,11 +603,13 @@ static const unsigned char kbd_set2_to_set1[0x80] = {
 static unsigned char kbd2_break = 0;    /* 0x80 after an F0 (break prefix) from the port 2 keyboard */
 
 /*
- * 2.1.0: IRQ handler for a keyboard on port 2 (the "mouse" port, interrupt INT_MOUSE)
+ * kbd2_handle_irq - interrupt: a byte from a keyboard on port 2 (the "mouse" port, INT_MOUSE)
+ * Input:  none
+ * Output: none
  *
- * The A2560K has one PS/2 socket, and it is wired to port 2 of the SuperIO's 8042. A keyboard
- * there sends scan code set 2, which the controller does not translate on port 2. This handler
- * does the translation the controller does on port 1, then feeds the same state machine:
+ * 2.1.0: the A2560K has one PS/2 socket, and it is wired to port 2 of the SuperIO's 8042. A
+ * keyboard there sends scan code set 2, which the controller does not translate on port 2. This
+ * handler does the translation the controller does on port 1, then feeds the same state machine:
  *   F0 xx    (break)      -> set 1 code of xx with bit 7 set
  *   E0, E1   (prefixes)   -> passed on as they are
  *   83       (F7)         -> 0x41
@@ -651,7 +638,10 @@ void kbd2_handle_irq() {
 }
 
 /*
- * Run a byte (scan code set 1, as translated by the controller) through the keyboard state machine
+ * kbd_process_scan - run a byte (scan code set 1) through the keyboard state machine, which
+ * turns the E0 / E1 sequences into one Foenix scan code each
+ * Input:  scan_code = the byte
+ * Output: none
  *
  * 2.1.0: split off from kbd_handle_irq, so kbd2_handle_irq (a keyboard on port 2) can use it too.
  */
@@ -663,7 +653,6 @@ static void kbd_process_scan(unsigned char scan_code) {
         if ((scan_code != 0) && (scan_code != 0x80)) {
             unsigned char is_break = scan_code & 0x80;
 
-            // Process the byte according to the state machine...
             switch (g_kbd_control.state) {
             case KBD_ST_IDLE:
                 switch (scan_code) {
@@ -676,10 +665,8 @@ static void kbd_process_scan(unsigned char scan_code) {
                         break;
 
                     default:
-                        // Lookup the translation of the code...
                         translated_code = g_kbd_set1_base[scan_code & 0x7f];
                         if (translated_code != 0) {
-                            // If we got a translation, enqueue it
                             kbd_enqueue_scan(translated_code | is_break);
                         }
                         break;
@@ -697,10 +684,8 @@ static void kbd_process_scan(unsigned char scan_code) {
                         break;
 
                     default:
-                        // Lookup the translation of the E0 prefixed code...
                         translated_code = g_kbd_set1_e0[scan_code & 0x7f];
                         if (translated_code != 0) {
-                            // If we got a translation, enqueue it
                             kbd_enqueue_scan(translated_code | is_break);
                         }
                         g_kbd_control.state = KBD_ST_IDLE;
@@ -847,20 +832,18 @@ static void kbd_process_scan(unsigned char scan_code) {
 }
 
 /*
- * Catch special keys and convert them to their ANSI terminal codes
- *
- * Characters 0x80 - 0x95 are reserved for function keys, arrow keys, etc.
- * This function maps them to the ANSI escape codes
- *
- * Inputs:
- * modifiers = the current modifier bit flags (ALT, CTRL, META, etc)
- * c = the character found from the scan code.
+ * kbd_to_ansi - turn a special key (characters 0x80 - 0x95: function keys, arrows, Home, ...)
+ * into its ANSI escape sequence: the ESC is returned, the rest goes into the character queue
+ * Input:  modifiers = the modifier flags (KBD_MOD_xxx)
+ *         c = the character from the layout tables
+ * Output: ESC for a special key, else c (an ESC key gives ESC ESC, so it cannot be taken for the
+ *         start of a sequence)
  */
 static char kbd_to_ansi(unsigned char modifiers, unsigned char c) {
     if ((c >= 0x80) && (c <= 0x95)) {
         /* The key is a function key or a special control key.
          *
-         * 2.1.0: the same sequences as the built-in keyboard (kbd_mo.c), which the command line
+         * 2.1.0: the same sequences as the built-in keyboard (kbd_a2560k.c), which the command line
          * and VI read: ESC [ 11 ; 5 ~ for a numbered key (here Ctrl+F1), ESC [ 5 A for a letter
          * key (Ctrl+Up). The modifier number is the ANSI one: 1 + Shift 1 + Alt 2 + Ctrl 4 +
          * OS 8. Before, the PS/2 driver put the modifier in front of the number and built it
@@ -912,34 +895,21 @@ static char kbd_to_ansi(unsigned char modifiers, unsigned char c) {
     }
 }
 
-/*
- * Try to get a character from the keyboard...
- *
- * Returns:
- *      the next character to be read from the keyboard (0 if none available)
- */
 char kbd_getc() {
     if (!rb_word_empty(&g_kbd_control.char_buf)) {
-        // If there is a character waiting in the character buffer, return it...
         return (char)rb_word_get(&g_kbd_control.char_buf);
 
     } else {
-        // Otherwise, we need to check the scan code queue...
         unsigned short raw_code = kbd_get_scancode();
         while (raw_code != 0) {
             if ((raw_code & 0x80) == 0) {
-                // If it's a make code, let's try to look it up...
                 unsigned char modifiers = (raw_code >> 8) & 0xff;    // Get the modifiers
                 unsigned char scan_code = raw_code & 0x7f;           // Get the base code for the key
 
                 if (scan_code < KBD_SC_PIVOT) {
-                    // It's on the left side of the keyboard, use modifiers to determine lookup table
-                    // including SHIFT, CONTROL, CAPS
 
-                    // Check the modifiers to see what we should lookup...
 
                     if ((modifiers & (KBD_MOD_SHIFT | KBD_MOD_CTRL | KBD_LOCK_CAPS | KBD_MOD_ALT)) == 0) {
-                        // No modifiers... just return the base character
                         return kbd_to_ansi(modifiers, g_kbd_control.keys_unmodified[scan_code]);
 
                     } else if (modifiers & KBD_MOD_ALT) {
@@ -954,50 +924,38 @@ char kbd_getc() {
                             }
 
                     } else if (modifiers & KBD_MOD_CTRL) {
-                        // If CTRL is pressed...
                         if (modifiers & KBD_MOD_SHIFT) {
-                            // If SHIFT is also pressed, return CTRL-SHIFT form
                             return kbd_to_ansi(modifiers, g_kbd_control.keys_control_shift[scan_code]);
 
                         } else {
-                            // Otherwise, return just CTRL form
                             return kbd_to_ansi(modifiers, g_kbd_control.keys_control[scan_code]);
                         }
 
                     } else if (modifiers & KBD_LOCK_CAPS) {
-                        // If CAPS is locked...
                         if (modifiers & KBD_MOD_SHIFT) {
-                            // If SHIFT is also pressed, return CAPS-SHIFT form
                             return kbd_to_ansi(modifiers, g_kbd_control.keys_caps_shift[scan_code]);
 
                         } else {
-                            // Otherwise, return just CAPS form
                             return kbd_to_ansi(modifiers, g_kbd_control.keys_caps[scan_code]);
                         }
 
                     } else {
-                        // SHIFT is pressed, return SHIFT form
                         return kbd_to_ansi(modifiers, g_kbd_control.keys_shift[scan_code]);
                     }
 
                 } else {
-                    // It's on the right side of the keyboard, NUMLOCK determines lock value
 
                     // TODO: flesh this out...
                     return kbd_to_ansi(modifiers, g_kbd_control.keys_unmodified[scan_code]);
                 }
             }
 
-            // If we reach this point, it wasn't a useful scan-code...
-            // So try to fetch another
             raw_code = kbd_get_scancode();
         }
 
-        // If we reach this point, there are no useful scan codes
         return 0;
     }
 }
-
 
 char kbd_getc_poll() {
     kbd_handle_irq();
@@ -1005,7 +963,10 @@ char kbd_getc_poll() {
 }
 
 /*
- * Handle an interrupt from the PS/2 mouse port
+ * mouse_handle_irq - interrupt: a byte of a mouse packet, passed on to VICKY, which moves the
+ * pointer itself after the third byte
+ * Input:  none
+ * Output: none
  */
 void mouse_handle_irq() {
     unsigned char mouse_byte = *PS2_DATA_BUF;
@@ -1032,13 +993,9 @@ void mouse_handle_irq() {
 }
 
 /*
- * Send a command to the mouse
- *
- * Inputs:
- * cmd = the mouse command byte to send
- *
- * Returns:
- * -1 on timeout, otherwise the result of the command
+ * ps2_mouse_command - send a command to the device on port 2 and read its answer
+ * Input:  cmd = the command
+ * Output: the answer byte, or -1 on time-out
  */
 short ps2_mouse_command(unsigned char cmd) {
 
@@ -1058,6 +1015,12 @@ short ps2_mouse_command(unsigned char cmd) {
     return (short)result;
 }
 
+/*
+ * ps2_mouse_command_repeatable - ps2_mouse_command, sent again until the device acknowledges it
+ * (at most PS2_RESEND_MAX times)
+ * Input:  cmd = the command
+ * Output: the last answer (PS2_RESP_ACK when it worked)
+ */
 short ps2_mouse_command_repeatable(unsigned char cmd) {
     int sends = 0;
     short result = 0;
@@ -1070,12 +1033,6 @@ short ps2_mouse_command_repeatable(unsigned char cmd) {
     return result;
 }
 
-/*
- * Query the mouse for an update packet (use if we aren't using interrupts)
- *
- * Returns:
- * 0 on success, any other number is an error
- */
 short ps2_mouse_get_packet() {
     short result;
     short i;
@@ -1099,12 +1056,6 @@ short ps2_mouse_get_packet() {
     return 0;
 }
 
-/*
- * Set the visibility of the VICKY mouse pointer
- *
- * Input:
- * is_visible = 0 for hide, any other value to show
- */
 void mouse_set_visible(short is_visible) {
     short i;
 
@@ -1123,10 +1074,9 @@ void mouse_set_visible(short is_visible) {
 }
 
 /*
- * Attempt to initialize the PS/2 mouse
- *
- * Returns:
- * 0 on success, any other number is an error
+ * mouse_init - set up the mouse on port 2 and the VICKY mouse pointer
+ * Input:  none
+ * Output: 0, or a negative error
  */
 short mouse_init() {
     short i, retries;
@@ -1206,30 +1156,6 @@ short mouse_init() {
     return 0;
 }
 
-/*
- * Set the keyboard translation tables
- *
- * The translation tables provided to the keyboard consist of eight
- * consecutive tables of 128 characters each. Each table maps from
- * the MAKE scan code of a key to its appropriate 8-bit character code.
- *
- * The tables included must include, in order:
- * - UNMODIFIED: Used when no modifier keys are pressed or active
- * - SHIFT: Used when the SHIFT modifier is pressed
- * - CTRL: Used when the CTRL modifier is pressed
- * - CTRL-SHIFT: Used when both CTRL and SHIFT are pressed
- * - CAPSLOCK: Used when CAPSLOCK is down but SHIFT is not pressed
- * - CAPSLOCK-SHIFT: Used when CAPSLOCK is down and SHIFT is pressed
- * - ALT: Used when only ALT is presse
- * - ALT-SHIFT: Used when ALT is pressed and either CAPSLOCK is down
- *   or SHIFT is pressed (but not both)
- *
- * Inputs:
- * tables = pointer to the keyboard translation tables (0 to reset to default)
- *
- * Returns:
- * 0 on success, a negative number if there was an error
- */
 short kbd_layout(const char * tables) {
     short i;
 
@@ -1281,10 +1207,10 @@ short kbd_layout(const char * tables) {
     return 0;
 }
 
-/**
- * @brief Attempt to identify the device on the given PS/2 port
- *
- * @param port 1 (keyboard port), or 2 (mouse port)
+/*
+ * ps2_identify - log the ID of the device on a port (debugging; only port 1 is done)
+ * Input:  port = 1 or 2
+ * Output: none
  */
 void ps2_identify(short port) {
     short res = 0;
@@ -1323,22 +1249,15 @@ void ps2_identify(short port) {
 }
 
 /*
- * Initialize the PS2 controller and any attached devices
- * Enable keyboard and mouse interrupts as appropriate.
- *
- * Returns:
- *  Status code indicating if either the mouse or the keyboard is missing.
- */
-/*
- * 2.1.0: find out whether port 2 (the "mouse" port) has a keyboard
+ * ps2_port2_keyboard - is there a keyboard on port 2 (the "mouse" port)? (2.1.0)
+ * Input:  none
+ * Output: 1 for a keyboard or no device, 0 for a mouse (or another device)
  *
  * Asks the device on port 2 for its ID (command F2). A mouse answers 00 (03 or 04 for a wheel
  * mouse), a keyboard AB xx. No answer means nothing is plugged in yet; that counts as a keyboard,
  * so one plugged in later works: a keyboard starts sending keys on its own after power-up, a
  * mouse sends nothing until it is enabled (only AA 00, which the keyboard handler ignores).
  * A keyboard is enabled again (F4) after the ID; it stays in scan code set 2.
- *
- * @return 1 for a keyboard or no device, 0 for a mouse (or another device)
  */
 static short ps2_port2_keyboard() {
     short id = -1;
@@ -1374,7 +1293,6 @@ short ps2_init() {
 
     DEBUG("PS/2: ps2_init entered.");
 
-    // Initialize the keyboard controller variables
 
     g_kbd_control.state = KBD_ST_IDLE;          // Initial state for the scan code state machine
     rb_word_init(&g_kbd_control.sc_buf);        // Scan-code ring buffer is empty
@@ -1392,20 +1310,17 @@ short ps2_init() {
     g_kbd_control.keys_r_alt_shift = (char*)g_us_sc_alt_shift;
     g_kbd_control.translation_table = 0;
 
-    // Disable the PS/2 interrupts...
 
     int_disable(INT_MOUSE);     /* Disable mouse interrupts */
     int_disable(INT_KBD_PS2);   /* Disable keyboar interrupts */
     INFO("PS/2: Interrupts disabled.");
 
-    // Prevent the keyboard and mouse from sending events
     ps2_controller_cmd_noreply(PS2_CTRL_DISABLE_1);
     ps2_controller_cmd_noreply(PS2_CTRL_DISABLE_2);
 
-    // Read and clear out the controller's output buffer
     ps2_flush_out();
 
-    // // Controller selftest...
+    // Controller self test
     if (ps2_controller_cmd(PS2_CTRL_SELFTEST) != PS2_RESP_OK) {
         INFO("PS/2: FAILED controller self test.");
         ; // return PS2_FAIL_SELFTEST;
@@ -1462,16 +1377,12 @@ short ps2_init() {
     ps2_controller_cmd_noreply(PS2_CTRL_ENABLE_2);
     INFO("PS/2: port #2 enabled.");
 
-    // Make sure everything is read
     ps2_flush_out();
 
-    // Register the interrupt handler for the keyboard
     int_register(INT_KBD_PS2, kbd_handle_irq);
 
-    // Clear any pending keyboard interrupts
     int_clear(INT_KBD_PS2);
 
-    // Enable the keyboard interrupt
     int_enable(INT_KBD_PS2);
     INFO("PS/2: Keyboard interrupt enabled.");
 
@@ -1485,13 +1396,10 @@ short ps2_init() {
     } else if (mouse_present && (mouse_error == 0)) {
         DEBUG("mouse enabled");
 
-        // Register the interrupt handler for the mouse
         int_register(INT_MOUSE, mouse_handle_irq);
 
-        // Clear any pending mouse interrupts
         int_clear(INT_MOUSE);
 
-        // Enable the mouse interrupt
         int_enable(INT_MOUSE);
     }
 

@@ -157,7 +157,7 @@ typedef void (*p_int_handler)();
 #define INT_VICKY_B_DAC     0x0F
 
 #define INT_KBD_PS2         0x10    /* SuperIO - PS/2 Keyboard */
-#define INT_KBD_A2560K      0x11    /* SuperIO - A2560K Built in keyboard (Mo) */
+#define INT_KBD_A2560K      0x11    /* SuperIO - A2560K built-in keyboard */
 #define INT_MOUSE           0x12    /* SuperIO - PS/2 Mouse */
 #define INT_COM1            0x13    /* SuperIO - COM1 */
 #define INT_COM2            0x14    /* SuperIO - COM2 */

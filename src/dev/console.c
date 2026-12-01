@@ -19,7 +19,7 @@
 #include "dev/console.h"
 #include "errors.h"
 #include "dev/ps2.h"
-#include "dev/kbd_mo.h"
+#include "dev/kbd_a2560k.h"
 #include "dev/txt_screen.h"
 #include "simpleio.h"
 
@@ -553,7 +553,7 @@ static char con_kbd_getc() {
 
     for (i = 0; i < 2; i++) {
         short kbd = con_last_kbd ^ i;   /* first the keyboard read last, then the other one */
-        c = (kbd == 0) ? kbdmo_getc() : kbd_getc();
+        c = (kbd == 0) ? kbd_a2560k_getc() : kbd_getc();
         if (c != 0) {
             con_last_kbd = kbd;
             return c;
@@ -598,7 +598,7 @@ short con_read_b(p_channel chan) {
 #if MODEL == MODEL_FOENIX_A2560K
 #ifdef KBD_POLLED
             ps2_mouse_get_packet();
-            c = kbdmo_getc_poll();
+            c = kbd_a2560k_getc_poll();
             if (c == 0) c = rc_getc();      /* Gen1 remote console: COM1 */
 #else
             c = con_kbd_getc();             /* 2.1.0: built-in keyboard, PS/2, COM1 */
@@ -739,7 +739,7 @@ short con_has_input(p_channel chan) {
     #if MODEL == MODEL_FOENIX_A2560K
     #ifdef KBD_POLLED
                 ps2_mouse_get_packet();
-                c = kbdmo_getc_poll();
+                c = kbd_a2560k_getc_poll();
                 if (c == 0) c = rc_getc();  /* Gen1 remote console: COM1 */
     #else
                 c = con_kbd_getc();         /* 2.1.0: built-in keyboard, PS/2, COM1 */
@@ -812,7 +812,7 @@ short con_ioctrl(p_channel chan, short command, uint8_t * buffer, short size) {
 
         case CON_IOCTRL_BREAK:
 #if MODEL == MODEL_FOENIX_A2560K
-            return kbdmo_break();
+            return kbd_a2560k_break();
 #else
             /* TODO: BREAK on the A2560U's keyboard */
             return 0;

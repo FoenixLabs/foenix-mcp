@@ -23,7 +23,7 @@
 #endif
 
 #if MODEL == MODEL_FOENIX_A2560K
-#include "dev/kbd_mo.h"
+#include "dev/kbd_a2560k.h"
 #endif
 #if HAS_DUAL_SCREEN
 #include "dev/txt_a2560k_a.h"
@@ -218,7 +218,7 @@ static void hw_initialize(void) {
 
 #if MODEL == MODEL_FOENIX_A2560K
     /* A2560K's special keyboard controller */
-    if ((res = kbdmo_init())) {
+    if ((res = kbd_a2560k_init())) {
         ERROR1("FAILED: A2560K built-in keyboard initialization (%d)", res);
     } else {
         INFO("A2560K built-in keyboard initialized.");

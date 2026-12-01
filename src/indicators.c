@@ -12,7 +12,7 @@
 #include "sys_general.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
-#include "dev/kbd_mo.h"
+#include "dev/kbd_a2560k.h"
 #endif
 
 #if ( MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X)
@@ -70,15 +70,15 @@ void ind_set_power(short state) {
 
 #if MODEL == MODEL_FOENIX_A2560K
 void ind_set_fdc(short state) {
-    kbdmo_set_fdc_led(ind_state_color(state));
+    kbd_a2560k_set_fdc_led(ind_state_color(state));
 }
 
 void ind_set_sdc(short state) {
-    kbdmo_set_sdc_led(ind_state_color(state));
+    kbd_a2560k_set_sdc_led(ind_state_color(state));
 }
 
 void ind_set_hdc(short state) {
-    kbdmo_set_hdc_led(ind_state_color(state));
+    kbd_a2560k_set_hdc_led(ind_state_color(state));
 }
 #elif MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
 // This is for GEN X Status LED
