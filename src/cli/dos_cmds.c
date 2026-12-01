@@ -1,3 +1,9 @@
+/**
+ * @file dos_cmds.c
+ *
+ * The file and drive commands: see dos_cmds.h.
+ */
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdbool.h>
@@ -18,11 +24,6 @@
 #include "dev/kbd_a2560k.h"
 #include "fatfs/ff.h"
 
-/*
- * Read a sector off a drive
- *
- * DISKREAD <drive #> <sector #>
- */
 short cmd_diskread(short screen, int argc, const char * argv[]) {
     unsigned char buffer[512];
     short bdev_number = 0;
@@ -52,11 +53,6 @@ short cmd_diskread(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Fill a sector of a drive with a byte value
- *
- * DISKFILL <drive #> <sector #> <value>
- */
 short cmd_diskfill(short screen, int argc, const char * argv[]) {
     unsigned char buffer[512];
     unsigned char value;
@@ -91,12 +87,6 @@ short cmd_diskfill(short screen, int argc, const char * argv[]) {
     return cmd_diskread(screen, argc, argv);
 }
 
-
-/*
- * Try to run a command from storage.
- *
- * Command name is in argv[0].
- */
 short cmd_run(short screen, int argc, const char * argv[]) {
     TRACE("cmd_run");
 
@@ -115,9 +105,6 @@ short cmd_run(short screen, int argc, const char * argv[]) {
     return result;
 }
 
-/*
- * Create a directory
- */
 short cmd_mkdir(short screen, int argc, const char * argv[]) {
 
     TRACE("cmd_mkdir");
@@ -136,20 +123,11 @@ short cmd_mkdir(short screen, int argc, const char * argv[]) {
 }
 
 /*
- * Delete a file
- */
-/*
- * Delete the files that match a pattern (2.0.34, DEL with * or ? in the name)
- *
- * Only files: a folder that matches is left alone, so "DEL *" cannot take folders with it.
- * Each deleted file is listed.
- *
- * Inputs:
- * screen = the channel to report on
- * path = the path with the pattern, e.g. "*.o", or the folder /sd/tmp with the pattern *.bak
- *
- * Returns:
- * 0 on success, a negative number on error
+ * del_pattern - delete the files that match a pattern (2.0.34, DEL with * or ? in the name); each
+ * deleted file is listed. Only files: a folder that matches is left alone.
+ * Input:  screen = the channel to report on
+ *         path = the path with the pattern: "*.o", or the folder and pattern "/sd/tmp" + "*.bak"
+ * Output: 0, or a negative error
  */
 static short del_pattern(short screen, const char * path) {
     char folder[MAX_PATH_LEN];
@@ -231,11 +209,6 @@ short cmd_del(short screen, int argc, const char * argv[]) {
     }
 }
 
-/*
- * ECHO <text> (2.0.34): print the text, for messages from mcp.init
- *
- * The words are printed with one space between them (the command line splits on spaces).
- */
 short cmd_echo(short screen, int argc, const char * argv[]) {
     short i;
 
@@ -249,9 +222,6 @@ short cmd_echo(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Change the directory
- */
 short cmd_cd(short screen, int argc, const char * argv[]) {
 
     TRACE("cmd_cd");
@@ -275,9 +245,6 @@ short cmd_cd(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Change the directory
- */
 short cmd_pwd(short screen, int argc, const char * argv[]) {
     char buffer[128];
 
@@ -293,9 +260,6 @@ short cmd_pwd(short screen, int argc, const char * argv[]) {
     }
 }
 
-/*
- * Rename a file or directory
- */
 short cmd_rename(short screen, int argc, const char * argv[]) {
 
     TRACE("cmd_rename");
@@ -319,11 +283,11 @@ typedef struct s_dir_entry {
     struct s_dir_entry *next, *prev;
 } t_dir_entry, *p_dir_entry;
 
-/**
- * Add a directory entry to a list of directory entries using simple insertion sort
- *
- * @param list_pointer a pointer to a pointer to a list of directory entries
- * @param entry a pointer to a directory entry to add
+/*
+ * dir_entry_insert - put an entry into a sorted list of folder entries (insertion sort)
+ * Input:  list_pointer = the list's first entry (may change)
+ *         entry = the entry to add
+ * Output: none
  */
 void dir_entry_insert(p_dir_entry * list_pointer, p_dir_entry entry) {
     p_dir_entry list = *list_pointer;
@@ -364,12 +328,10 @@ void dir_entry_insert(p_dir_entry * list_pointer, p_dir_entry entry) {
     }
 }
 
-/**
- * Examine the optional path/pattern argument and separate it into a path and a pattern
- *
- * @param arg the string describing the directory and pattern to search
- * @param path a pointer to a pointer to a string... set to the path portion or 0 if no path
- * @param pattern a pointer to a pointer to a string... set to the pattern poriton, or 0 if none provided
+/*
+ * dir_parse_pattern - split DIR's argument into a folder and a pattern
+ * Input:  arg = the argument (changed: a 0 is put between the two parts)
+ * Output: path = the folder part, or 0; pattern = the pattern part (* and ?), or 0
  */
 void dir_parse_pattern(char * arg, char ** path, char ** pattern) {
     *path = 0;
@@ -529,37 +491,15 @@ short cmd_dir(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * LS (2.0.34): a Unix-like listing that shows more than DIR
- *
- *   LS [-l] [-a] [<path>]
- *
- * <path> may be a folder, a single file, or a pattern with * and ?. Without -l the names are
- * listed in columns, sorted, folders with a '/' after them. With -l there is one line per entry:
- *
- *   drwxhs       size  yyyy-mm-dd hh:mm  name
- *
- * The flags are drwxhs, '-' when not set:
- *   d  a folder
- *   r  readable: always (FAT has no way to hide a file from reading)
- *   w  writable: unless the file is read-only (the only access flag FAT has)
- *   x  the MCP can run it: a folder (it can be entered), or a file whose extension has a loader
- *      (PGZ, PGX, ELF, ...)
- *   h  hidden, s  system: FAT attributes, shown by LS -a and left out otherwise
- * The size is in bytes. -a also shows hidden and system files.
- */
+/* LS (2.0.34): see cmd_ls in dos_cmds.h */
 
 #define LS_MAX_COLUMN 48    /* names longer than this get a line of their own in the columns */
 
 /*
- * Write the date and time of an entry as "yyyy-mm-dd hh:mm"
- *
- * FAT keeps the date as bits yyyyyyym mmmddddd (years since 1980) and the time as
- * hhhhhmmm mmmsssss (seconds / 2). A file without a date has 0 there.
- *
- * Inputs:
- * info = the directory entry
- * text = buffer of at least 17 bytes
+ * ls_date - an entry's date and time as "yyyy-mm-dd hh:mm" (FAT format, see t_file_info in fsys.h;
+ * a file without a date has 0 there)
+ * Input:  info = the folder entry
+ * Output: text = the text (room for 17 characters)
  */
 static void ls_date(const t_file_info * info, char * text) {
     if (info->date == 0) {
@@ -573,16 +513,11 @@ static void ls_date(const t_file_info * info, char * text) {
 }
 
 /*
- * Read the entries LS shows into a sorted list
- *
- * Inputs:
- * path = the folder ("" = the current one)
- * pattern = the names to show (* and ? allowed), or 0 for all
- * all = 1 to include hidden and system files
- * list = where to put the sorted list (free it with ls_free)
- *
- * Returns:
- * the number of entries, or a negative error number if the folder could not be read
+ * ls_read - read the entries LS shows into a sorted list
+ * Input:  path = the folder ("" = the current one)
+ *         pattern = the names to show (* and ? allowed), or 0 for all
+ *         all = 1 to include hidden and system files
+ * Output: the number of entries, or a negative error; list = the sorted list (free it with ls_free)
  */
 static short ls_read(const char * path, const char * pattern, short all, p_dir_entry * list) {
     t_file_info info;
@@ -627,7 +562,9 @@ static short ls_read(const char * path, const char * pattern, short all, p_dir_e
 }
 
 /*
- * Free a list made by ls_read
+ * ls_free - free a list made by ls_read
+ * Input:  list = the list
+ * Output: none
  */
 static void ls_free(p_dir_entry list) {
     p_dir_entry next;
@@ -640,12 +577,10 @@ static void ls_free(p_dir_entry list) {
 }
 
 /*
- * Print the names in columns, top to bottom then left to right, as Unix ls does
- *
- * Inputs:
- * screen = the channel (for the width of the screen)
- * list = the sorted entries
- * count = how many there are
+ * ls_columns - print the names in columns, top to bottom then left to right, as Unix ls does
+ * Input:  screen = the channel (for the width of the screen)
+ *         list, count = the sorted entries and how many there are
+ * Output: none
  */
 static void ls_columns(short screen, p_dir_entry list, short count) {
     char buffer[MAX_PATH_LEN + 4];
@@ -740,11 +675,10 @@ static void ls_columns(short screen, p_dir_entry list, short count) {
 }
 
 /*
- * Print one line per entry with its attributes, size, date and name, and a total at the end
- *
- * Inputs:
- * path = the folder (for the free space)
- * list = the sorted entries
+ * ls_long - print one line per entry (attributes, size, date, name) and a total with the free space
+ * Input:  path = the folder (for the free space)
+ *         list = the sorted entries
+ * Output: none
  */
 static void ls_long(const char * path, p_dir_entry list) {
     char buffer[MAX_PATH_LEN + 48];
@@ -791,16 +725,6 @@ static void ls_long(const char * path, p_dir_entry list) {
     cli_pager_print(buffer);
 }
 
-/*
- * LS [-l] [-a] [<path>]: list files, see above
- *
- * Inputs:
- * screen = the channel to print on
- * argc, argv = the command line
- *
- * Returns:
- * 0 on success, a negative error number otherwise
- */
 short cmd_ls(short screen, int argc, const char * argv[]) {
     char arg[MAX_PATH_LEN];
     char *path = 0, *pattern = 0, *slash;
@@ -872,9 +796,6 @@ short cmd_ls(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Print the contents of a file to the screen
- */
 short cmd_type(short screen, int argc, const char * argv[]) {
     if (argc > 1) {
         unsigned char buffer[128];
@@ -909,10 +830,6 @@ short cmd_type(short screen, int argc, const char * argv[]) {
     }
 }
 
-/*
- * Load a binary file into memory
- * parameters: path [address]
- */
 short cmd_load(short screen, int argc, const char * argv[]) {
     if (argc > 1) {
         long start = 0;
@@ -941,12 +858,6 @@ short cmd_load(short screen, int argc, const char * argv[]) {
     }
 }
 
-/*
- * Set the label of a drive
- *
- * LABEL <drive #> <label>
- *
- */
 short cmd_label(short screen, int argc, const char * argv[]) {
     if (argc > 2) {
         short drive = cli_eval_number(argv[1]);
@@ -963,13 +874,6 @@ short cmd_label(short screen, int argc, const char * argv[]) {
     return 0;       // 2.1.0: success did not return anything
 }
 
-/**
- * Command to make a device bootable by writing to the MBR or VBR
- *
- * MKBOOT <drive #> -r --- removes boot record
- * MKBOOT <drive #> -b <boot record path> --- installs boot record
- * MKBOOT <drive #> -s <start file path> --- defines a startup file
- */
 short cmd_mkboot(short screen, int argc, const char * argv[]) {
     const char * usage = "USAGE: MKBOOT <drive #> -r\n       MKBOOT <drive #> -b <boot record path>\n       MKBOOT <drive #> -s <start file path>\n";
     short mode = 0;
@@ -1046,11 +950,6 @@ short cmd_mkboot(short screen, int argc, const char * argv[]) {
     return result;
 }
 
-/*
- * Format a drive
- *
- * FORMAT <drive #>
- */
 short cmd_format(short screen, int argc, const char * argv[]) {
     if (argc > 1) {
         short drive = cli_eval_number(argv[1]);

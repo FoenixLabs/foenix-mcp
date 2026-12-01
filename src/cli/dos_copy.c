@@ -1,5 +1,7 @@
-/** @file: dos_copy.c
- * Provide the various functions needed for the COPY command
+/**
+ * @file dos_copy.c
+ *
+ * The COPY and MOVE commands: see dos_copy.h.
  */
 
 #include <ctype.h>
@@ -16,9 +18,7 @@
 #include "utilities.h"
 #include "dev/fsys.h"
 
-/*
- * Custom error codes for the COPY command
- */
+/* COPY's and MOVE's own error codes (fsys_copy_error prints them) */
 
 #define ERR_COPY_SELF           -1000
 #define ERR_COPY_SRC_IS_DIR     -1001
@@ -30,9 +30,8 @@
 #define ERR_MOVE_COPY_SIZE      -1007   /* 2.0.34: the copy on the other drive came out wrong */
 #define ERR_MOVE_NOT_FOLDER     -1008   /* 2.0.34: several files need a folder to go to */
 
-/**
- * COPY is a complicated command, hence getting its own file.
- * The command needs to deal with several types of source and destination path types:
+/*
+ * COPY has a file of its own because of all the cases it must handle. The command needs to deal with several types of source and destination path types:
  *
  * For the source file(s):
  * S1. Fully specified absolute path to a single source file
@@ -58,11 +57,10 @@
  * 3. Patterns (wildcards) may not be used for directory names.
  */
 
-/**
- * Check to see if the path points to a directory
- *
- * @param path the path to check
- * @return true if the path points to a directory, false otherwise
+/*
+ * is_directory - is the path a folder?
+ * Input:  path = the path
+ * Output: true or false
  */
 bool is_directory(const char * path) {
     t_file_info file;
@@ -75,12 +73,11 @@ bool is_directory(const char * path) {
     return true;
 }
 
-/**
- * Perform the actual copy of the files, given the full paths to the files
- *
- * @param src_path the path to the source file to be copied
- * @param dst_path the path to the destination file (will be deleted if it already exists)
- * @return 0 on success, a negative number on error
+/*
+ * fsys_copy - copy one file
+ * Input:  src_path = the full path of the file
+ *         dst_path = the full path of the copy (an existing file is replaced)
+ * Output: 0, or a negative error
  */
 static short fsys_copy(const char * src_path, const char * dst_path) {
     unsigned char buffer[256];
@@ -156,15 +153,13 @@ static short fsys_copy(const char * src_path, const char * dst_path) {
     }
 }
 
-/**
- * Copy one or more file when the source contains a pattern
- *
- * NOTE: it is an error if the source and destination paths are the same
- *
- * @param src_path the path to the directory containing the source files
- * @param src_pattern the search pattern used to find the files
- * @param dst_path the path to the directory in which to store the files
- * @result 0 on success, negative number on error
+/*
+ * fsys_copy_pattern - copy the files that match a pattern into a folder (not the folder they
+ * are in: ERR_COPY_SELF)
+ * Input:  src_path = the folder of the files
+ *         src_pattern = the pattern (* and ?)
+ *         dst_path = the folder to copy them into
+ * Output: 0, or a negative error
  */
 static short fsys_copy_pattern(const char * src_path, const char * src_pattern, const char * dst_path) {
     char src_file_path[MAX_PATH_LEN];
@@ -223,13 +218,10 @@ static short fsys_copy_pattern(const char * src_path, const char * src_pattern, 
     return 0;
 }
 
-/**
- * Make sure the provided path is absolute.
- *
- * If the path is not absolute, tack the current working directory onto the front of the path
- *
- * @param path the path to verify
- * @return 0 on success, any other number is an error
+/*
+ * fsys_copy_path_absolute - make a path absolute: a relative one gets the current folder in front
+ * Input:  path = the path (room for MAX_PATH_LEN characters; changed in place)
+ * Output: 0, or a negative error
  */
 short fsys_copy_path_absolute(char * path) {
     char tmp_path[MAX_PATH_LEN];
@@ -253,6 +245,12 @@ short fsys_copy_path_absolute(char * path) {
     return 0;
 }
 
+/*
+ * fsys_copy_error - print the message for a COPY or MOVE error (the ERR_COPY_ / ERR_MOVE_ codes
+ * above, or any MCP error)
+ * Input:  screen = where to print; n = the error
+ * Output: none
+ */
 static void fsys_copy_error(short screen, short n) {
     char line[160];
     switch (n) {
@@ -299,10 +297,6 @@ static void fsys_copy_error(short screen, short n) {
     }
 }
 
-/**
- * The DOS COPY command itself:
- * COPY <src path> <dst path>
- */
 short cmd_copy(short screen, int argc, const char * argv[]) {
     char *x = 0;
     char *src_path = 0;
@@ -407,13 +401,10 @@ short cmd_copy(short screen, int argc, const char * argv[]) {
  */
 
 /*
- * Are two absolute paths on the same drive? The drive is the first part: "/sd", "/hd", "/fd".
- *
- * Inputs:
- * a, b = absolute paths
- *
- * Returns:
- * true if their first parts are the same (not case sensitive)
+ * move_same_drive - are two absolute paths on the same drive (their first part: "/sd", "/hd",
+ * "/fd"; not case sensitive)?
+ * Input:  a, b = the paths
+ * Output: true or false
  */
 static bool move_same_drive(const char * a, const char * b) {
     short k = 1;
@@ -424,14 +415,10 @@ static bool move_same_drive(const char * a, const char * b) {
 }
 
 /*
- * Is the path a folder to move things into? A drive's root ("/sd", "/sd/") counts, though the
- * file system cannot give information about it.
- *
- * Inputs:
- * path = an absolute path (a final '/' is removed, except from a drive's root)
- *
- * Returns:
- * true if it is a folder
+ * move_is_folder - is the path a folder to move things into? A drive's root ("/sd", "/sd/")
+ * counts, though the file system cannot give information about it.
+ * Input:  path = an absolute path (a final '/' is removed, except from a drive's root)
+ * Output: true or false
  */
 static bool move_is_folder(char * path) {
     char * slash;
@@ -448,14 +435,11 @@ static bool move_is_folder(char * path) {
 }
 
 /*
- * Move one file or folder to its new path
- *
- * Inputs:
- * src_path = the absolute path of the file or folder
- * dst_path = its absolute new path (not an existing file or folder)
- *
- * Returns:
- * 0 on success, a negative number on error
+ * fsys_move - move one file or folder: a rename on the same drive; a file to another drive is
+ * copied, checked and then deleted (a folder cannot move to another drive)
+ * Input:  src_path = the absolute path of the file or folder
+ *         dst_path = its absolute new path (not an existing file or folder)
+ * Output: 0, or a negative error
  */
 static short fsys_move(const char * src_path, const char * dst_path) {
     t_file_info src, dst;
@@ -500,10 +484,6 @@ static short fsys_move(const char * src_path, const char * dst_path) {
     return sys_fsys_delete(src_path);
 }
 
-/**
- * The DOS MOVE command itself:
- * MOVE <src path> <dst path>
- */
 short cmd_move(short screen, int argc, const char * argv[]) {
     char * x;
     char * src_path, * dst_path, * src_file, * dst_file;
