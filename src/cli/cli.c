@@ -1,5 +1,7 @@
 /**
- * Implementation of the command line interface
+ * @file cli.c
+ *
+ * The command line: see cli.h.
  */
 
 #include "log_level.h"
@@ -55,9 +57,7 @@
 #define MAX_COMMAND_SIZE    128 /* Maximum number of characters in a command line */
 #define MAX_ARGC            32  /* Maximum number of arguments to a command */
 
-/*
- * CLI special key code definitions
- */
+/* The key codes cli_getchar returns for special keys, and the modifier flags added to them */
 
 #define CLI_FLAG_CTRL   0x0100  /* Flag indicating CTRL is pressed */
 #define CLI_FLAG_SHIFT  0x0200  /* Flag indicating SHIFT is pressed */
@@ -84,17 +84,8 @@
 #define CLI_KEY_CTX     0x8011  /* A2560K CTX Switch key */
 #define CLI_KEY_HELP    0x8012  /* A2560K Menu/Help key */
 
-// DEBUG: if I uncomment this then I get a crash
-#define sys_txt_get_region txt_get_region
-#define sys_txt_set_region txt_set_region
 
-//
-// Types
-//
-
-/*
- * States to interpret ANSI escape codes
- */
+/* The states of cli_getchar's ANSI escape sequence reader */
 typedef enum {
     CLI_ES_BASE = 0,    // Base state
     CLI_ES_ESC,         // "ESC" seen
@@ -102,7 +93,7 @@ typedef enum {
     CLI_ES_SEMI         // Semicolon has been seen
 } cli_state;
 
-// Structure to hold a record about a command...
+/* A built-in command: its name, its HELP line and its function */
 
 typedef struct s_cli_command {
     char *name;
@@ -133,7 +124,7 @@ char cli_command_path[MAX_PATH_LEN];                /**< The path to the command
 /** The channel to use for interactions */
 short g_current_channel = 0;
 
-short g_channels_swapped = 1;
+short g_channels_swapped = 1;                       /* The screens were swapped: redraw both top bars */
 
 /** Flag to indicate that the current working directory has changed */
 short g_cwd_changed = 0;
@@ -144,11 +135,9 @@ char cli_history[MAX_HISTORY_DEPTH][MAX_COMMAND_SIZE];
 /** Record of system information */
 t_sys_info cli_sys_info;
 
-/** The built-in commands supported */
 /*
- * VI <path>, and 2.2.0: VI PATH - edit the search path's file (mcp.path), and read it again after
- * the editor ends. A file called PATH in the current folder: VI ./PATH.
- *
+ * cmd_vi_path - VI <path>, and 2.2.0: VI PATH - edit the search path's file (mcp.path), and read
+ * it again after the editor ends. A file called PATH in the current folder: VI ./PATH.
  * Input:  screen, argc, argv as for every command
  * Output: what cmd_vi returns
  */
@@ -218,17 +207,11 @@ const t_cli_command g_cli_commands[] = {
     { 0, 0 }
 };
 
-/**
- * Set the path of the command shell
- *
- * @param path the path to the command processor executable (0 or empty string for default)
- */
 void cli_command_set(const char * path) {
     short i = 0;
     short result = 0;
 
     if (path) {
-        // Copy the desired path... without any trailing newline
         for (i = 0; i < strlen(path); i++) {
             char c = path[i];
             if ((c == CHAR_NL) || (c == CHAR_CR)) {
@@ -245,7 +228,6 @@ void cli_command_set(const char * path) {
         TRACE("SHELL Set");
 
     } else {
-        // Set to the default CLI
         result = sys_var_set("SHELL", 0);
         if (result) {
             ERROR("Unable to set SHELL");
@@ -254,13 +236,7 @@ void cli_command_set(const char * path) {
     TRACE("Leaving cli_command_set");
 }
 
-/**
- * Gets the path of the command shell
- *
- * @param path pointer to the buffer to store the path (empty string means default)
- */
 void cli_command_get(char * path) {
-    // Copy the desired path
     const char * set_path = sys_var_get("SHELL");
     if (set_path) {
         strncpy(path, set_path, MAX_PATH_LEN);
@@ -269,11 +245,6 @@ void cli_command_get(char * path) {
     }
 }
 
-/**
- * Set the number of the screen to use for interactions
- *
- * @param screen the number of the text device to use
- */
 void cli_txt_screen_set(short screen) {
     if (sys_chan_device(0) != screen) {
         sys_chan_swap(0, 1);
@@ -281,18 +252,10 @@ void cli_txt_screen_set(short screen) {
     }
 }
 
-/**
- * Get the number of the screen used for interactions
- *
- * @return the number of the text device to use
- */
 short cli_txt_screen_get() {
     return sys_chan_device(CDEV_CONSOLE); // FIXME that seems to always return rather than e.g. TXT_SCREEN_A2560U
 }
 
-//
-// List all the commands
-//
 /*
  * The pager (2.0.34): commands with long output (HELP, DIR, TYPE) stop after a screenful and
  * wait for a key, so nothing scrolls away unread. Any key shows the next screenful, q or Esc
@@ -305,12 +268,6 @@ static short pager_height = 0;     /* Lines that fit in the command window */
 static short pager_width = 80;     /* Characters that fit on a line */
 static short pager_stopped = 0;    /* 1 after q or Esc: the rest is not shown */
 
-/*
- * Start paged output on a channel
- *
- * Inputs:
- * channel = the console channel to print on
- */
 void cli_pager_start(short channel) {
     t_rect region;
 
@@ -321,7 +278,7 @@ void cli_pager_start(short channel) {
     pager_height = 0;
     pager_width = 80;
 
-    sys_txt_get_region(sys_chan_device(channel), &region);
+    txt_get_region(sys_chan_device(channel), &region);
     if (region.size.height > 2) {
         pager_height = region.size.height;
     }
@@ -331,10 +288,9 @@ void cli_pager_start(short channel) {
 }
 
 /*
- * Pause: show a prompt, wait for a key, take the prompt away again
- *
- * Returns:
- * 1 if the user wants to stop (q or Esc), 0 to go on
+ * cli_pager_pause - show a prompt, wait for a key, and take the prompt away again
+ * Input:  none
+ * Output: 1 if the user wants to stop (q or Esc), 0 to go on
  */
 static short cli_pager_pause() {
     char c;
@@ -353,18 +309,6 @@ static short cli_pager_pause() {
     return pager_stopped;
 }
 
-/*
- * Print text, pausing when the screen is full
- *
- * Long lines count as the screen lines they take up. Call cli_pager_start() first.
- *
- * Inputs:
- * text = the characters to print
- * len = how many
- *
- * Returns:
- * 1 if the user stopped the output (print nothing more), 0 to go on
- */
 short cli_pager_write(const char * text, short len) {
     short start = 0, k;
     short new_line;
@@ -404,15 +348,6 @@ short cli_pager_write(const char * text, short len) {
     return 0;
 }
 
-/*
- * Print a string with the pager (see cli_pager_write)
- *
- * Inputs:
- * text = the string
- *
- * Returns:
- * 1 if the user stopped the output, 0 to go on
- */
 short cli_pager_print(const char * text) {
     return cli_pager_write(text, strlen(text));
 }
@@ -452,6 +387,7 @@ static const fpu_vec_t fpu_vecs[] = {
     { "cos 1.0", 0xA00UL, 0x3F800000UL, 0x00000000UL, 0x3F0A5140UL, 8 },
 };
 
+/* cmd_fpu - the FPU command (see g_cli_commands): show the Floating Math Block, or TEST it */
 short cmd_fpu(short channel, int argc, const char * argv[]) {
     char m[160];
     unsigned long id = FPU_L(0x1C);
@@ -513,16 +449,10 @@ short cmd_fpu(short channel, int argc, const char * argv[]) {
 #define G1_BOOT_BASE    ((volatile unsigned long *)0xFEC00038)
 #define G1_BOOT_SIZE    ((volatile unsigned long *)0xFEC0003C)
 #define G1_FPGA_ID      ((volatile unsigned long *)0xFEC0000C)
-/**
- * REBOOT: restart the machine, as the reset button does (2.1.0).
- *
- * At the command line no program has a file open, so nothing is lost. Ctrl+Alt+Del does the same
- * from the keyboard drivers, also while a program runs.
- *
- * @param channel the channel for the message
- * @param argc, argv not used
- * @return only on a machine that cannot reboot this way: -1
- */
+
+/* cmd_reboot - the REBOOT command (2.1.0): restart the machine, as the reset button does. At the
+ * command line no program has a file open, so nothing is lost. Ctrl+Alt+Del does the same from
+ * the keyboard drivers, also while a program runs. */
 short cmd_reboot(short channel, int argc, const char * argv[]) {
     print(channel, "Rebooting...\n");
     sys_reboot();
@@ -530,6 +460,7 @@ short cmd_reboot(short channel, int argc, const char * argv[]) {
     return -1;
 }
 
+/* cmd_bootsel - the BOOTSEL command: show what booted, or restart from another flash block */
 short cmd_bootsel(short channel, int argc, const char * argv[]) {
     char buffer[160];
     static const char * names[4] = { "4M", "2M", "1M", "512K" };
@@ -585,11 +516,8 @@ short cmd_bootsel(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * MCP 2.0.21: SAVE <path> <address> <length> - write memory to a file (created or replaced); from the A2560Me MCP 168.
- * Numbers in hex with 0x / $, or decimal. E.g. the debug port writes a file's bytes into SDRAM, then
- * SAVE /sd/AUTO/SDTEST.PRG 0x03000000 12345.
- */
+/* cmd_save - the SAVE command (2.0.21, from the A2560Me MCP 168): write memory to a file (created
+ * or replaced), e.g. a file the debug port put in SDRAM: SAVE /sd/AUTO/SDTEST.PRG 0x03000000 12345 */
 short cmd_save(short channel, int argc, const char * argv[]) {
     char buffer[120];
     unsigned long addr, len, done = 0;
@@ -621,6 +549,7 @@ short cmd_save(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
+/* cmd_getjiffies - the GETJIFFIES command: the jiffy count of the timer */
 short cmd_getjiffies(short channel, int argc, const char * argv[]) {
     char buffer[160];
 
@@ -629,9 +558,7 @@ short cmd_getjiffies(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Print the number of ticks since last restart
- */
+/* cmd_get_ticks - the GETTICKS command: the jiffy count as rtc_get_jiffies gives it */
 short cmd_get_ticks(short channel, int argc, const char * argv[]) {
     char buffer[160];
 
@@ -640,9 +567,7 @@ short cmd_get_ticks(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Clear the screen
- */
+/* cmd_cls - the CLS command: clear the screen */
 short cmd_cls(short channel, int argc, const char * argv[]) {
     const char * ansi_cls = "\x1B[2J\x1B[H";
 
@@ -650,9 +575,7 @@ short cmd_cls(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Display information about the system
- */
+/* cmd_sysinfo - the SYSINFO command: the machine, the MCP, memory, MMU, caches, handles */
 short cmd_sysinfo(short channel, int argc, const char * argv[]) {
     t_extent text_size, pixel_size;
     char buffer[160];
@@ -721,9 +644,7 @@ short cmd_sysinfo(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Show information about the interrupt registers
- */
+/* cmd_showint - the SHOWINT command: the interrupt controller's registers */
 short cmd_showint(short channel, int argc, const char * argv[]) {
     char buffer[160];
 
@@ -747,13 +668,14 @@ short cmd_showint(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-//
-// Attempt to execute a command
-//
-// Inputs:
-//  command = the upper case name of the command (first word of the command line)
-//  parameters = the string of parameters to be passed to the command
-//
+/*
+ * cli_exec - run a command: a built-in one from g_cli_commands, else a program or batch file
+ * (cmd_run, through the search path)
+ * Input:  channel = the console channel
+ *         command = the command's name in upper case (argv[0])
+ *         argc, argv = the whole command line
+ * Output: what the command returns
+ */
 short cli_exec(short channel, char * command, int argc, const char * argv[]) {
     p_cli_command commands = (p_cli_command)g_cli_commands;
 
@@ -761,12 +683,9 @@ short cli_exec(short channel, char * command, int argc, const char * argv[]) {
     log_num(LOG_INFO, "argc = ", argc);
 
     while ((commands != 0) && (commands->name != 0)) {
-        // Does the command match the name?
         if (strcmp(commands->name, command) == 0) {
-            // Found it, execute the handler
             return commands->handler(channel, argc, argv);
         } else {
-            // No match, keep checking...
             commands++;
         }
     }
@@ -775,16 +694,11 @@ short cli_exec(short channel, char * command, int argc, const char * argv[]) {
     return cmd_run(channel, argc, argv);
 }
 
-/**
- * Make sure all the console settings are setup so that the console works correctly
- */
 void cli_ensure_console(short channel) {
-    // Make sure the console is set up correctly for the CLI
     sys_chan_ioctrl(channel, CON_IOCTRL_ECHO_OFF, 0, 0);
     sys_chan_ioctrl(channel, CON_IOCTRL_ANSI_ON, 0, 0);
     sys_chan_ioctrl(channel, CON_IOCTRL_CURS_ON, 0, 0);
 
-    // Make sure the screen has text enabled
     txt_set_mode(sys_chan_device(channel), TXT_MODE_TEXT);
 
     /* 2.1.0: back to the command line's region, everything below the top bar. A program sets
@@ -807,11 +721,11 @@ void cli_ensure_console(short channel) {
     }
 }
 
-/**
- * Decode ANSI modifier codes
- *
- * @param modifiers the ANSI modifier codes from an escape sequence
- * @return CLI modifier flags
+/*
+ * cli_translate_modifiers - the CLI_FLAG_xxx flags for the modifier number of an ANSI key
+ * sequence (1 + Shift 1 + Alt 2 + Ctrl 4 + OS 8, without the 1)
+ * Input:  modifiers = the modifier number minus 1
+ * Output: CLI_FLAG_xxx flags
  */
 short cli_translate_modifiers(short modifiers) {
     char buffer[10];
@@ -829,11 +743,10 @@ short cli_translate_modifiers(short modifiers) {
     return flags;
 }
 
-/**
- * Translate escape sequences that end in a letter code
- *
- * @param modifiers optional parameter
- * @code the letter code of the key
+/*
+ * cli_translate_alpha - the key code of an ANSI key sequence that ends in a letter (ESC [ A: up)
+ * Input:  modifiers = CLI_FLAG_xxx flags; code = the letter
+ * Output: the key code with its flags, or 0 for a letter the command line does not know
  */
 short cli_translate_alpha(short modifiers, char code) {
     short key_code = 0;
@@ -872,11 +785,11 @@ short cli_translate_alpha(short modifiers, char code) {
     return key_code;
 }
 
-/**
- * Translate escape sequences that end in a numeric code
- *
- * @param modifiers optional parameter
- * @code the numeric code of the key
+/*
+ * cli_translate_numeric - the key code of an ANSI key sequence that ends in a number and ~
+ * (ESC [ 11 ~: F1)
+ * Input:  modifiers = CLI_FLAG_xxx flags; code = the number
+ * Output: the key code with its flags, or 0 for a number the command line does not know
  */
 short cli_translate_numeric(short modifiers, short code) {
     short key_code = 0;
@@ -894,12 +807,10 @@ short cli_translate_numeric(short modifiers, short code) {
     } else if (code == 30)  {
         // MONITOR key
         key_code |= CLI_KEY_MONITOR;
-//    } else if ((code == 31) || (code == 21) ) { //31 is the code from the A2560K Keyboard, 21 is the code from F10 from a PS2 Keyboard
-    } else if (code == 31) { //31 is the code from the A2560K Keyboard, 21 is the code from F10 from a PS2 Keyboard
+    } else if (code == 31) {    /* the A2560K keyboard's CTX key (F10 of a PS/2 keyboard, 21, no longer counts) */
         // CTX SWITCH key
         key_code |= CLI_KEY_CTX;
-    //} else if ((code == 32) || (code == 23) ) { //32 code for Key Help, PS2 Keyboard is F11
-    } else if (code == 32 ) { //32 code for Key Help, PS2 Keyboard is F11
+    } else if (code == 32 ) {   /* the A2560K keyboard's HELP key (F11 of a PS/2 keyboard, 23, no longer counts) */
         // MENU HELP key
         key_code |= CLI_KEY_HELP;
 
@@ -923,11 +834,11 @@ short cli_translate_numeric(short modifiers, short code) {
     return key_code;
 }
 
-/**
- * Get a character from the console, processing recognized escape sequences
- *
- * @param channel the number of the input channel
- * @return the 16-bit functional character code
+/*
+ * cli_getchar - the next key from the console, with its ANSI escape sequence (arrows, function
+ * keys, ...) turned into one key code
+ * Input:  channel = the console channel
+ * Output: the character, or a CLI_KEY_xxx code with CLI_FLAG_xxx modifier flags
  */
 short cli_getchar(short channel) {
     char buffer[10];
@@ -1037,9 +948,7 @@ short cli_getchar(short channel) {
 
 char line[256];
 
-/**
- * Print out the credits
- */
+/* cmd_credits - the CREDITS command */
 short cmd_credits(short channel, int argc, const char * argv[]) {
     short scan_code = 0;
 
@@ -1089,20 +998,16 @@ short cmd_credits(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * Insert a character into the command line at the cursor, here and on the screen
+ * cli_insert_char - insert a character into the command line at the cursor, here and on the screen
+ * Input:  channel = the console channel the line is shown on
+ *         command_line = the line being edited (MAX_COMMAND_SIZE bytes)
+ *         i = the cursor position in the line
+ *         c = the character to insert
+ * Output: the new cursor position (i + 1, or i when the line is full)
  *
  * 2.0.34. Typing used to overwrite the character under the cursor, so going back with the arrow
  * keys to correct something wiped out the rest of the line; and it did not stop at the end of the
  * buffer. Also used by name completion (Tab).
- *
- * Inputs:
- * channel = the console channel the line is shown on
- * command_line = the line being edited (MAX_COMMAND_SIZE bytes)
- * i = the cursor position in the line
- * c = the character to insert
- *
- * Returns:
- * the new cursor position (i + 1, or i when the line is full)
  */
 static short cli_insert_char(short channel, char * command_line, short i, char c) {
     short len = strlen(command_line);
@@ -1126,15 +1031,11 @@ static short cli_insert_char(short channel, char * command_line, short i, char c
 }
 
 /*
- * Does a name start with the given prefix? Not case sensitive, as the FAT file system.
- *
- * Inputs:
- * name = the name to check
- * prefix = what it should start with
- * len = the number of characters of prefix to check
- *
- * Returns:
- * 1 if it does, 0 if not
+ * cli_starts_with - does a name start with the given prefix? Not case sensitive, as the FAT file
+ * system.
+ * Input:  name = the name to check
+ *         prefix, len = what it should start with, and how many of its characters to check
+ * Output: 1 or 0
  */
 static short cli_starts_with(const char * name, const char * prefix, short len) {
     short k;
@@ -1158,16 +1059,15 @@ typedef struct s_cli_completion {
 } t_cli_completion;
 
 /*
- * Take one candidate name into a completion, if it matches
- *
- * Inputs:
- * comp = the completion so far
- * name = the candidate name
- * kind = 1 for a folder, 0 for a file, -1 for a built-in command
- * prefix, prefix_len = what the user typed of the name
- * list_channel = the channel to print matches on, or -1 to only count them
- * column = pointer to the current print column (when printing)
- * width = the width of the screen in characters (when printing)
+ * cli_complete_take - take one candidate name into a completion, if it matches
+ * Input:  comp = the completion so far
+ *         name = the candidate name
+ *         kind = 1 for a folder, 0 for a file, -1 for a built-in command
+ *         prefix, prefix_len = what the user typed of the name
+ *         list_channel = the channel to print matches on, or -1 to only count them
+ *         column = the current print column (when printing)
+ *         width = the width of the screen in characters (when printing)
+ * Output: comp updated; or the name printed and column moved on
  */
 static void cli_complete_take(t_cli_completion * comp, const char * name, short kind,
                               const char * prefix, short prefix_len,
@@ -1241,15 +1141,14 @@ static short cli_complete_seen(const char * name, short before) {
 }
 
 /*
- * Go through every candidate for a completion: the files and folders in the folder, and for the
- * first word on the line also the built-in commands
- *
- * Inputs:
- * comp = the completion to fill (or 0 when printing)
- * folder = the folder to look in ("" = the current one)
- * prefix, prefix_len = what the user typed of the name
- * commands_too = 1 to include the built-in commands
- * list_channel = the channel to print matches on, or -1 to only count them
+ * cli_complete_scan - go through every candidate for a completion: the files and folders in the
+ * folder, and for the first word on the line also the built-in commands
+ * Input:  comp = the completion to fill (or 0 when printing)
+ *         folder = the folder to look in ("" = the current one)
+ *         prefix, prefix_len = what the user typed of the name
+ *         commands_too = 1 to include the built-in commands
+ *         list_channel = the channel to print matches on, or -1 to only count them
+ * Output: comp filled in, or the matches printed
  */
 static void cli_complete_scan(t_cli_completion * comp, const char * folder,
                               const char * prefix, short prefix_len, short commands_too,
@@ -1261,7 +1160,7 @@ static void cli_complete_scan(t_cli_completion * comp, const char * folder,
     p_cli_command command;
 
     if (list_channel >= 0) {
-        sys_txt_get_region(sys_chan_device(list_channel), &region);
+        txt_get_region(sys_chan_device(list_channel), &region);
         if (region.size.width > 20) {
             width = region.size.width;
         }
@@ -1318,21 +1217,17 @@ static void cli_complete_scan(t_cli_completion * comp, const char * folder,
 }
 
 /*
- * Complete the name before the cursor (the Tab key)
+ * cli_complete - complete the name before the cursor (the Tab key)
+ * Input:  channel = the console channel the line is shown on
+ *         command_line = the line being edited
+ *         i = the cursor position
+ * Output: the new cursor position
  *
  * 2.0.34, as in many Unix shells. The word before the cursor is split into a folder and the start
  * of a name ("/sd/gam" = folder "/sd", start "gam"). With one match the name is completed, with a
  * '/' after a folder and a space after anything else. With several matches the part they all
  * share is filled in; when there is nothing to fill in, they are listed under the line and the
  * line is shown again. For the first word on the line the built-in commands count too.
- *
- * Inputs:
- * channel = the console channel the line is shown on
- * command_line = the line being edited
- * i = the cursor position
- *
- * Returns:
- * the new cursor position
  */
 static short cli_complete(short channel, char * command_line, short i) {
     t_cli_completion comp;
@@ -1414,12 +1309,12 @@ static short cli_complete(short channel, char * command_line, short i) {
     return i;
 }
 
-/**
- * Read a line of input from the channel, allowing for editing of the line
- *
- * @param channel the input channel to use
- * @param command_line a character buffer in which to store the line
- * @return 0 on success, -1 to swap screens (if applicable), -2 to request command help
+/*
+ * cli_readline - read a command line with editing: cursor keys, Home / End, Del and Backspace,
+ * history (up / down), TAB completion
+ * Input:  channel = the console channel
+ *         command_line = room for MAX_COMMAND_SIZE characters
+ * Output: 0 for a line, -1 to swap the screens (the screen key), -2 for help (the HELP key)
  */
 short cli_readline(short channel, char * command_line) {
     char buffer[10];
@@ -1429,7 +1324,6 @@ short cli_readline(short channel, char * command_line) {
        n > 0 = cli_history[n - 1] is on the screen (cli_history[0] is the newest command). */
     short history = 0;
 
-    // Make sure key echo is turned off
     sys_chan_ioctrl(channel, 0x04, 0, 0);
 
     // Zero out the command line buffer
@@ -1616,11 +1510,11 @@ short cli_readline(short channel, char * command_line) {
     return 0;
 }
 
-/**
- * Parse and attempt to execute a command line
- *
- * @param command_line the command line to process
- * @return the result of running the command line
+/*
+ * cli_process_line - split a command line into words and run it (cli_exec)
+ * Input:  channel = the console channel
+ *         command_line = the line (changed: the words get 0 bytes between them)
+ * Output: what the command returns; 0 for an empty line
  */
 short cli_process_line(short channel, char * command_line) {
     char * arg;
@@ -1650,15 +1544,15 @@ short cli_process_line(short channel, char * command_line) {
     return 0;       // 2.1.0: an empty line did not return anything
 }
 
-/**
- * Draw the top bar of a screen for the command line.
+/*
+ * cli_draw_window - draw the top bar of a screen for the command line
+ * Input:  channel = the channel of the screen
+ *         status = the text for the APP part: the current folder
+ *         is_active = 1 for the screen the command line works on, 0 for the other one
+ * Output: none
  *
  * 2.1.0: the bar is drawn by topbar.c, with the parts APP (here: the current folder), USER and
  * CLOCK. The "Foenix/MCP - " in front of the folder is gone, to leave room for the parts.
- *
- * @param channel the channel of the screen
- * @param status the text for the APP part: the current folder
- * @param is_active 1 for the screen the command line works on, 0 for the other one
  */
 void cli_draw_window(short channel, const char * status, short is_active) {
     short i;
@@ -1677,8 +1571,13 @@ void cli_draw_window(short channel, const char * status, short is_active) {
     }
 }
 
-/**
- * Initialize the text screen (set up regions, windows, etc.)
+/*
+ * cli_setup_screen - set a screen up for the command line: clear it, draw its top bar, and limit
+ * the text to the region below the bar
+ * Input:  channel = the screen's console channel
+ *         path = the current folder (for the top bar)
+ *         is_active = 1 for the screen the command line works on, 0 for the other one
+ * Output: none
  */
 void cli_setup_screen(short channel, const char * path, short is_active) {
     t_rect full_region, command_region;
@@ -1686,13 +1585,15 @@ void cli_setup_screen(short channel, const char * path, short is_active) {
 
     short dev = sys_chan_device(channel);
 
-    // Get the size of the screen
+    /* The command line draws the top bar itself, so it works in real screen rows and calls the text
+       driver directly: the system calls (sys_txt_set_region ...) shift every region below the top
+       bar, as programs should see it (topbar.c). */
     full_region.origin.x = 0;
     full_region.origin.y = 0;
     full_region.size.width = 0;
     full_region.size.height = 0;
-    sys_txt_set_region(dev, &full_region);
-    sys_txt_get_region(dev, &full_region);
+    txt_set_region(dev, &full_region);
+    txt_get_region(dev, &full_region);
 
     // Clear the screen
     print(channel, "\x1b[2J\x1b[H");
@@ -1705,7 +1606,7 @@ void cli_setup_screen(short channel, const char * path, short is_active) {
 
 
     // Restrict the region to the command panel
-    sys_txt_set_region(dev, &command_region);
+    txt_set_region(dev, &command_region);
 
     // Draw the window
     cli_draw_window(channel, path, is_active);
@@ -1719,9 +1620,6 @@ void cli_setup_screen(short channel, const char * path, short is_active) {
     print(channel, "Type HELP or ? for help.\n");
 }
 
-//
-// Enter the CLI's read-eval-print loop
-//
 short cli_repl(short channel) {
     char command_line[MAX_COMMAND_SIZE];
     char cwd_buffer[MAX_PATH_LEN];
@@ -1809,20 +1707,6 @@ short cli_repl(short channel) {
 /* 2.0.33: set once cli_prepare_screen() has run, so cli_start_repl() does not do it twice */
 static short cli_screen_prepared = 0;
 
-/**
- * Set up the CLI's console and screen(s): title bar, banner, start-up folder
- *
- * 2.0.33. Split off from cli_start_repl(), so the boot code can call it BEFORE it runs the
- * start-up file (system/mcp.init). Why: a program started from mcp.init does not return to the
- * boot code when it ends; the MCP restarts the command line with cli_rerepl() instead, which only
- * shows a prompt. The screen set-up in cli_start_repl() was then skipped: no banner, and the text
- * kept the colour the screen got at start-up (white instead of light gray). Done first, the screen
- * is ready whatever mcp.init does, and its messages appear in the normal window. Setting the
- * folder first also means a CD in mcp.init now stays in effect.
- *
- * @param channel the channel to use for interactions
- * @param init_cwd the initial current working directory (0 = leave it)
- */
 void cli_prepare_screen(short channel, const char * init_cwd) {
     short result = 0;
     short i = 0;
@@ -1854,14 +1738,6 @@ void cli_prepare_screen(short channel, const char * init_cwd) {
     cli_screen_prepared = 1;
 }
 
-/**
- * Start the read-eval-print loop
- *
- * Sets up the screen first, unless the boot code already did that with cli_prepare_screen().
- *
- * @param channel the channel to use for interactions
- * @param init_cwd the initial current working directory
- */
 short cli_start_repl(short channel, const char * init_cwd) {
     short result = 0;
 
@@ -1919,9 +1795,6 @@ short cmd_clock(short channel, int argc, const char * argv[]) {
     return ERR_GENERAL;
 }
 
-/**
- * Reactivate the CLI's read-eval-print loop after a command has completed
- */
 void cli_rerepl() {
     /* 2.1.0: a program that crashed did not reach its normal end: close its sockets here */
     net_program_reset();
@@ -1957,7 +1830,8 @@ void cli_rerepl() {
 
 /*
  * path_file_part - the file name in a path: "/sd/bin/backup.mcp" -> "backup.mcp"
- * Input: path   Output: a pointer into path
+ * Input:  path
+ * Output: a pointer into path
  */
 static const char * path_file_part(const char * path) {
     const char * slash = strrchr(path, '/');
@@ -1979,7 +1853,8 @@ static short batch_depth = 0;
 
 /*
  * is_hex_digit - 0-9, A-F, a-f
- * Input: c   Output: 1 or 0
+ * Input:  c
+ * Output: 1 or 0
  */
 static short is_hex_digit(char c) {
     return ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f')) ? 1 : 0;
@@ -2106,17 +1981,16 @@ short cli_run_batch(short channel, const char * path, int argc, const char * arg
     return 0;
 }
 
-/**
- * Execute a batch file at the given path (mcp.init: no arguments)
- *
- * @param channel the number of the channel to write any messages to
- * @param path the path to the configuration file to load
- * @return 0 on success, any other number is an error
- */
 short cli_exec_batch(short channel, const char * path) {
     return cli_run_batch(channel, path, 0, 0);
 }
 
+/*
+ * cli_eval_dec, cli_eval_hex, cli_eval_bin - the value of decimal, hexadecimal or binary digits
+ * (':' is skipped; reading stops at the first other character)
+ * Input:  arg = the digits, without their $ / 0x / % / 0b
+ * Output: the value
+ */
 long cli_eval_dec(const char * arg) {
     long n = 0;
 
@@ -2189,9 +2063,6 @@ long cli_eval_bin(const char * arg) {
     return n;
 }
 
-/*
- * Evaluate an argument to a number
- */
 long cli_eval_number(const char * arg) {
     int len = strlen(arg);
 
@@ -2218,19 +2089,10 @@ long cli_eval_number(const char * arg) {
     return cli_eval_dec(arg);
 }
 
-/**
- * Indicate that the current working directory has changed
- */
 void cli_flag_cwd() {
     g_cwd_changed = 1;
 }
 
-//
-// Initialize the CLI
-//
-// Returns:
-//  0 on success, negative number on error
-//
 short cli_init() {
     short i;
 
