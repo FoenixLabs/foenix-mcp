@@ -1,30 +1,20 @@
-/*------------------------------------------------------------------------/
-/  Foolproof MMCv3/SDv1/SDv2 (in SPI mode) control module
-/-------------------------------------------------------------------------/
-/
-/  Copyright (C) 2019, ChaN, all right reserved.
-/
-/ * This software is a free software and there is NO WARRANTY.
-/ * No restriction on use. You can use, modify and redistribute it for
-/   personal, non-profit or commercial products UNDER YOUR RESPONSIBILITY.
-/ * Redistributions of source code must retain the above copyright notice.
-/
-/-------------------------------------------------------------------------/
-  Features and Limitations:
-
-  * Easy to Port Bit-banging SPI
-    It uses only four GPIO pins. No complex peripheral needs to be used.
-
-  * Platform Independent
-    You need to modify only a few macros to control the GPIO port.
-
-  * Low Speed
-    The data transfer rate will be several times slower than hardware SPI.
-
-  * No Media Change Detection
-    Application program needs to perform a f_mount() after media change.
-
-/-------------------------------------------------------------------------*/
+/**
+ * @file sdc.c
+ *
+ * The SD card driver: block device BDEV_SDC (dev/block.h). The card runs in SPI mode through
+ * the FPGA's SPI controller (one byte at a time); on FPGA loads that have it (K25 build 1107
+ * and later) the G1_SDC block engine moves whole 512-byte sectors through a FIFO instead. The
+ * driver finds out at start-up which of the two is there.
+ *
+ * The card commands and the start-up sequence come from ChaN's MMC/SD module:
+ *
+ *   Foolproof MMCv3/SDv1/SDv2 (in SPI mode) control module
+ *   Copyright (C) 2019, ChaN, all right reserved.
+ *   * This software is a free software and there is NO WARRANTY.
+ *   * No restriction on use. You can use, modify and redistribute it for
+ *     personal, non-profit or commercial products UNDER YOUR RESPONSIBILITY.
+ *   * Redistributions of source code must retain the above copyright notice.
+ */
 
 #include <stdio.h>
 #include "log_level.h"
@@ -41,31 +31,27 @@
 #include "dev/block.h"
 #include "sdc_reg.h"
 #include "dev/rtc.h"
-#include "dev/sdc_new.h"    /* Common include file for FatFs and disk I/O layer */
-// Constant (4 the GenX/A2560K/A2560X)
+#include "dev/sdc.h"
+
 #define SDC_TIMEOUT_JF 20           /* Timeout in jiffies (1/60 second) */
 
-/*-------------------------------------------------------------------------*/
-/* Platform dependent macros and functions needed to be modified           */
-/*-------------------------------------------------------------------------*/
-// A2560K  $FEC00518
+/* The card-detect and write-protect switches: inside the FPGA on the A2560K, in the Trinity
+ * CPLD (16-bit) on the A2560X and GenX */
 #if MODEL == MODEL_FOENIX_A2560K
 #define SD0_STAT         ((volatile unsigned int *)0xFEC00518)
 #define SD0_STAT_CD      0x01000000      /* Is an SD card present? --- 0:Yes, 1:No */
 #define SD0_STAT_WP      0x02000000  /* Is the SD card write protected? --- 0:Yes, 1:No */
-// Gen X
 #elif MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
 #define SD0_STAT         ((volatile unsigned short *)0xFEC0051A)
 #define SD0_STAT_CD      0x0100      /* Is an SD card present? --- 0:Yes, 1:No */
 #define SD0_STAT_WP      0x0200      /* Is the SD card write protected? --- 0:Yes, 1:No */
 #endif
-/* SPI Controler 0 Registers - External Access (Front of Unit)*/
+/* The SPI controller of the SD card slot */
 #define SD0_CTRL    ((volatile unsigned char *)0xFEC00300)
 #define SD0_DATA    ((volatile unsigned char *)0xFEC00301)
-// Flags
-#define SDx_CS              0x01        // 1 = Enable
-#define SDx_SLOW            0x02        // 1 = Slow 400Khz, 0 = 25Mhz
-#define SDx_BUSY            0x80        // 1 = Busy
+#define SDx_CS              0x01        /* 1 = the card is selected */
+#define SDx_SLOW            0x02        /* 1 = slow clock (400 kHz, for the start-up), 0 = fast */
+#define SDx_BUSY            0x80        /* 1 = a byte is being shifted */
 
 /* 2.0.15: K25 build 1107 G1_SDC block engine (long-word registers next to the byte ones; see G1_SDC.v) */
 #define SD0_CLKDIV  ((volatile unsigned long *)0xFEC00304)  /* SCLK half period - 1: 1 = 6.25 MHz, 0 = 12.5 MHz */
@@ -73,11 +59,11 @@
 #define SD0_BLKSTAT ((volatile unsigned long *)0xFEC0030C)  /* 0 busy, 1 CRC error, 2 time-out, 3 write rejected */
 #define SD0_FIFOCNT ((volatile unsigned long *)0xFEC00310)  /* long words in the FIFO */
 #define SD0_FIFO    ((volatile unsigned long *)0xFEC00320)  /* FIFO data port */
-static unsigned char g_sdc_blk = 0;     /* 1 = the block engine is there (found by sdc init) */
-//
-#define DEV_SD0     0   /* Frontal SDCard - Removable Media 0 - SDCARD */
-//
-/* MMC card type flags (MMC_GET_TYPE) */
+static unsigned char g_sdc_blk = 0;     /* 1 = the block engine is there (found by new_disk_initialize) */
+
+#define DEV_SD0     0   /* The card slot's drive number (the only one) */
+
+/* Card type flags (SD0_CardType) */
 #define CT_MMC3     0x01        /* MMC ver 3 */
 #define CT_MMC4     0x02        /* MMC ver 4+ */
 #define CT_MMC      0x03        /* MMC */
@@ -86,7 +72,11 @@ static unsigned char g_sdc_blk = 0;     /* 1 = the block engine is there (found 
 #define CT_SDC      0x0C        /* SD */
 #define CT_BLOCK    0x10        /* Block addressing */
 
-/* Delay n microseconds.
+/*
+ * dly_us - wait about n microseconds
+ * Input:  n = microseconds (at least 1)
+ * Output: none
+ *
  * 2.0.25 (K60): this was a 10-NOP loop, only right for a 68040 at 25..33 MHz running from flash with the cache off.
  * On the 68LC060 (66 MHz core, RAM, caches) it ran many times too fast, so every SD time-out (card power-up up to 1 s,
  * busy, data token) became a few ms and the card could not be read. Now each step is 5 reads of an uncached GAVIN
@@ -98,13 +88,7 @@ static void dly_us (unsigned int n) {
         x = *SD0_CTRL; x = *SD0_CTRL; x = *SD0_CTRL; x = *SD0_CTRL; x = *SD0_CTRL;
     } while (--n);
 }
-/*--------------------------------------------------------------------------
-
-   Module Private Functions
-
----------------------------------------------------------------------------*/
-
-/* MMC/SD command (SPI mode) */
+/* SD card commands (SPI mode); 0x80 marks an application command (sent after CMD55) */
 #define CMD0    (0)         /* GO_IDLE_STATE */
 #define CMD1    (1)         /* SEND_OP_COND */
 #define ACMD41  (0x80+41)   /* SEND_OP_COND (SDC) */
@@ -128,19 +112,12 @@ static void dly_us (unsigned int n) {
 #define CMD58   (58)        /* READ_OCR */
 
 
-static unsigned char SD0_Stat = STA_NOINIT; /* Disk status */
-static unsigned char SD0_CardType;          /* b0:MMC, b1:SDv1, b2:SDv2, b3:Block addressing */
+static unsigned char SD0_Stat = STA_NOINIT; /* (not used) */
+static unsigned char SD0_CardType;          /* CT_xxx: the kind of card found at start-up */
 
-unsigned char g_sdc_status = SDC_STAT_NOINIT;
-unsigned char g_sdc_error = 0;
+unsigned char g_sdc_status = SDC_STAT_NOINIT;   /* SDC_STAT_xxx (sdc_status adds the switches) */
+unsigned char g_sdc_error = 0;                  /* 1 when the last start-up failed */
 
-
-
-////////////////////////////////////////////////////////////////////////////
-/// STEFANY's CODE STARTS HERE
-/*-----------------------------------------------------------------------*/
-/* Transmit Busy Flag Check - SPI Controler 0                          */
-/*-----------------------------------------------------------------------*/
 /*
  * SD0_Wait_SDx_Busy - wait until the SPI controller has shifted its byte
  *
@@ -156,9 +133,11 @@ static void SD0_Wait_SDx_Busy( void ) {
     while ((*SD0_CTRL & SDx_BUSY) && --n) ;
 }
 
-/*-----------------------------------------------------------------------*/
-/* Transmit bytes to the card - SPI Controler 0                          */
-/*-----------------------------------------------------------------------*/
+/*
+ * SD0_Tx - send bytes to the card
+ * Input:  buff, bc = the bytes and how many (at least 1)
+ * Output: none
+ */
 static void SD0_Tx ( const unsigned char* buff, unsigned int bc ) {
     unsigned char d;
     do {
@@ -168,9 +147,11 @@ static void SD0_Tx ( const unsigned char* buff, unsigned int bc ) {
     } while (--bc);
 }
 
-/*-----------------------------------------------------------------------*/
-/* Receive bytes from the card - SPI Controler 0                         */
-/*-----------------------------------------------------------------------*/
+/*
+ * SD0_Rx - receive bytes from the card (sending $FF for each)
+ * Input:  bc = how many (at least 1)
+ * Output: buff = the bytes
+ */
 static void SD0_Rx ( unsigned char *buff, unsigned int bc   ) {
     unsigned char r;
     do {
@@ -180,9 +161,11 @@ static void SD0_Rx ( unsigned char *buff, unsigned int bc   ) {
     } while (--bc);
 }
 
-/*-----------------------------------------------------------------------*/
-/* Wait for card ready Using - SPI Controler 0                           */
-/*-----------------------------------------------------------------------*/
+/*
+ * SD0_wait_ready - wait until the card answers $FF (not busy), at most 0.5 s
+ * Input:  none
+ * Output: 1 = ready, 0 = time-out
+ */
 static int SD0_wait_ready (void) {
     unsigned char d;
     unsigned int tmr;
@@ -194,19 +177,22 @@ static int SD0_wait_ready (void) {
     return tmr ? 1 : 0;
 }
 
-/*-----------------------------------------------------------------------*/
-/* Deselect the card and release SPI bus - SPI Controler 0               */
-/*-----------------------------------------------------------------------*/
+/*
+ * SD0_deselect - deselect the card, with one more byte of clock so it lets go of its data line
+ * Input:  none
+ * Output: none
+ */
 static void SD0_deselect ( void ) {
     unsigned char d;
   *SD0_CTRL = *SD0_CTRL & ~ SDx_CS; // SDx_CS = 0 ( Disabled ), SDx = 1 (Active)
     SD0_Rx(&d, 1);  /* Dummy clock (force DO hi-z for multiple slave SPI) */
 }
 
-/*-----------------------------------------------------------------------*/
-/* Select the card and wait for ready - SPI Controler 0                  */
-/*-----------------------------------------------------------------------*/
-/* 1:OK, 0:Timeout */
+/*
+ * SD0_select - select the card and wait until it is ready
+ * Input:  none
+ * Output: 1 = selected and ready, 0 = time-out (the card is deselected again)
+ */
 static int SD0_select (void) {
     unsigned char d;
 
@@ -220,10 +206,12 @@ static int SD0_select (void) {
     return 0;           /* Failed */
 }
 
-/*-----------------------------------------------------------------------*/
-/* Receive a data packet from the card  - SPI Controler 0                */
-/*-----------------------------------------------------------------------*/
-/* 1:OK, 0:Failed */
+/*
+ * SD0_Rx_datablock - receive one data packet: wait for its token ($FE), then the data; the CRC
+ * is read but not checked
+ * Input:  btr = bytes of data in the packet
+ * Output: 1 = done, 0 = no data token within 100 ms; buff = the data
+ */
 static int SD0_Rx_datablock ( unsigned char *buff, unsigned int btr ) {
     unsigned char d[2];
     unsigned int tmr;
@@ -243,10 +231,12 @@ static int SD0_Rx_datablock ( unsigned char *buff, unsigned int btr ) {
     return 1;                       /* Return with success */
 }
 
-/*-----------------------------------------------------------------------*/
-/* Send a data packet to the card  - SPI Controler 0                     */
-/*-----------------------------------------------------------------------*/
-/* 1:OK, 0:Failed */
+/*
+ * SD0_Tx_datablock - send one data packet (or only the STOP_TRAN token $FD)
+ * Input:  buff = 512 bytes of data (not used for $FD)
+ *         token = $FE single write, $FC multiple write, $FD stop a multiple write
+ * Output: 1 = the card accepted it, 0 = it did not, or was not ready
+ */
 static int SD0_Tx_datablock (   const unsigned char *buff,  unsigned char token ) {
     unsigned char d[2];
 
@@ -267,11 +257,12 @@ static int SD0_Tx_datablock (   const unsigned char *buff,  unsigned char token 
     return 1;
 }
 
-/*-----------------------------------------------------------------------*/
-/* 2.0.15: send n data packets through the G1_SDC block engine            */
-/* (token, 512 bytes, CRC16, data response, busy wait - all in hardware). */
-/* Returns the number of packets NOT written (0 = all accepted).         */
-/*-----------------------------------------------------------------------*/
+/*
+ * SD0_blk_write - send n data packets through the G1_SDC block engine (2.0.15): token, 512
+ * bytes, CRC16, data response and busy wait are all done in hardware
+ * Input:  buff = n x 512 bytes; n = packets; token = $FE or $FC (as SD0_Tx_datablock)
+ * Output: the number of packets NOT written (0 = all accepted)
+ */
 static unsigned short SD0_blk_write ( const unsigned char *buff, unsigned short n, unsigned char token ) {
     const unsigned long *lp = (const unsigned long *)buff;
     unsigned long pushed = 0, total = (unsigned long)n * 128, st;
@@ -296,10 +287,11 @@ static unsigned short SD0_blk_write ( const unsigned char *buff, unsigned short 
     return n - (unsigned short)(st >> 16);
 }
 
-/*-----------------------------------------------------------------------*/
-/* Send a command packet to the card                                     */
-/*-----------------------------------------------------------------------*/
-/* Returns command response (bit7==1:Send failed)*/
+/*
+ * SD0_Tx_cmd - send a command to the card and read its answer (R1)
+ * Input:  cmd = CMDn or ACMDn; arg = the argument
+ * Output: the card's answer; bit 7 set = no answer
+ */
 static unsigned char SD0_Tx_cmd ( unsigned char cmd, unsigned long arg ) {
     unsigned char n, d, buf[6];
     if (cmd & 0x80) {   /* ACMD<n> is the command sequense of CMD55-CMD<n> */
@@ -351,42 +343,9 @@ static unsigned char SD0_Tx_cmd ( unsigned char cmd, unsigned long arg ) {
     return d;           /* Return with the response value */
 }
 
-/*--------------------------------------------------------------------------
-
-   Public Functions
-
----------------------------------------------------------------------------*/
-
-/*-----------------------------------------------------------------------*/
-/* Get Disk Status                                                       */
-/*-----------------------------------------------------------------------*/
-/* Drive number (always 0) */
-/*
-unsigned char disk_status ( BYTE drv ) {
-
-  if ( drv == DEV_SD0) {
-  // CHeck for Card Present
-    if ( *SD0_STAT & SD0_STAT_CD )
-      g_sdc_status = g_sdc_status | STA_NODISK;
-    else
-      g_sdc_status = g_sdc_status & ~STA_NODISK;
-
-    if ( *SD0_STAT & SD0_STAT_WP )
-      g_sdc_status = g_sdc_status | STA_PROTECT;
-    else
-      g_sdc_status = g_sdc_status & ~STA_PROTECT;
-    return g_sdc_status;
-  }
-
-  return STA_NOINIT;
-}
-*/
-
-
 /*
  * new_disk_initialize - bring the SD card into SPI mode and ready for reads and writes
- *
- * Input:  drv = physical drive number (always 0: one SD card)
+ * Input:  drv = the drive number (always 0: one SD card)
  * Output: 0 = the card is ready, STA_NOINIT = the card did not start
  *
  * 2.2.0: nothing on the board ever resets the SD card (not the reset button, not REBOOT, not a debug-port release),
@@ -480,7 +439,7 @@ unsigned char new_disk_initialize (
       SD0_CardType = ty;
       s = ty ? 0 : STA_NOINIT;
       g_sdc_status = s;
-      g_sdc_error = s ? 1 : 0;  /* 2.2.0: sdc_init_n() reads this; it was never set, so a failed start counted as OK */
+      g_sdc_error = s ? 1 : 0;  /* 2.2.0: sdc_init() reads this; it was never set, so a failed start counted as OK */
       SD0_deselect();
 
         if (s) {
@@ -496,10 +455,12 @@ unsigned char new_disk_initialize (
 
 
 
-/*-----------------------------------------------------------------------*/
-/* Read Sector(s)                                                        */
-/*-----------------------------------------------------------------------*/
-
+/*
+ * new_disk_read - read sectors with the SPI controller only. Not used: sdc_read_once does the
+ * reading (with the block engine when there is one).
+ * Input:  drv = 0; sector = the first sector; count = how many
+ * Output: RES_OK or RES_ERROR; buff = the data
+ */
 unsigned char new_disk_read (unsigned char drv, unsigned char *buff, unsigned long sector, unsigned short count ) {
     unsigned char cmd;
     unsigned long sect = (unsigned long)sector;
@@ -529,15 +490,12 @@ unsigned char new_disk_read (unsigned char drv, unsigned char *buff, unsigned lo
   return count ? RES_ERROR : RES_OK;
 }
 
-/*-----------------------------------------------------------------------*/
-/* Write Sector(s)                                                       */
-/*-----------------------------------------------------------------------*/
-//DRESULT disk_write (
-//  BYTE drv,           /* Physical drive nmuber (0) */
-//  const BYTE *buff,   /* Pointer to the data to be written */
-//  LBA_t sector,       /* Start sector number (LBA) */
-//  UINT count          /* Sector count (1..128) */
-//)
+/*
+ * new_disk_write - write sectors with the SPI controller only. Not used: sdc_write_once does the
+ * writing.
+ * Input:  drv = 0; buff = the data; sector = the first sector; count = how many
+ * Output: RES_OK or RES_ERROR
+ */
 unsigned char new_disk_write ( unsigned char drv, const unsigned char *buff, unsigned long sector, unsigned int count ) {
     unsigned long sect = (unsigned long)sector;
 
@@ -566,46 +524,30 @@ unsigned char new_disk_write ( unsigned char drv, const unsigned char *buff, uns
 }
 
 
-// Will implement later
-/*
-DWORD get_fattime (void)
-{
-    time_t t;
-    struct tm *stm;
-
-
-    t = time(0);
-    stm = localtime(&t);
-
-    return (DWORD)(stm->tm_year - 80) << 25 |
-           (DWORD)(stm->tm_mon + 1) << 21 |
-           (DWORD)stm->tm_mday << 16 |
-           (DWORD)stm->tm_hour << 11 |
-           (DWORD)stm->tm_min << 5 |
-           (DWORD)stm->tm_sec >> 1;
-}
-*/
 
 /*
- * Handle insertion of an SD card
+ * sdc_handler - interrupt: a card was put in; it must be started again before use
+ * Input:  none
+ * Output: none
  */
 void sdc_handler() {
-    /* Very simple... just flag it as uninitialized */
     g_sdc_status = SDC_STAT_NOINIT;
 }
-//
-// Attempt to reset the SD controller
-// Stefany Note, March 18th, 2024:
-// Now that it is completely Controled in Software through SPI there is no core to reset
+/*
+ * sdc_reset - nothing to do: since the SPI controller (2024) there is no controller core to
+ * reset. Not called.
+ * Input:  none
+ * Output: none
+ */
 void sdc_reset() {
     short delay;
     TRACE("sdc_reset");
 }
-//
-// Return true if there is an SD card in the slot
-//
-// When no Card Inserted, the bit ought to be 1
-// When a card is present the bit ought to be 0
+/*
+ * sdc_detected - is there a card in the slot? (the switch reads 0 when there is)
+ * Input:  none
+ * Output: 1 or 0
+ */
 short sdc_detected() {
     TRACE("sdc_detected()");
     if (( *GABE_SDC_REG & GABE_SDC_PRESENT ) == 0 )
@@ -614,62 +556,54 @@ short sdc_detected() {
         return (0);
 
 }
-//
-// Return true if there is an SD card is protected
-//
+/*
+ * sdc_protected - is the card's write-protect switch on?
+ * Input:  none
+ * Output: 1 or 0
+ */
 short sdc_protected() {
     TRACE("sdc_protected()");
     return (*GABE_SDC_REG & GABE_SDC_WPROT) == GABE_SDC_WPROT;
 }
-//
-// Turn the SDC LED on or off
-//
-// Inputs:
-//  is_on = if 0, turn the LED off, otherwise turn the LED on
-//
+/*
+ * sdc_set_led - the SD card LED on or off (not called: the read and write code use ind_set)
+ * Input:  is_on = 0 for off, else on
+ * Output: none
+ */
 void sdc_set_led(short is_on) {
     ind_set(IND_SDC, is_on);
 }
 
-short sdc_init_n() {
+short sdc_init() {
     TRACE("sdc_init");
 
-    // Check for presence of the card
     if (!sdc_detected()) {
-        // SDC_DETECTED is active 0... 1 means there is no card
         g_sdc_status = SDC_STAT_NOINIT;
         return DEV_NOMEDIA;
     }
-    new_disk_initialize( 0x00 ); // One SDCard in the system, so Device is 0
-                            // The disk init directly sets the g_sdc_error (2.2.0: it really does now)
+    new_disk_initialize( 0x00 );    /* sets g_sdc_error (2.2.0: it really does now) */
 
-    if ( g_sdc_error ) { // if g_sdc_error == 1 - STA_NOINIT
+    if ( g_sdc_error ) {
         logmsg(LOG_ERROR, "sdc_init: DEV_CANNOT_INIT");
         return DEV_CANNOT_INIT;
     }
-    else {  // if g_sdc_error == 0 == Success
+    else {
         logmsg(LOG_INFO, "sdc_init: SUCCESS");
         return 0;
     }
 }
 
 
-//
-// Read a block from the SDC
-//
-// Inputs:
-//  lba = the logical block address of the block to read
-//  buffer = the buffer into which to copy the block data
-//  size = the size of the buffer.
-//
-// Returns:
-//  number of bytes read, any negative number is an error code
-//
+/*
+ * sdc_read_once - read sectors, one try
+ * Input:  lba = the first sector; size = bytes (a multiple of 512)
+ * Output: size, or a negative error (DEV_NOMEDIA, DEV_CANNOT_READ, ...); buffer = the data
+ */
 static short sdc_read_once(long lba, unsigned char * buffer, short size) {
     unsigned char status;
     unsigned char cmd;
     unsigned long sect = (unsigned long)lba;
-    unsigned short Count = size >> 9;   // Count is the number of packet of 512bytes
+    unsigned short Count = size >> 9;   /* sectors */
 
     /* 2.0.15: without the block engine, one sector per command (CMD18 was slower here: 96 vs 128 KB/s) */
     if (!g_sdc_blk && Count > 1) {
@@ -683,9 +617,7 @@ static short sdc_read_once(long lba, unsigned char * buffer, short size) {
 
     TRACE3("sdc_read(%ld,%p,%d)", sect, buffer, (int)size);
 
-    // Check for presence of the card
     if (!sdc_detected()) {
-        // SDC_DETECTED is active 0... 1 means there is no card
         g_sdc_status = SDC_STAT_NOINIT;
         TRACE("sdc_read: DEV_NOMEDIA");
         return DEV_NOMEDIA;
@@ -705,7 +637,6 @@ static short sdc_read_once(long lba, unsigned char * buffer, short size) {
     log_num(LOG_INFO, "SDC_READ <--- Size Before = ", size);
     log_num(LOG_INFO, "SDC_READ <--- Sector Before = ", sect);
 
-    //cmd = size > 1 ? CMD18 : CMD17;           /*  READ_MULTIPLE_BLOCK : READ_SINGLE_BLOCK */
     cmd = Count > 1 ? CMD18 : CMD17;            /*  READ_MULTIPLE_BLOCK : READ_SINGLE_BLOCK */
 
     log_num(LOG_INFO, "SDC_DISK_READ <--- Command:", (unsigned char)cmd);
@@ -746,19 +677,9 @@ static short sdc_read_once(long lba, unsigned char * buffer, short size) {
     status = Count ? RES_ERROR : RES_OK;
 
     ind_set(IND_SDC, IND_OFF);
-// By this point, the indeed has been executed, so we can turn off LED
-// possible values for Status
-/*  RES_OK = 0,     0: Successful */
-/*  RES_ERROR,      1: R/W Error */
-/*  RES_WRPRT,      2: Write Protected */
-/*  RES_NOTRDY      3: Not Ready */
-/*  RES_PARERR      4: Invalid Parameter */
     log_num(LOG_INFO, "SDC_READ <--- Status = ", status);
     switch ( status ) {
         case RES_OK:
-            // Success: return the byte count
-            // With the old controller the Count was sent back because it was starting from 0
-            // in the new code the Count is actually decremented in the read routine, so I will just report the original Size
             TRACE1("sdc_read: returning %d", size);
             return size;
         break;
@@ -770,30 +691,23 @@ static short sdc_read_once(long lba, unsigned char * buffer, short size) {
 
         case RES_NOTRDY:
             TRACE("sdc_read: DEV_NOMEDIA");
-            return DEV_NOMEDIA; // No specific error for not readyu
+            return DEV_NOMEDIA;     /* there is no error for "not ready" */
         break;
 
-        // Honestly the code ought to never reach that point
         default:
             return ERR_GENERAL;
         break;
     }
 }
-//
-// Write a block to the SDC
-//
-// Inputs:
-//  lba = the TRACEical block address of the block to write
-//  buffer = the buffer containing the data to write
-//  size = the size of the buffer.
-//
-// Returns:
-//  number of bytes written, any negative number is an error code
-//
+/*
+ * sdc_write_once - write sectors, one try
+ * Input:  lba = the first sector; buffer = the data; size = bytes (a multiple of 512)
+ * Output: size, or a negative error (DEV_NOMEDIA, DEV_CANNOT_WRITE, ...)
+ */
 static short sdc_write_once(long lba, const unsigned char * buffer, short size) {
     unsigned char status;
     unsigned long sect = (unsigned long)lba;
-    unsigned short count = size >> 9;   // Count is the number of packet of 512bytes
+    unsigned short count = size >> 9;   /* sectors */
     /* 2.0.15: without the block engine, one sector per command (as before) */
     if (!g_sdc_blk && count > 1) {
         unsigned short k;
@@ -806,10 +720,7 @@ static short sdc_write_once(long lba, const unsigned char * buffer, short size) 
 
     TRACE("sdc_write");
 
-    // Check for presence of the card
-
     if (!sdc_detected()) {
-        // SDC_DETECTED is active 0... 1 means there is no card
         g_sdc_status = SDC_STAT_NOINIT;
         return DEV_NOMEDIA;
     }
@@ -858,19 +769,8 @@ static short sdc_write_once(long lba, const unsigned char * buffer, short size) 
 
     ind_set(IND_SDC, IND_OFF);
 
-// By this point, the indeed has been executed, so we can turn off LED
-// possible values for Status
-/*  RES_OK = 0,     0: Successful */
-/*  RES_ERROR,      1: R/W Error */
-/*  RES_WRPRT,      2: Write Protected */
-/*  RES_NOTRDY      3: Not Ready */
-/*  RES_PARERR      4: Invalid Parameter */
-
     switch ( status ) {
         case RES_OK:
-            // Success: return the byte count
-            // With the old controller the Count was sent back because it was starting from 0
-            // in the new code the Count is actually decremented in the read routine, so I will just report the original Size
             TRACE1("sdc_write: returning %d", size);
             return size;
         break;
@@ -882,27 +782,20 @@ static short sdc_write_once(long lba, const unsigned char * buffer, short size) 
 
         case RES_NOTRDY:
             TRACE("sdc_write: DEV_NOMEDIA");
-            return DEV_NOMEDIA; // No specific error for not readyu
+            return DEV_NOMEDIA;     /* there is no error for "not ready" */
         break;
 
-        // Honestly the code ought to never reach that point
         default:
             return ERR_GENERAL;
         break;
     }
 }
 
-/*
- * sdc_read_n - read sectors from the SD card, starting the card again when a read fails
- *
- * Input:  lba = first sector, buffer = where the data goes, size = number of bytes (a multiple of 512)
- * Output: size when all is read, or a negative error code (DEV_NOMEDIA, DEV_CANNOT_READ, ...)
- *
- * 2.2.0: a read that fails is tried again after a full card start (new_disk_initialize), three tries in all, as
+/* 2.2.0: a read that fails is tried again after a full card start (new_disk_initialize), three tries in all, as
  * lvboot does. Before, one failed start (for example after a warm reset) left the card unusable until the next
  * power-on: every read failed and the MCP reported "low level disk error".
  */
-short sdc_read_n(long lba, unsigned char * buffer, short size) {
+short sdc_read(long lba, unsigned char * buffer, short size) {
     short r = DEV_CANNOT_READ;
     short t;
     for (t = 0; t < 3; t++) {
@@ -913,15 +806,9 @@ short sdc_read_n(long lba, unsigned char * buffer, short size) {
     return r;
 }
 
-/*
- * sdc_write_n - write sectors to the SD card, starting the card again when a write fails
- *
- * Input:  lba = first sector, buffer = the data, size = number of bytes (a multiple of 512)
- * Output: size when all is written, or a negative error code (DEV_NOMEDIA, DEV_CANNOT_WRITE, ...)
- *
- * 2.2.0: as sdc_read_n. Writing the same sectors again is harmless: they get the same data.
+/* 2.2.0: sdc_write tries again as sdc_read does. Writing the same sectors again is harmless: they get the same data.
  */
-short sdc_write_n(long lba, const unsigned char * buffer, short size) {
+short sdc_write(long lba, const unsigned char * buffer, short size) {
     short r = DEV_CANNOT_WRITE;
     short t;
     for (t = 0; t < 3; t++) {
@@ -932,96 +819,61 @@ short sdc_write_n(long lba, const unsigned char * buffer, short size) {
     return r;
 }
 
-//
-// Return the status of the SDC
-//
-// Returns:
-//  the status of the device
-//
-short sdc_status_n() {
+short sdc_status() {
     short status = g_sdc_status;
     logmsg(LOG_DEBUG, "SDC_STATUS");
     TRACE1("sdc_status, status=0x%x",(int)status);
 
     if (sdc_detected()) {
-        // Add the PRESENT flag, if the card is inserted
         status |= SDC_STAT_PRESENT;
     }
 
     if (sdc_protected()) {
-        // Add the PROTECTED flag, if the card is write-protected
         status |= SDC_STAT_PROTECTED;
     }
 
     TRACE1("sdc_status: %x", (short)status);
     return status;
 }
-//
-// Return any error code of the SDC
-//
-// Returns:
-//  the error code of the device
-//
-short sdc_error_n() {
+short sdc_error() {
     return g_sdc_error;
 }
 
-//
-// Ensure that any pending writes to teh device have been completed
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
-short sdc_flush_n() {
-    return 0;           // We don't buffer writes... always return success
+short sdc_flush() {
+    return 0;
 }
 
-//
-// Return the count of sectors in this SD card
-//
+/*
+ * sdc_sector_count - not made: returns a fixed 1000, and nothing calls it (sdc_ioctrl reads
+ * the real count from the card)
+ * Input:  none
+ * Output: 1000
+ */
 short sdc_sector_count() {
-    // TODO: implement this!
     return 1000;
 }
 
+/* sdc_ioctrl commands: FatFS's own ioctl numbers (fatfs/mcp_diskio.c passes them on) */
 #define SDC_GET_SECTOR_COUNT 1
 #define SDC_GET_SECTOR_SIZE 2
 #define SDC_GET_BLOCK_SIZE 3
 
-
-//
-// Issue a control command to the device
-//
-// Inputs:
-//  command = the number of the command to send
-//  buffer = pointer to bytes of additional data for the command
-//  size = the size of the buffer
-//
-// Returns:
-//  0 on success, any negative number is an error code
-//
-
-
-short sdc_ioctrl_n(short command, unsigned char * buffer, short size) {
+short sdc_ioctrl(short command, unsigned char * buffer, short size) {
     unsigned char res;
     unsigned char n, csd[16];
     unsigned long cs;
     unsigned short *p_word;
 
-//  if (disk_status(0) & STA_NOINIT)
-//      return RES_NOTRDY;  /* Check if card is in the socket */
     logmsg(LOG_ERROR, "SDC_IOCONTROL <--- About to Pull Information");
     res = RES_ERROR;
     switch (command) {
 
-        // 0
-        case CTRL_SYNC :        /* Make sure that no pending write process */
+        case CTRL_SYNC :        /* Wait until the card has finished writing */
             if (SD0_select())
             res = RES_OK;
             break;
 
-        // 1
-        case SDC_GET_SECTOR_COUNT : /* Get number of sectors on the disk (DWORD) */
+        case SDC_GET_SECTOR_COUNT : /* The number of sectors, from the card's CSD register */
             if ((SD0_Tx_cmd(CMD9, 0) == 0) && SD0_Rx_datablock(csd, 16)) {
                 if ((csd[0] >> 6) == 1) {   /* SDC ver 2.00 */
                     cs = csd[9] + ((unsigned short)csd[8] << 8) + ((unsigned long)(csd[7] & 63) << 16) + 1;
@@ -1037,13 +889,11 @@ short sdc_ioctrl_n(short command, unsigned char * buffer, short size) {
         break;
 
         case SDC_GET_SECTOR_SIZE:
-            // Return the size of a sector... always 512
             p_word = (unsigned short *)buffer;
             *p_word = SDC_SECTOR_SIZE;
         break;
 
-        //  Block Size
-        case GET_BLOCK_SIZE :   /* Get erase block size in unit of sector (DWORD) */
+        case GET_BLOCK_SIZE :   /* The erase block size in sectors (a fixed guess: 128) */
             *(unsigned long*)buffer = 128;
             res = RES_OK;
             break;
@@ -1055,28 +905,24 @@ short sdc_ioctrl_n(short command, unsigned char * buffer, short size) {
     return res;
 }
 
-//
-// Install the SDC driver
-//
-short sdc_install_n() {
-    t_dev_block dev;                    // bdev_register copies the data, so we'll allocate this on the stack
+short sdc_install() {
+    t_dev_block dev;                    /* bdev_register copies it */
 
     TRACE("sdc_install");
 
-    /* Install an interrupt handler to catch insertion of a card */
+    /* A card put in must be started again */
     int_register(INT_SDC_INS, sdc_handler);
     int_enable(INT_SDC_INS);
 
-    //sdc_reset(); - No Need for any reset here... Everything is now SPI and software control, no hardwire controller
 
     dev.number = BDEV_SDC;
     dev.name = "SDC";
-    dev.init = sdc_init_n;
-    dev.read = sdc_read_n;
-    dev.write = sdc_write_n;
-    dev.flush = sdc_flush_n;
-    dev.status = sdc_status_n;
-    dev.ioctrl = sdc_ioctrl_n;
+    dev.init = sdc_init;
+    dev.read = sdc_read;
+    dev.write = sdc_write;
+    dev.flush = sdc_flush;
+    dev.status = sdc_status;
+    dev.ioctrl = sdc_ioctrl;
 
     return bdev_register(&dev);
 }

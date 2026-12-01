@@ -1,6 +1,6 @@
 /*
  * sd_g1.c - Gen1 LVGL boot loader: the front SD card (/sd in the MCP) through G1_SDC, for FatFs (2026-11-06; from the
- * A2560Me loader's sd2.c and the Gen1 MCP's sdc_new.c).
+ * A2560Me loader's sd2.c and the Gen1 MCP's dev/sdc.c).
  *
  * Byte interface: a write to SD_DATA shifts one byte out and one in (BUSY = SD_CTRL bit 7); bit 0 = chip select, bit 1 =
  * slow clock for the initialisation. Commands, answers and writes go through it (standard SD SPI: CMD0, CMD8, ACMD41,

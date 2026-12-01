@@ -1,5 +1,7 @@
 /**
- * Definitions support low level FDC device driver
+ * @file fdc.c
+ *
+ * The floppy drive driver: see fdc.h.
  */
 
 #include "features.h"
@@ -21,19 +23,12 @@
 #include "rtc_reg.h"
 #include "syscalls.h"
 
-/*
- * Constants
- */
-
 const long fdc_motor_wait = 18;         /* The number of jiffies to wait for the motor to spin up: 300ms */
-const long fdc_motor_timeout = 300;     /* The number of jiffies to let the motor spin without activity: 30 seconds */
+const long fdc_motor_timeout = 300;     /* The number of jiffies to let the motor spin without activity: 5 seconds */
 const long fdc_seek_timeout = 180;      /* 3s timeout for the head to seek */
 const long fdc_timeout = 120;           /* The number of jiffies to allow for basic wait loops */
 
-/*
- * Types
- */
-
+/* The controller's command codes */
 enum fdc_command_code {
     FDC_CMD_READ_TRACK = 2,
     FDC_CMD_SPECIFY = 3,
@@ -53,20 +48,14 @@ enum fdc_command_code {
     FDC_CMD_CONFIGURE = 19
 };
 
-/*
- * Enumeration of direction codes for an FDC command transaction
- */
+/* Which way a command moves data (t_fdc_trans.direction) */
 enum fdc_trans_direction {
     FDC_TRANS_NONE = 0,                     /* No data is transferred */
     FDC_TRANS_WRITE,                        /* We are writing to the drive */
     FDC_TRANS_READ                          /* We are reading from the drive */
 };
 
-/*
- * Device variables
- */
-
-short g_fdc_stat = FDC_STAT_NOINIT;
+short g_fdc_stat = FDC_STAT_NOINIT;        /* FDC_STAT_xxx (fdc_status) */
 static long fdc_motor_off_time = 0;         /* The time (in jiffies) when the motor should turn off */
 static short fdc_heads_per_cylinder = 2;    /* How many heads are supported? */
 static short fdc_sectors_per_track = 18;    /* How many sectors per track */
@@ -74,20 +63,12 @@ static short fdc_cylinders = 80;            /* How many cylinders */
 static short fdc_bytes_per_sector = 512;    /* How many bytes are in a sector */
 static short fdc_use_dma = 0;               /* If 0: used polled I/O, if anything else, use DMA */
 
-/**
- * Check the current jiffy count and turn off the motor if we've reached the time the motor should be turned off
- * This time gets reset every time we ask for the motor to be turned on
- */
 extern void fdc_motor_watchdog();
 
 /*
- * Convert a logical block address to cylinder-head-sector addressing
- *
- * Inputs:
- * lba = the logical block address
- * cylinder = pointer to the integer in which to store the cylinder number
- * head = pointer to the integer in which to store the head number
- * sector = pointer to the integer in which to store the sector number
+ * lba_2_chs - the cylinder, head and sector of a sector number
+ * Input:  lba = the sector number
+ * Output: cylinder, head, sector = where it is on the disk (sectors count from 1)
  */
 void lba_2_chs(unsigned long lba, unsigned char * cylinder, unsigned char * head, unsigned char * sector) {
     *cylinder = (unsigned char)(lba / (fdc_heads_per_cylinder * fdc_sectors_per_track));
@@ -95,31 +76,28 @@ void lba_2_chs(unsigned long lba, unsigned char * cylinder, unsigned char * head
     *sector = (unsigned char)((lba % fdc_sectors_per_track) + 1);
 }
 
-/**
- * Set whether to use DMA or polled I/O for exchanging data
- *
- * @param dma 0 for polled I/O, anything else for DMA
- */
 void fdc_set_dma(short dma) {
     fdc_use_dma = dma;
 }
 
-/**
- * Flag that the disk has changed
+/*
+ * fdc_media_change - mark the disk as changed: it must be started again before use
+ * Input:  none
+ * Output: none
  */
 void fdc_media_change() {
-    // Indicate that the disk has changed
     g_fdc_stat = FDC_STAT_NOINIT;
 }
 
-/**
- * Check to see if the media has changed
- * If so, recalibrate the drive and flag the change
+/*
+ * fdc_media_check_change - was the disk changed? (the controller's disk-change line) If so,
+ * step the heads to clear the line, and mark the disk as changed.
+ * Input:  none
+ * Output: true if it was changed
  */
 bool fdc_media_check_change() {
-    // Check for the a disk change
     if (*FDC_DIR & 0x80) {
-        // The disk has changed... recalibrate and set that it's changed
+        /* Stepping the heads clears the controller's disk-change line */
         fdc_recalibrate();
         fdc_seek(1);
         g_fdc_stat = FDC_STAT_NOINIT;
@@ -129,10 +107,9 @@ bool fdc_media_check_change() {
 }
 
 /*
- * Wait for the FDC to ready
- *
- * Returns:
- * 0 on success, DEV_TIMEOUT on timeout
+ * fdc_wait_rqm - wait until the controller is ready for a byte (MSR: RQM)
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
  */
 short fdc_wait_rqm() {
     long target_time = timers_jiffies() + fdc_timeout;
@@ -155,10 +132,9 @@ short fdc_wait_rqm() {
 }
 
 /*
- * Wait for the FDC to not be busy working on a command
- *
- * Returns:
- * 0 on success, DEV_TIMEOUT on timeout
+ * fdc_wait_while_busy - wait until the controller is not busy with a command
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
  */
 short fdc_wait_while_busy() {
     long target_time = timers_jiffies() + fdc_timeout;
@@ -181,12 +157,10 @@ short fdc_wait_while_busy() {
     }
 }
 
-
 /*
- * Wait for the FDC to be ready for the CPU to send data
- *
- * Returns:
- * 0 on success, DEV_TIMEOUT on timeout
+ * fdc_wait_write - wait until the controller takes a byte from the CPU
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
  */
 short fdc_wait_write() {
     long target_time = timers_jiffies() + fdc_timeout;
@@ -210,10 +184,9 @@ short fdc_wait_write() {
 }
 
 /*
- * Wait for the FDC to be ready for the CPU to read data
- *
- * Returns:
- * 0 on success, DEV_TIMEOUT on timeout
+ * fdc_wait_read - wait until the controller has a byte for the CPU
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
  */
 short fdc_wait_read() {
     long target_time = timers_jiffies() + fdc_timeout;
@@ -236,19 +209,20 @@ short fdc_wait_read() {
     }
 }
 
+/*
+ * fdc_delay - wait a number of jiffies
+ * Input:  jiffies = how long (1/60 s each)
+ * Output: none
+ */
 void fdc_delay(int jiffies) {
     unsigned long target_jiffies = timers_jiffies() + jiffies;
     while (target_jiffies > timers_jiffies()) ;
 }
 
 /*
- * Get a byte from the floppy drive controller FIFO
- *
- * Inputs:
- * ptr = pointer to the byte position to fill
- *
- * Returns:
- * 0 on success, negative number is an error
+ * fdc_in - read a byte from the controller's FIFO
+ * Input:  ptr = where to put it
+ * Output: 0, or a negative error
  */
 short fdc_in(unsigned char *ptr) {
     long target_ticks = timers_jiffies() + fdc_timeout;
@@ -263,13 +237,9 @@ short fdc_in(unsigned char *ptr) {
 }
 
 /*
- * Put a byte to the floppy drive controller FIFO
- *
- * Inputs:
- * x = the value to put
- *
- * Returns:
- * 0 on success, negative number is an error
+ * fdc_out - write a byte to the controller's FIFO
+ * Input:  x = the byte
+ * Output: 0, or a negative error
  */
 short fdc_out(unsigned char x) {
     long target_ticks = timers_jiffies() + fdc_timeout;
@@ -284,7 +254,10 @@ short fdc_out(unsigned char x) {
 }
 
 /*
- * Spin up the drive's spindle motor
+ * fdc_motor_on - start the motor (if it is off) and wait until it is up to speed; the watchdog
+ * switches it off again after fdc_motor_timeout without use
+ * Input:  none
+ * Output: 0, or a negative error
  */
 short fdc_motor_on() {
     TRACE("fdc_motor_on");
@@ -317,11 +290,8 @@ short fdc_motor_on() {
     fdc_motor_off_time = timers_jiffies() + fdc_motor_timeout;
 
     if (needs_handler) {
-        // Register the FDC motor watchdog to monitor for motor timeout
         rtc_register_periodic(RTC_RATE_500ms, fdc_motor_watchdog);
     }
-
-    // /* Flag that the motor is on */
 
     ind_set(IND_FDC, IND_ON);
 
@@ -329,35 +299,35 @@ short fdc_motor_on() {
 }
 
 /*
- * Spin down the drive's spindle motor
+ * fdc_motor_off - stop the motor
+ * Input:  none
+ * Output: none
  */
 void fdc_motor_off() {
     TRACE("fdc_motor_off");
 
     if ((*FDC_DOR & FDC_DOR_MOT0) == FDC_DOR_MOT0) {
-        /* Motor is not on... turn it off without DMA or RESET */
+        /* Motor off; keep the controller out of reset */
         *FDC_DOR = FDC_DOR_NRESET;
 
         if (fdc_wait_rqm()) {
-            /* Got a timeout after trying to turn on the motor */
             return;
         }
     }
 
-    // /* Flag that the motor is off */
-
-    // Reset the motor off time to 0, so we know we need to reinstall the watchdog later
+    /* 0: the next fdc_motor_on registers the watchdog again */
     fdc_motor_off_time = 0;
 
-    // Remove the FDC motor watchdog
     rtc_register_periodic(0, 0);
 
     ind_set(IND_FDC, IND_OFF);
 }
 
-/**
- * Check the current jiffy count and turn off the motor if we've reached the time the motor should be turned off
- * This time gets reset every time we ask for the motor to be turned on
+/*
+ * fdc_motor_watchdog - (every 0.5 s, from the real-time clock) switch the motor off when its
+ * time is up; every fdc_motor_on starts that time again
+ * Input:  none
+ * Output: none
  */
 void fdc_motor_watchdog() {
     unsigned char flags = *RTC_FLAGS;
@@ -367,14 +337,10 @@ void fdc_motor_watchdog() {
 }
 
 /*
- * Issue the SENSE INTERRUPT command
- *
- * Inputs:
- * st0 = pointer to the ST0 location
- * pcn = pointer to the Present Cylinder Number location
- *
- * Returns:
- * 0 on success, DEV_TIMEOUT on timeout
+ * fdc_sense_interrupt_status - the controller's SENSE INTERRUPT command (after a seek or
+ * recalibrate)
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT; st0 = status register 0; pcn = the cylinder the heads are on
  */
 short fdc_sense_interrupt_status(unsigned char *st0, unsigned char *pcn) {
     TRACE("fdc_sense_interrupt_status");
@@ -433,12 +399,9 @@ short fdc_sense_interrupt_status(unsigned char *st0, unsigned char *pcn) {
 }
 
 /*
- * Issue the SPECIFY command
- *
- * Inputs:
- *
- * Returns:
- * 0 on success, DEV_TIMEOUT on timeout
+ * fdc_specify - the controller's SPECIFY command (the drive's step and head timings)
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
  */
 short fdc_specify() {
     TRACE("fdc_specify");
@@ -487,12 +450,9 @@ short fdc_specify() {
 }
 
 /*
- * Issue the CONFIGURE command
- *
- * Inputs:
- *
- * Returns:
- * 0 on success, DEV_TIMEOUT on timeout
+ * fdc_configure - the controller's CONFIGURE command
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT
  */
 short fdc_configure() {
     TRACE("fdc_configure");
@@ -543,13 +503,9 @@ short fdc_configure() {
 }
 
 /*
- * Issue the VERSION command
- *
- * Inputs:
- * version = pointer to the byte to hold the version
- *
- * Returns:
- * 0 on success, DEV_TIMEOUT on timeout
+ * fdc_version - the controller's VERSION command
+ * Input:  none
+ * Output: 0, or DEV_TIMEOUT; version = the answer
  */
 short fdc_version(unsigned char *version) {
     TRACE("fdc_version");
@@ -582,7 +538,9 @@ short fdc_version(unsigned char *version) {
 }
 
 /*
- * Reset the FDC
+ * fdc_reset - reset the controller and set it up again (SPECIFY, CONFIGURE)
+ * Input:  none
+ * Output: 0, or a negative error
  */
 short fdc_reset() {
     unsigned char st0;
@@ -656,7 +614,9 @@ short fdc_reset() {
 }
 
 /*
- * Send a human-readable version of the transaction to the log
+ * fdc_log_transaction - write a command and its results to the log (debugging)
+ * Input:  trans = the command
+ * Output: none
  */
 void fdc_log_transaction(p_fdc_trans trans) {
     char buffer[160];
@@ -672,18 +632,9 @@ void fdc_log_transaction(p_fdc_trans trans) {
 }
 
 /*
- * Issue a command to the floppy drive controller using DMA
- *
- * This routine supports transactions with variable number of parameters and results
- * It can also support commands with an execution phase (read or write) and those
- * without an exectution phase.
- *
- * Inputs:
- * transaction = a pointer to an s_fdc_trans structure, containing the information
- *               needed for the transaction
- *
- * Returns:
- * 0 on success, negative number on error
+ * fdc_command_dma - run one controller command, moving its data (if any) by DMA
+ * Input:  transaction = the command, its parameters, the data and the results expected
+ * Output: 0, or a negative error; transaction->results = what the controller sent back
  */
 short fdc_command_dma(p_fdc_trans transaction) {
     volatile unsigned char * fdc_dma_buffer = (unsigned char *)0xFEC02400;
@@ -762,18 +713,9 @@ short fdc_command_dma(p_fdc_trans transaction) {
 }
 
 /*
- * Issue a command to the floppy drive controller
- *
- * This routine supports transactions with variable number of parameters and results
- * It can also support commands with an execution phase (read or write) and those
- * without an exectution phase.
- *
- * Inputs:
- * transaction = a pointer to an s_fdc_trans structure, containing the information
- *               needed for the transaction
- *
- * Returns:
- * 0 on success, negative number on error
+ * fdc_command - run one controller command, moving its data (if any) by polling
+ * Input:  transaction = the command, its parameters, the data and the results expected
+ * Output: 0, or a negative error; transaction->results = what the controller sent back
  */
 short fdc_command(p_fdc_trans transaction) {
     short abort = 0;
@@ -853,9 +795,6 @@ short fdc_command(p_fdc_trans transaction) {
     return result;
 }
 
-/*
- * Move the read/write head to the indicated cylinder
- */
 short fdc_seek(unsigned char cylinder) {
     long target_jiffies;
     t_fdc_trans trans;
@@ -908,9 +847,6 @@ short fdc_seek(unsigned char cylinder) {
     }
 }
 
-/*
- * Recalibrate the read/write head
- */
 short fdc_recalibrate() {
     long target_jiffies;
     t_fdc_trans trans;
@@ -963,10 +899,9 @@ short fdc_recalibrate() {
 }
 
 /*
- * Recalibrate the read/write head
- *
- * Returns:
- * status code (ST3) if positive, error code if negative
+ * fdc_sense_status - the controller's SENSE DRIVE STATUS command
+ * Input:  none
+ * Output: status register 3 (0 or more), or a negative error
  */
 short fdc_sense_status() {
     long target_jiffies;
@@ -1019,17 +954,6 @@ extern ASMCALL short fdc_cmd_asm(short cmd, short argc, uint8_t * argv, uint8_t 
                          short resultc, uint8_t * results);
 #endif
 
-/*
- * Read a block from the FDC
- *
- * Inputs:
- *  lba = the logical block address of the block to read
- *  buffer = the buffer into which to copy the block data
- *  size = the size of the buffer.
- *
- * Returns:
- *  number of bytes read, any negative number is an error code
- */
 short fdc_read(long lba, unsigned char * buffer, short size) {
     t_fdc_trans trans;
     unsigned char head, cylinder, sector;
@@ -1040,7 +964,6 @@ short fdc_read(long lba, unsigned char * buffer, short size) {
 
     lba_2_chs((unsigned long)lba, &cylinder, &head, &sector);
 
-    // Signal that we need the motor on and check if the media has changed
     fdc_motor_on();
     fdc_media_check_change();
 
@@ -1089,17 +1012,6 @@ short fdc_read(long lba, unsigned char * buffer, short size) {
     return DEV_CANNOT_READ;
 }
 
-/*
- * Write a block to the FDC
- *
- * Inputs:
- *  lba = the logical block address of the block to write
- *  buffer = the buffer containing the data to write
- *  size = the size of the buffer.
- *
- * Returns:
- *  number of bytes written, any negative number is an error code
- */
 short fdc_write(long lba, const unsigned char * buffer, short size) {
     t_fdc_trans trans;
     unsigned char head, cylinder, sector;
@@ -1110,7 +1022,6 @@ short fdc_write(long lba, const unsigned char * buffer, short size) {
 
     lba_2_chs((unsigned long)lba, &cylinder, &head, &sector);
 
-    // Signal that we need the motor on and check if the media has changed
     fdc_motor_on();
     fdc_media_check_change();
 
@@ -1165,60 +1076,28 @@ short fdc_write(long lba, const unsigned char * buffer, short size) {
     return DEV_CANNOT_WRITE;
 }
 
-/*
- * Return the status of the FDC
- *
- * Returns:
- *  the status of the device
- */
 short fdc_status() {
     return g_fdc_stat;
 }
 
-/*
- * Return any error code of the FDC
- *
- * Returns:
- *  the error code of the device
- */
 short fdc_error() {
     return 0;
 }
 
-/*
- * Ensure that any pending writes to teh device have been completed
- *
- * Returns:
- *  0 on success, any negative number is an error code
- */
 short fdc_flush() {
     return 0;
 }
 
-/*
- * Issue a control command to the device
- *
- * Inputs:
- *  command = the number of the command to send
- *  buffer = pointer to bytes of additional data for the command
- *  size = the size of the buffer
- *
- * Returns:
- *  0 on success, any negative number is an error code
- */
 short fdc_ioctrl(short command, unsigned char * buffer, short size) {
     switch (command) {
         case FDC_CTRL_MOTOR_ON:
-            // Turn on the spindle motor
             return fdc_motor_on();
 
         case FDC_CTRL_MOTOR_OFF:
-            // Turn off the spindle motor
             fdc_motor_off();
             return 0;
 
         case FDC_CTRL_CHECK_CHANGE:
-            // Check to see if the disk has changed
             fdc_motor_on();
             return fdc_media_check_change();
 
@@ -1227,19 +1106,12 @@ short fdc_ioctrl(short command, unsigned char * buffer, short size) {
     }
 }
 
-/*
- * Initialize the FDC
- *
- * Returns:
- *  0 on success, any negative number is an error code
- */
 short fdc_init() {
     if (fdc_reset() < 0) {
         logmsg(LOG_ERROR, "Unable to reset the FDC");
         return DEV_TIMEOUT;
     }
 
-    // Recalibrate the drive
     if (fdc_recalibrate()) {
         logmsg(LOG_ERROR, "Unable to recalibrate the drive");
         return ERR_GENERAL;
@@ -1248,9 +1120,6 @@ short fdc_init() {
     return 0;
 }
 
-/*
- * Install the FDC driver
- */
 short fdc_install() {
     t_dev_block bdev;
 
