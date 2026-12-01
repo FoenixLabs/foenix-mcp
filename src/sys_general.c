@@ -26,21 +26,21 @@ void sys_get_information(p_sys_info info) {
 
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
 //{ CHIP_SUBVERSION[15:0], CPU_ID ,4'b0000, CPU_SPEED_ID , MACHINE_ID };
-/* 
-localparam 		CPU_SPEED_ID 	= 4'b0010,	// 2 = 25Mhz
-				MACHINE_ID   	= 4'b1011,	// 11 = A2560K
-				CPU_ID       	= 4'b0110;  // 6 = MC68040V
+/*
+localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
+                MACHINE_ID      = 4'b1011,  // 11 = A2560K
+                CPU_ID          = 4'b0110;  // 6 = MC68040V
 */
     gabe_id = *GABE_SUBVER_ID;              //
-    clock_speed = (gabe_id & 0xF0) >> 4;    // 
+    clock_speed = (gabe_id & 0xF0) >> 4;    //
     cpu = (gabe_id & 0xF000) >> 12;         //
 
 #if ( MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X )
     gabe_id_Genx = *GABE_SUB_MODEL_ID;  // diffent register inside the CPLD - not the FPGA - The FPGA will report a reserved code 0101
     machine_id = (gabe_id_Genx & 0x000F);
-#else 
+#else
     machine_id = (gabe_id & 0x0F);
-#endif 
+#endif
 
     info->has_floppy = 1;
     info->has_expansion_card = 0;
@@ -54,12 +54,12 @@ localparam 		CPU_SPEED_ID 	= 4'b0010,	// 2 = 25Mhz
                                         // Now, that doesn't tell us if it is stuffed with audio chip or not
                                         // However, those will tell us about if there is a Floppy or not
                                         // This of course is good also for the A2560X
-    genx_model_id = genx_model_id & GABE_SUB_FF_MASK;  // This isolate 2 bits, 
+    genx_model_id = genx_model_id & GABE_SUB_FF_MASK;  // This isolate 2 bits,
     // 00 = PB
     // 01 = LB
     // 10 = CU
     info->sub_model = genx_model_id;
-#else 
+#else
     info->sub_model = 0;
 #endif
 
@@ -220,11 +220,11 @@ localparam 		CPU_SPEED_ID 	= 4'b0010,	// 2 = 25Mhz
 
         case CPU_MC68EC060:
             info->cpu_name = "MC68EC060";
-            break;   
-            
+            break;
+
         case CPU_MC68060:
             info->cpu_name = "MC68060";
-            break;              
+            break;
 
         default:
             info->cpu_name = "UNKNOWN";
@@ -238,7 +238,7 @@ localparam 		CPU_SPEED_ID 	= 4'b0010,	// 2 = 25Mhz
                 case 1: info->model_name = "GenX32 - LB"; break;
                 case 2: info->model_name = "GenX32 - CUBE"; break;
                 default: info->model_name = "GenX32"; break;
-            }        
+            }
             break;
 
         case MODEL_FOENIX_A2560U_PLUS:

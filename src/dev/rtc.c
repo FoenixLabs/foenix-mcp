@@ -258,7 +258,7 @@ void rtc_handle_int() {
     unsigned char flags;
 
     flags = *RTC_FLAGS; /* Acknowledge the interrupt */
-    
+
     rtc_ticks++;
 
     /* 2.1.0: the network's turn in the background (every 15 ms), and its character in the bar */
@@ -335,7 +335,7 @@ short rtc_register_periodic(short rate, FUNC_V_2_V handler) {
         int_disable(INT_RTC);
         *RTC_RATES = 0;
         *RTC_ENABLES &= ~RTC_PIE;
-        
+
     } else {
         int_register(INT_RTC, handler);
         *RTC_RATES = rate;
@@ -344,7 +344,7 @@ short rtc_register_periodic(short rate, FUNC_V_2_V handler) {
         int_enable(INT_RTC);
     }
 
-	return 0;
+    return 0;
 }
 
 /*

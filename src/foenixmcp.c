@@ -77,7 +77,7 @@ static void os_devices_initialize(void);
 
 void mcp_init(void) {
     hw_initialize();
-	os_devices_initialize();
+    os_devices_initialize();
 }
 
 
@@ -85,8 +85,8 @@ int main(int argc, char * argv[]) {
     short result;
     short i;
 
-	mcp_init();
-	buzzer_off();
+    mcp_init();
+    buzzer_off();
 
     // At this point, we should be able to call into to console to print to the screens
     /* Play the SID test bong on the Gideon SID implementation */
@@ -103,14 +103,14 @@ int main(int argc, char * argv[]) {
        has delay loops that count CPU cycles (LPC reset, SuperIO, PS/2), which would run too fast with
        the instruction cache on. Everything from here on waits with the timers or register reads. */
     cache_enable();
-	
+
 #if MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_A2560K
     // Make sure the command path is set to the default before we get started
     cli_command_set("");
     INFO("Calling boot_screen() <<<<<<<<<<<<<<<<<<<<<");
     // Display the splash screen and wait for user input
     short boot_dev = boot_screen();
-    INFO("RETURNED from boot_screen() <<<<<<<<<<<<<<<<<<<<<");    
+    INFO("RETURNED from boot_screen() <<<<<<<<<<<<<<<<<<<<<");
 TRACE1("Booting from device %d",boot_dev);
     // Start the boot process
     boot_from_bdev(boot_dev);
@@ -120,7 +120,7 @@ TRACE1("Booting from device %d",boot_dev);
 
     /* Infinite loop... TODO: we could STOP the processor. */
     while (1) {
-	};
+    };
 }
 
 
@@ -134,19 +134,19 @@ t_sys_info info;
 static void hw_initialize(void) {
     int i;
     short res;
-	
+
     /* Setup logging early to facilitate troubleshooting. This may require the UART to be
-	 * functional (e.g. if debugging to the serial port) so it may call uart_init. */
+     * functional (e.g. if debugging to the serial port) so it may call uart_init. */
 
 #if HAS_SUPERIO
     UnReset_LPC();      // Bit[8] of GABE Control Register is Controlling the RESET
-    configure_zones(); // This Init used to be done by the FPGA.    
+    configure_zones(); // This Init used to be done by the FPGA.
     superio_init();
 #endif
 
     log_init();
-	/* Fill out the system information */
-	sys_get_information(&info);
+    /* Fill out the system information */
+    sys_get_information(&info);
 
     /* Initialize the memory system: programs may use system RAM up to the top
      * of RAM set here, sys_mem_reserve takes memory from just below it.
@@ -187,13 +187,13 @@ static void hw_initialize(void) {
 
     /* Initialize the timers the MCP uses */
     timers_init();
-	INFO("Timers initialized");
+    INFO("Timers initialized");
 
     /* Initialize the real time clock */
     rtc_init();
-	INFO("Real time clock initialized");
+    INFO("Real time clock initialized");
 
-	/* Mute the PSG */
+    /* Mute the PSG */
     psg_mute_all();
     INFO("PSGs muted");
 
@@ -209,15 +209,15 @@ static void hw_initialize(void) {
     init_codec();
     INFO("CODEC initialized");
 
-	/* PS/2 keyboard and mouse */
-    if ((res = ps2_init())) {        
+    /* PS/2 keyboard and mouse */
+    if ((res = ps2_init())) {
         ERROR1("FAILED: PS/2 keyboard initialization (%d)", res);
     } else {
         INFO("PS/2 keyboard initialized.");
     }
 
 #if MODEL == MODEL_FOENIX_A2560K
-	/* A2560K's special keyboard controller */
+    /* A2560K's special keyboard controller */
     if ((res = kbdmo_init())) {
         ERROR1("FAILED: A2560K built-in keyboard initialization (%d)", res);
     } else {
@@ -226,27 +226,27 @@ static void hw_initialize(void) {
 #endif
 
 
-	/* Initialize the text channels */
+    /* Initialize the text channels */
     txt_init();
 
     /* Enable all interrupts */
     int_enable_all();
     TRACE("Interrupts enabled");
 
-	/* Hide the mouse */
+    /* Hide the mouse */
     mouse_set_visible(0);
 
-	/* Other devices are not directly initialized. They are initialized through their OS "device",
-	 * either eagerly or lazyly (i.e whenever the device opened). */	
+    /* Other devices are not directly initialized. They are initialized through their OS "device",
+     * either eagerly or lazyly (i.e whenever the device opened). */
 }
 
 
 /* Install OS devices */
 static void os_devices_initialize(void) {
-	short res;
+    short res;
 
 #if HAS_PARALLEL_PORT
-	/* Parallel port */
+    /* Parallel port */
     if ((res = lpt_install())) {
         ERROR1("FAILED: LPT installation (%d)", res);
     } else {
@@ -255,7 +255,7 @@ static void os_devices_initialize(void) {
 #endif
 
 #if HAS_MIDI_PORTS
-	/* MIDI ports */
+    /* MIDI ports */
     if ((res = midi_install())) {
         ERROR1("FAILED: MIDI installation (%d)", res);
     } else {
@@ -271,7 +271,7 @@ static void os_devices_initialize(void) {
 
     /* Initialize the variable system */
     var_init();
-	
+
     /* Initialize the text channels: register the driver for the screens, then use txt_init_screen. */
 #if HAS_DUAL_SCREEN
     txt_a2560k_a_install();
@@ -287,7 +287,7 @@ static void os_devices_initialize(void) {
 #else
 #error Cannot identify screen setup
 #endif
-	INFO("Text system initialized...");
+    INFO("Text system initialized...");
 
     cdev_init_system();   // Initialize the channel device system
     INFO("Channel device system ready.");

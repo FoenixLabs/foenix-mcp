@@ -20,13 +20,13 @@ short ind_state_color(short state) {
     switch (state) {
         case IND_ON:
             /* Green for on */
-#if MODEL == MODEL_FOENIX_A2560K            
+#if MODEL == MODEL_FOENIX_A2560K
             return 0x02;
 #elif MODEL == MODEL_FOENIX_GENX
             return 0x05;
 #elif MODEL == MODEL_FOENIX_A2560X
             return 0x06;
-#else            
+#else
             return 0x03;
 #endif
         case IND_ERROR:
@@ -66,7 +66,7 @@ void ind_set_power(short state) {
     }
 }
 
-#endif 
+#endif
 
 #if MODEL == MODEL_FOENIX_A2560K
 void ind_set_fdc(short state) {
@@ -93,7 +93,7 @@ void ind_set_sdc(short state) {
 void ind_set_hdc(short state) {
     genx_set_hdc_led(ind_state_color(state));
 }
-#else 
+#else
 void ind_set_fdc(short state) {
 
 }

@@ -17,22 +17,22 @@ extern const unsigned char MSX_CP437_8x8_bin[];
 /* Default text color lookup table values (AARRGGBB) */
 /*  0xGGBB, 0xAARR */
 const unsigned short a2560u_a_lut[] = {
-	0x0000, 0xFF00,	// Black (transparent)
-	0x0000, 0xFF80, // Mid-Tone Red
-	0x8000, 0xFF00, // Mid-Tone Green
-	0x8000, 0xFF80, // Mid-Tone Yellow
-	0x0080, 0xFF00, // Mid-Tone Blue
-	0x5500, 0xFFAA, // Mid-Tone Orange
-	0x8080, 0xFF00, // Mid-Tone Cian
-	0x8080, 0xFF80, // 50% Grey
-	0x5555, 0xFF55, // Dark Grey
+    0x0000, 0xFF00, // Black (transparent)
+    0x0000, 0xFF80, // Mid-Tone Red
+    0x8000, 0xFF00, // Mid-Tone Green
+    0x8000, 0xFF80, // Mid-Tone Yellow
+    0x0080, 0xFF00, // Mid-Tone Blue
+    0x5500, 0xFFAA, // Mid-Tone Orange
+    0x8080, 0xFF00, // Mid-Tone Cian
+    0x8080, 0xFF80, // 50% Grey
+    0x5555, 0xFF55, // Dark Grey
     0x5555, 0xFFFF, // Bright Red
-	0xFF55, 0xFF55, // Bright Green
-	0xFF55, 0xFFFF, // Bright Yellow
-	0x55FF, 0xFF55, // Bright Blue
-	0x7FFF, 0xFFFF, // Bright Orange
-	0xFFFF, 0xFF55, // Bright Cyan
-	0xFFFF, 0xFFFF 	// White
+    0xFF55, 0xFF55, // Bright Green
+    0xFF55, 0xFFFF, // Bright Yellow
+    0x55FF, 0xFF55, // Bright Blue
+    0x7FFF, 0xFFFF, // Bright Orange
+    0xFFFF, 0xFF55, // Bright Cyan
+    0xFFFF, 0xFFFF  // White
 };
 
 /*
@@ -75,8 +75,8 @@ const p_txt_capabilities txt_a2560u_get_capabilities() {
  * NOTE: this should be called whenever the VKY3 registers are changed
  */
 static void txt_a2560u_set_sizes() {
-	TRACE("txt_a2560u_set_sizes");
-	
+    TRACE("txt_a2560u_set_sizes");
+
     if (a2560u_enable_set_sizes) {
         /* Only recalculate after initialization is mostly completed */
 
@@ -97,10 +97,10 @@ static void txt_a2560u_set_sizes() {
             a2560u_visible_size.width = a2560u_max_size.width - border_width;
             a2560u_visible_size.height = a2560u_max_size.height - border_height;
         } else {
-            a2560u_visible_size.width = a2560u_max_size.width;            
+            a2560u_visible_size.width = a2560u_max_size.width;
             a2560u_visible_size.height = a2560u_max_size.height;
         }
-	
+
         DEBUG4("txt_a2560u_set_sizes max:%d,%d, visible:%d,%d", a2560u_max_size.width, a2560u_max_size.height, a2560u_visible_size.width, a2560u_visible_size.height);
     }
 }
@@ -147,7 +147,7 @@ static short txt_a2560u_set_mode(short mode) {
             new_msr |= VKY3_MCR_GAMMA_EN;
             new_msr &= ~VKY3_MCR_MANUAL_GAMMA_EN;
         }
-        
+
         /* If we want text and graphics, enable the overlay mode */
         if ((mode & (TXT_MODE_BITMAP|TXT_MODE_TEXT)) == (TXT_MODE_BITMAP|TXT_MODE_TEXT)) {
             // It seems just doing 'new_msr |= VKY3_MCR_TEXT_OVRLY' doesn't work
@@ -343,7 +343,7 @@ static short txt_a2560u_get_region(p_rect region) {
  *
  * @return 0 on success, any other number means the region was invalid
  */
-static short txt_a2560u_set_region(const p_rect region) {    
+static short txt_a2560u_set_region(const p_rect region) {
     DEBUG7("SET REGION %p x:%d, y:%d, w:%d, h:%d (visible:%d,%d)", region, region->origin.x, region->origin.y, region->size.width, region->size.height, a2560u_visible_size.width, a2560u_visible_size.height);
 
     if ((region->size.width == 0) || (region->size.height == 0)) {
@@ -351,7 +351,7 @@ static short txt_a2560u_set_region(const p_rect region) {
         a2560u_region.origin.x = 0;
         a2560u_region.origin.y = 0;
         a2560u_region.size.width = a2560u_visible_size.width;
-        a2560u_region.size.height = a2560u_visible_size.height;        
+        a2560u_region.size.height = a2560u_visible_size.height;
     } else {
         a2560u_region.origin.x = region->origin.x;
         a2560u_region.origin.y = region->origin.y;
@@ -456,7 +456,7 @@ static void txt_a2560u_scroll(short horizontal, short vertical) {
         x2 = x3 - horizontal;
         dx = -1;
     }
-   
+
     /* Copy the rectangle. We can't copy byte by byte, they get swapped (FPGA bug) */
     volatile uint8_t * const text_mem = ScreenText_A;
     volatile uint8_t * const color_mem = ColorText_A;
@@ -498,7 +498,7 @@ static void txt_a2560u_scroll(short horizontal, short vertical) {
                 ColorText_A[row_dst + x] = a2560u_color;
             }
         }
-    } 
+    }
 }
 
 /**
@@ -623,8 +623,8 @@ DEBUG("txt_a2560u_init");
 
     /* Initialize the color lookup tables */
     for (i = 0; i < sizeof(a2560u_a_lut)/sizeof(unsigned short); i++) {
-		FG_CLUT_A[i] = a2560u_a_lut[i];
-		BG_CLUT_A[i] = a2560u_a_lut[i];        
+        FG_CLUT_A[i] = a2560u_a_lut[i];
+        BG_CLUT_A[i] = a2560u_a_lut[i];
     }
 
     /* Set the mode to text */

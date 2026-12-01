@@ -42,7 +42,7 @@ extern char __USER_STACK[];
 #define MAX_EXT         4
 
 static const char *const elf_cpu_desc[] = {
-	"NONE","M32","SPARC","386","68K","88K","IAMCU","860","MIPS","S370",
+    "NONE","M32","SPARC","386","68K","88K","IAMCU","860","MIPS","S370",
     "MIPS_RS3_LE","UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","PARISC","UNKNOWN",
     "VPP500","SPARC32PLUS","960","PPC","PPC64","S390","SPU","UNKNOWN",
     "UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN",
@@ -70,7 +70,7 @@ unsigned char g_fil_state[MAX_FILES];       /* Whether or not a file descriptor 
 FIL g_file[MAX_FILES];                      /* The file descriptors */
 t_dev_chan g_file_dev;                      /* The descriptor to use for the file channels */
 t_loader_record g_file_loader[MAX_LOADERS]; /* Array of file types the loader will understand */
-char g_current_directory[MAX_PATH_LEN];		/* Our current working directory */
+char g_current_directory[MAX_PATH_LEN];     /* Our current working directory */
 
 /**
  * Convert a FATFS FRESULT code to the Foenix kernel's internal error codes
@@ -96,38 +96,38 @@ short fatfs_to_foenix(FRESULT r) {
  * @param path
  */
 void fsys_update_stat(const char * path) {
-	char buffer[20];
-	int i;
+    char buffer[20];
+    int i;
 
-	/* 2.2.0: copy at most 19 characters and always end with a 0. strncpy(buffer, ..., 20) left
-	 * the buffer without its 0 for a path of 20 characters or more ("/sd/apps/games/spacecadet/..."),
-	 * and the lower-case loop below then ran on through the stack, changing every byte from 'A' to
-	 * 'Z' it met there: saved registers and the return address. A file call with a long path (or a
-	 * relative one in a long current folder) could crash later at a random place, depending on the
-	 * bytes on the stack, so on where the MCP's code happened to lie. Only the first 3 characters
-	 * are needed ("/fd"). */
-	if (path[0] != '/') {
-		// The root was not specified... get it from the current working directory
-		strncpy(buffer, g_current_directory, sizeof(buffer) - 1);
-	} else {
-		// The root was specified... work with the data in the path
-		strncpy(buffer, path, sizeof(buffer) - 1);
-	}
-	buffer[sizeof(buffer) - 1] = 0;
+    /* 2.2.0: copy at most 19 characters and always end with a 0. strncpy(buffer, ..., 20) left
+     * the buffer without its 0 for a path of 20 characters or more ("/sd/apps/games/spacecadet/..."),
+     * and the lower-case loop below then ran on through the stack, changing every byte from 'A' to
+     * 'Z' it met there: saved registers and the return address. A file call with a long path (or a
+     * relative one in a long current folder) could crash later at a random place, depending on the
+     * bytes on the stack, so on where the MCP's code happened to lie. Only the first 3 characters
+     * are needed ("/fd"). */
+    if (path[0] != '/') {
+        // The root was not specified... get it from the current working directory
+        strncpy(buffer, g_current_directory, sizeof(buffer) - 1);
+    } else {
+        // The root was specified... work with the data in the path
+        strncpy(buffer, path, sizeof(buffer) - 1);
+    }
+    buffer[sizeof(buffer) - 1] = 0;
 
-	// Make sure the path is lower case
-	for (i = 0; i < strlen(buffer); i++) {
-		char c = buffer[i];
-		if ((c >= 'A') && (c <= 'Z')) {
-			buffer[i] = tolower(c);
-		}
-	}
+    // Make sure the path is lower case
+    for (i = 0; i < strlen(buffer); i++) {
+        char c = buffer[i];
+        if ((c >= 'A') && (c <= 'Z')) {
+            buffer[i] = tolower(c);
+        }
+    }
 
-	if (strncmp(buffer, "/fd", 3) == 0) {
-		// If the drive is the floppy drive, force the drive to spin up and check for a disk change
-		// this will update the fdc_status, which will be seen by FatFS and treated appropriately
-		sys_bdev_ioctrl(BDEV_FDC, FDC_CTRL_CHECK_CHANGE, 0, 0);
-	}
+    if (strncmp(buffer, "/fd", 3) == 0) {
+        // If the drive is the floppy drive, force the drive to spin up and check for a disk change
+        // this will update the fdc_status, which will be seen by FatFS and treated appropriately
+        sys_bdev_ioctrl(BDEV_FDC, FDC_CTRL_CHECK_CHANGE, 0, 0);
+    }
 }
 
 /**
@@ -146,9 +146,9 @@ short fsys_open(const char * path, short mode) {
 
     TRACE2("fsys_open(\"%s\",%d)", path, (int)mode);
 
-	// If the file being opened is on the floppy drive, make sure the FDC status
-	// is updated correctly for disk change by spinning up the motor and checking the DIR register
-	fsys_update_stat(path);
+    // If the file being opened is on the floppy drive, make sure the FDC status
+    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    fsys_update_stat(path);
 
     /* Allocate a file handle */
 
@@ -234,13 +234,13 @@ short fsys_opendir(const char * path) {
     short dir = -1;
     FRESULT fres;
 
-	// Make sure our status is updated for the drive indicated by the path
-	fsys_update_stat(path);
+    // Make sure our status is updated for the drive indicated by the path
+    fsys_update_stat(path);
 
     /* Allocate a directory handle */
     for (i = 0; i < MAX_DIRECTORIES; i++) {
         if (g_dir_state[i] == 0) {
-			g_dir_state[i] = 1;
+            g_dir_state[i] = 1;
             dir = i;
             break;
         }
@@ -367,59 +367,59 @@ short fsys_readdir(short dir, p_file_info file) {
  * file = pointer to a file info record to fill in, if the file is found.
  */
 short fsys_stat(const char * path, p_file_info file) {
-	FRESULT fres;
-	FILINFO finfo;
-	char match1[10], match2[10];
-	short i = 0;
+    FRESULT fres;
+    FILINFO finfo;
+    char match1[10], match2[10];
+    short i = 0;
 
-	// If the file being checked is on the floppy drive, make sure the FDC status
-	// is updated correctly for disk change by spinning up the motor and checking the DIR register
-	fsys_update_stat(path);
+    // If the file being checked is on the floppy drive, make sure the FDC status
+    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    fsys_update_stat(path);
 
-	// FatFS's f_stat function does not handle root directories so bodge this in...
-	// For each drive...
-	for (i = 0; i < 3; i++) {
-		// Compute two legitimate paths to it
-		strcpy(match1, "/");
-		strcat(match1, (char *)VolumeStr[i]);
-		strcpy(match2, match1);
-		strcat(match2, "/");
+    // FatFS's f_stat function does not handle root directories so bodge this in...
+    // For each drive...
+    for (i = 0; i < 3; i++) {
+        // Compute two legitimate paths to it
+        strcpy(match1, "/");
+        strcat(match1, (char *)VolumeStr[i]);
+        strcpy(match2, match1);
+        strcat(match2, "/");
 
-		// Check to see if the path is the same (barring letter case)
-		if ((strcicmp(path, match1) == 0) || (strcicmp(path, match2) == 0)) {
-			// It's a match... return the record for it
-			file->size = 0;
-			file->date = 0;
-			file->time = 0;
-			file->attributes = FSYS_AM_DIR;
-			strcpy(file->name, (char *)VolumeStr[i]);
-			return 0;
-		}
-	}
+        // Check to see if the path is the same (barring letter case)
+        if ((strcicmp(path, match1) == 0) || (strcicmp(path, match2) == 0)) {
+            // It's a match... return the record for it
+            file->size = 0;
+            file->date = 0;
+            file->time = 0;
+            file->attributes = FSYS_AM_DIR;
+            strcpy(file->name, (char *)VolumeStr[i]);
+            return 0;
+        }
+    }
 
-	fres = f_stat(path, &finfo);
-	if (fres == FR_OK) {
-		int i;
+    fres = f_stat(path, &finfo);
+    if (fres == FR_OK) {
+        int i;
 
-		/* Copy file information into the kernel table */
-		file->size = finfo.fsize;
-		file->date = finfo.fdate;
-		file->time = finfo.ftime;
-		file->attributes = finfo.fattrib;
+        /* Copy file information into the kernel table */
+        file->size = finfo.fsize;
+        file->date = finfo.fdate;
+        file->time = finfo.ftime;
+        file->attributes = finfo.fattrib;
 
-		for (i = 0; i < MAX_PATH_LEN; i++) {
-			file->name[i] = finfo.fname[i];
-			if (file->name[i] == 0) {
-				break;
-			}
-		}
+        for (i = 0; i < MAX_PATH_LEN; i++) {
+            file->name[i] = finfo.fname[i];
+            if (file->name[i] == 0) {
+                break;
+            }
+        }
 
-		return 0;
+        return 0;
 
-	} else {
-		/* There was an error... return it to the caller */
-		return fatfs_to_foenix(fres);
-	}
+    } else {
+        /* There was an error... return it to the caller */
+        return fatfs_to_foenix(fres);
+    }
 }
 
 /**
@@ -439,14 +439,14 @@ short fsys_findfirst(const char * path, const char * pattern, p_file_info file) 
     short dir = 0;
     short i = 0;
 
-	// If the path being queried is on the floppy drive, make sure the FDC status
-	// is updated correctly for disk change by spinning up the motor and checking the DIR register
-	fsys_update_stat(path);
+    // If the path being queried is on the floppy drive, make sure the FDC status
+    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    fsys_update_stat(path);
 
     /* Allocate a directory handle */
     for (i = 0; i < MAX_DIRECTORIES; i++) {
         if (g_dir_state[i] == 0) {
-			g_dir_state[i] = 1;
+            g_dir_state[i] = 1;
             dir = i;
             break;
         }
@@ -456,15 +456,15 @@ short fsys_findfirst(const char * path, const char * pattern, p_file_info file) 
         return ERR_OUT_OF_HANDLES;
 
     } else {
-		/* 2.2.0: "" is the current folder, as in fsys_opendir. FatFS (with "/sd" drive names)
-		 * reads an empty folder name as the root of the drive, so LS *.wav in a subfolder
-		 * searched the root and found nothing there. */
-		char cwd[MAX_PATH_LEN];
-		if (path[0] == 0) {
-			fsys_get_cwd(cwd, MAX_PATH_LEN);
-			path = cwd;
-		}
-		fres = f_findfirst(&g_directory[dir], &finfo, path, pattern);
+        /* 2.2.0: "" is the current folder, as in fsys_opendir. FatFS (with "/sd" drive names)
+         * reads an empty folder name as the root of the drive, so LS *.wav in a subfolder
+         * searched the root and found nothing there. */
+        char cwd[MAX_PATH_LEN];
+        if (path[0] == 0) {
+            fsys_get_cwd(cwd, MAX_PATH_LEN);
+            path = cwd;
+        }
+        fres = f_findfirst(&g_directory[dir], &finfo, path, pattern);
         if (fres != FR_OK) {
             g_dir_state[dir] = 0;       /* 2.1.0: give the handle back (see fsys_opendir) */
             return fatfs_to_foenix(fres);
@@ -546,9 +546,9 @@ short fsys_mkdir(const char * path) {
 
     TRACE("fsys_mkdir");
 
-	// If the directory being created is on the floppy drive, make sure the FDC status
-	// is updated correctly for disk change by spinning up the motor and checking the DIR register
-	fsys_update_stat(path);
+    // If the directory being created is on the floppy drive, make sure the FDC status
+    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    fsys_update_stat(path);
 
     result = f_mkdir(path);
     if (result == FR_OK) {
@@ -571,9 +571,9 @@ short fsys_mkdir(const char * path) {
 short fsys_delete(const char * path) {
     FRESULT result;
 
-	// If the path being deleted is on the floppy drive, make sure the FDC status
-	// is updated correctly for disk change by spinning up the motor and checking the DIR register
-	fsys_update_stat(path);
+    // If the path being deleted is on the floppy drive, make sure the FDC status
+    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    fsys_update_stat(path);
 
     result = f_unlink(path);
     if (result == FR_OK) {
@@ -597,9 +597,9 @@ short fsys_delete(const char * path) {
 short fsys_rename(const char * old_path, const char * new_path) {
     FRESULT fres;
 
-	// If the path being renamed is on the floppy drive, make sure the FDC status
-	// is updated correctly for disk change by spinning up the motor and checking the DIR register
-	fsys_update_stat(old_path);
+    // If the path being renamed is on the floppy drive, make sure the FDC status
+    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    fsys_update_stat(old_path);
 
     fres = f_rename(old_path, new_path);
     if (fres != 0) {
@@ -647,11 +647,11 @@ short fsys_getfree(const char * path, unsigned long * kbytes) {
 short fsys_set_cwd(const char * path) {
     FRESULT result;
 
-	/* Send the path to FatFS */
+    /* Send the path to FatFS */
     result = f_chdir(path);
     if (result == FR_OK) {
-		/* Set our copy of the current directory */
-		f_getcwd(g_current_directory, MAX_PATH_LEN);
+        /* Set our copy of the current directory */
+        f_getcwd(g_current_directory, MAX_PATH_LEN);
         return 0;
     } else {
         log_num(LOG_ERROR, "fsys_set_cwd error: ", result);
@@ -671,7 +671,7 @@ short fsys_set_cwd(const char * path) {
  */
 short fsys_get_cwd(char * path, short size) {
     strncpy(path, g_current_directory, size);
-	return 0;
+    return 0;
 }
 
 short fchan_init() {
@@ -861,18 +861,18 @@ short fchan_seek(t_channel * chan, long position, short base) {
     file = fchan_to_file(chan);
     if (file) {
         if (base == CDEV_SEEK_START) {
-			/* Position relative to the start of the file */
+            /* Position relative to the start of the file */
             result = f_lseek(file, position);
             return fatfs_to_foenix(result);
 
         } else if (base == CDEV_SEEK_RELATIVE) {
-			/* Position relative to the current position */
+            /* Position relative to the current position */
             long current = f_tell(file);
             result = f_lseek(file, current + position);
             return fatfs_to_foenix(result);
 
         } else if (base == CDEV_SEEK_END) {
-			/* Position relative to the end of the file */
+            /* Position relative to the end of the file */
             result = f_lseek(file, f_size(file) + position);
             return fatfs_to_foenix(result);
         }
@@ -912,7 +912,7 @@ short fsys_mount(short bdev) {
 
     fres = f_mount(&g_drive[bdev], drive, 0);
     if (fres != FR_OK) {
-        DEBUG1("Unable to mount drive: %s", drive);        
+        DEBUG1("Unable to mount drive: %s", drive);
         return fatfs_to_foenix(fres);
     } else {
         return 0;
@@ -929,9 +929,9 @@ short fsys_mount(short bdev) {
 short fsys_getlabel(char * path, char * label) {
     TRACE("fsys_getlabel");
 
-	// If the drive being queried is the floppy drive, make sure the FDC status
-	// is updated correctly for disk change by spinning up the motor and checking the DIR register
-	fsys_update_stat(path);
+    // If the drive being queried is the floppy drive, make sure the FDC status
+    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    fsys_update_stat(path);
 
     FRESULT fres = f_getlabel(path, label, 0);
     if (fres != FR_OK) {
@@ -952,11 +952,11 @@ short fsys_setlabel(short drive, const char * label) {
     FRESULT fres;
     char buffer[160];
 
-	// If the drive being labeled is on the floppy drive, make sure the FDC status
-	// is updated correctly for disk change by spinning up the motor and checking the DIR register
-	if (drive == BDEV_FDC) {
-		sys_bdev_ioctrl(BDEV_FDC, FDC_CTRL_CHECK_CHANGE, 0, 0);
-	}
+    // If the drive being labeled is on the floppy drive, make sure the FDC status
+    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    if (drive == BDEV_FDC) {
+        sys_bdev_ioctrl(BDEV_FDC, FDC_CTRL_CHECK_CHANGE, 0, 0);
+    }
 
     sprintf(buffer, "%d:%s", drive, label);
     fres = f_setlabel(buffer);
@@ -1270,55 +1270,55 @@ short fsys_pgz_loader(short chan, long destination, long * start) {
 
 short fsys_elf_loader(short chan, long destination, long * start) {
     char log_buffer[100];
-	size_t numBytes, highMem = 0, progIndex = 0, lowMem = ~0;
-	elf32_header header;
-	elf32_program_header progHeader;
+    size_t numBytes, highMem = 0, progIndex = 0, lowMem = ~0;
+    elf32_header header;
+    elf32_program_header progHeader;
 
     chan_seek(chan, 0, 0);
     numBytes = chan_read(chan, (uint8_t*)&header, sizeof(header));
 
-	if (header.ident.magic[0] != 0x7F ||
-		header.ident.magic[1] != 'E' ||
-		header.ident.magic[2] != 'L' ||
-		header.ident.magic[3] != 'F') {
-			DEBUG("[!] Not an ELF file");
-			return ERR_BAD_BINARY;
-	}
+    if (header.ident.magic[0] != 0x7F ||
+        header.ident.magic[1] != 'E' ||
+        header.ident.magic[2] != 'L' ||
+        header.ident.magic[3] != 'F') {
+            DEBUG("[!] Not an ELF file");
+            return ERR_BAD_BINARY;
+    }
 
-	if (header.machine != CPU_ARCH) {
-		sprintf((char*)&log_buffer, "[!] Incompatible CPU arch: expected %s, but found %s\n", (char*)elf_cpu_desc[CPU_ARCH], (char*)elf_cpu_desc[header.machine]);
-		DEBUG(log_buffer);
+    if (header.machine != CPU_ARCH) {
+        sprintf((char*)&log_buffer, "[!] Incompatible CPU arch: expected %s, but found %s\n", (char*)elf_cpu_desc[CPU_ARCH], (char*)elf_cpu_desc[header.machine]);
+        DEBUG(log_buffer);
         return ERR_BAD_BINARY;
-	}
+    }
 
-	switch (header.type) {
-		case ET_REL:
-			// ELF type: relocatable"
-			break;
-		case ET_EXEC:
-			// ELF type: executable"
-			break;
-		case ET_DYN:
-			DEBUG("[!] Cannot load ELF: loading shared objects is not supported");
-			return ERR_NOT_EXECUTABLE;
-		default:
-			DEBUG("[!] Cannot load ELF: invalid type flag (file probably corrupted)");
-			return ERR_NOT_EXECUTABLE;
-	}
+    switch (header.type) {
+        case ET_REL:
+            // ELF type: relocatable"
+            break;
+        case ET_EXEC:
+            // ELF type: executable"
+            break;
+        case ET_DYN:
+            DEBUG("[!] Cannot load ELF: loading shared objects is not supported");
+            return ERR_NOT_EXECUTABLE;
+        default:
+            DEBUG("[!] Cannot load ELF: invalid type flag (file probably corrupted)");
+            return ERR_NOT_EXECUTABLE;
+    }
 
-	while (progIndex < header.progNum) {
-		chan_seek(chan, progIndex * header.progSize + header.progOffset, 0);
-		numBytes = chan_read(chan, (uint8_t*)&progHeader, sizeof(progHeader));
-		switch (progHeader.type) {
-			case PT_NULL:
-			case PT_PHDR:
-			case PT_NOTE:
-				break;
-			case PT_DYNAMIC:
-			case PT_SHLIB:
-				DEBUG("[!] Dynamically linked ELFs not supported");
-				return ERR_NOT_EXECUTABLE;
-			case PT_LOAD:
+    while (progIndex < header.progNum) {
+        chan_seek(chan, progIndex * header.progSize + header.progOffset, 0);
+        numBytes = chan_read(chan, (uint8_t*)&progHeader, sizeof(progHeader));
+        switch (progHeader.type) {
+            case PT_NULL:
+            case PT_PHDR:
+            case PT_NOTE:
+                break;
+            case PT_DYNAMIC:
+            case PT_SHLIB:
+                DEBUG("[!] Dynamically linked ELFs not supported");
+                return ERR_NOT_EXECUTABLE;
+            case PT_LOAD:
                 {
                     /* the segment takes memSize bytes (fileSize read, the rest zeroed) */
                     unsigned long size = progHeader.memSize > progHeader.fileSize ? progHeader.memSize : progHeader.fileSize;
@@ -1329,21 +1329,21 @@ short fsys_elf_loader(short chan, long destination, long * start) {
                 }
                 chan_seek(chan, progHeader.offset, 0);
                 uint8_t * write_buffer = (uint8_t *) progHeader.physAddr;
-				numBytes = chan_read(chan, write_buffer, progHeader.fileSize);
-				if (progHeader.fileSize < progHeader.memSize)
-					memset((uint8_t*)progHeader.physAddr + progHeader.fileSize, 0, progHeader.memSize - progHeader.fileSize);
-				if (progHeader.physAddr + progHeader.fileSize > highMem) highMem = progHeader.physAddr + progHeader.fileSize;
-				if (progHeader.physAddr < lowMem) lowMem = progHeader.physAddr + progHeader.align;
-				break;
-			case PT_INTERP:
-				DEBUG("[!] Interpreted ELFs are not supported");
-				return ERR_NOT_EXECUTABLE;
-		}
-		progIndex++;
-	}
+                numBytes = chan_read(chan, write_buffer, progHeader.fileSize);
+                if (progHeader.fileSize < progHeader.memSize)
+                    memset((uint8_t*)progHeader.physAddr + progHeader.fileSize, 0, progHeader.memSize - progHeader.fileSize);
+                if (progHeader.physAddr + progHeader.fileSize > highMem) highMem = progHeader.physAddr + progHeader.fileSize;
+                if (progHeader.physAddr < lowMem) lowMem = progHeader.physAddr + progHeader.align;
+                break;
+            case PT_INTERP:
+                DEBUG("[!] Interpreted ELFs are not supported");
+                return ERR_NOT_EXECUTABLE;
+        }
+        progIndex++;
+    }
 
     *start = header.entry;
-	return 0;
+    return 0;
 }
 
 
@@ -1903,12 +1903,12 @@ short fsys_is_executable(const char * name) {
 short fsys_init() {
     int i, j;
 
-	TRACE("fsys_init");
+    TRACE("fsys_init");
 
-	/* Set the default working directory.
-	 * TODO: set this based on the boot drive.
-	 */
-	strcpy(g_current_directory, "/sd");
+    /* Set the default working directory.
+     * TODO: set this based on the boot drive.
+     */
+    strcpy(g_current_directory, "/sd");
 
     /* Mark all directories as available */
     for (i = 0; i < MAX_DIRECTORIES; i++) {

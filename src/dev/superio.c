@@ -10,8 +10,8 @@
  */
  void superio_init(void) {
 
-   
-	 *GP10_REG = 0x01;
+
+     *GP10_REG = 0x01;
     *GP11_REG = 0x01;
     *GP12_REG = 0x01;
     *GP13_REG = 0x01;
@@ -20,44 +20,44 @@
     *GP16_REG = 0x05;
     *GP17_REG = 0x05;
 
- 	*GP20_REG = 0x00;
- 	*GP24_REG = 0x01;
- 	*GP25_REG = 0x05;
- 	*GP26_REG = 0x84;
+    *GP20_REG = 0x00;
+    *GP24_REG = 0x01;
+    *GP25_REG = 0x05;
+    *GP26_REG = 0x84;
 
- 	*GP30_REG = 0x01;
- 	*GP31_REG = 0x01;
- 	*GP32_REG = 0x01;
- 	*GP33_REG = 0x04; // FAN1 GPIO Config
- 	*GP34_REG = 0x01;
- 	*GP35_REG = 0x01;
- 	*GP36_REG = 0x01;
- 	*GP37_REG = 0x01;
+    *GP30_REG = 0x01;
+    *GP31_REG = 0x01;
+    *GP32_REG = 0x01;
+    *GP33_REG = 0x04; // FAN1 GPIO Config
+    *GP34_REG = 0x01;
+    *GP35_REG = 0x01;
+    *GP36_REG = 0x01;
+    *GP37_REG = 0x01;
 
- 	*GP42_REG = 0x01;
- 	*GP43_REG = 0x01;
+    *GP42_REG = 0x01;
+    *GP43_REG = 0x01;
 
- 	*GP50_REG = 0x05;
- 	*GP51_REG = 0x05;
- 	*GP52_REG = 0x05;
- 	*GP53_REG = 0x04;
- 	*GP54_REG = 0x05;
- 	*GP55_REG = 0x04;
- 	*GP56_REG = 0x05;
- 	*GP57_REG = 0x04;
+    *GP50_REG = 0x05;
+    *GP51_REG = 0x05;
+    *GP52_REG = 0x05;
+    *GP53_REG = 0x04;
+    *GP54_REG = 0x05;
+    *GP55_REG = 0x04;
+    *GP56_REG = 0x05;
+    *GP57_REG = 0x04;
 
- 	*GP60_REG = 0x84;
- 	*GP61_REG = 0x84;
+    *GP60_REG = 0x84;
+    *GP61_REG = 0x84;
 
- 	*GP1_REG = 0x00;
- 	*GP2_REG = 0x01;
- 	*GP3_REG = 0x00;
- 	*GP4_REG = 0x00;
- 	*GP5_REG = 0x00;
- 	*GP6_REG = 0x00;
+    *GP1_REG = 0x00;
+    *GP2_REG = 0x01;
+    *GP3_REG = 0x00;
+    *GP4_REG = 0x00;
+    *GP5_REG = 0x00;
+    *GP6_REG = 0x00;
 
- 	*LED1_REG = 0x01;
- 	*LED2_REG = 0x02;
+    *LED1_REG = 0x01;
+    *LED2_REG = 0x02;
 
     *FAN1_REG = 0xE0;       // <= Value to change to Get the Fan running.
                             // See doc for more options, need to set $80 to get it started and use other bits to change the PWN...
@@ -68,7 +68,7 @@ void configure_zones(void) {
     // First step is to get into the Configuration Mode
     *CONFIG_0x2E_REG = 0x55;    // We need to Get into the Config Mode with 0x55
 
-    // Setting Up Device 0 - Floppy 
+    // Setting Up Device 0 - Floppy
     // {8'h06,16'h03F0,8'h00};
     // LD
     *CONFIG_0x2E_REG = 0x07;
@@ -79,14 +79,14 @@ void configure_zones(void) {
     // BA_L
     *CONFIG_0x2E_REG = 0x61;
     *CONFIG_0x2F_REG = 0xF0;
-    // INT 
+    // INT
     *CONFIG_0x2E_REG = 0x70;
     *CONFIG_0x2F_REG = 0x06;
     // Enable the Zone
     *CONFIG_0x2E_REG = 0x30;
-    *CONFIG_0x2F_REG = 0x01;   
+    *CONFIG_0x2F_REG = 0x01;
 
-    // Setting Up Device 3 - Parallel Port 
+    // Setting Up Device 3 - Parallel Port
     // {8'h07,16'h0378,8'h03};
     // LD
     *CONFIG_0x2E_REG = 0x07;
@@ -97,17 +97,17 @@ void configure_zones(void) {
     // BA_L
     *CONFIG_0x2E_REG = 0x61;
     *CONFIG_0x2F_REG = 0x78;
-    // INT0 
+    // INT0
     *CONFIG_0x2E_REG = 0x70;
     *CONFIG_0x2F_REG = 0x07;
-    // Parallel Mode 
+    // Parallel Mode
     *CONFIG_0x2E_REG = 0xF0;
     *CONFIG_0x2F_REG = 0x3A;
     // Enable the Zone
     *CONFIG_0x2E_REG = 0x30;
-    *CONFIG_0x2F_REG = 0x01;    
+    *CONFIG_0x2F_REG = 0x01;
 
-    // Setting Up Device 4 - Serial Port 1 
+    // Setting Up Device 4 - Serial Port 1
     // {8'h04,16'h03F8,8'h04};
     // LD
     *CONFIG_0x2E_REG = 0x07;
@@ -118,14 +118,14 @@ void configure_zones(void) {
     // BA_L
     *CONFIG_0x2E_REG = 0x61;
     *CONFIG_0x2F_REG = 0xF8;
-    // INT0 
+    // INT0
     *CONFIG_0x2E_REG = 0x70;
     *CONFIG_0x2F_REG = 0x04;
     // Enable the Zone
     *CONFIG_0x2E_REG = 0x30;
     *CONFIG_0x2F_REG = 0x01;
 
-     // Setting Up Device 5 - Serial Port 2 
+     // Setting Up Device 5 - Serial Port 2
     // {8'h03,16'h02F8,8'h05};
     // LD
     *CONFIG_0x2E_REG = 0x07;
@@ -136,14 +136,14 @@ void configure_zones(void) {
     // BA_L
     *CONFIG_0x2E_REG = 0x61;
     *CONFIG_0x2F_REG = 0xF8;
-    // INT0 
+    // INT0
     *CONFIG_0x2E_REG = 0x70;
     *CONFIG_0x2F_REG = 0x03;
     // Enable the Zone
     *CONFIG_0x2E_REG = 0x30;
-    *CONFIG_0x2F_REG = 0x01;  
+    *CONFIG_0x2F_REG = 0x01;
 
-     // Setting Up Device 7 - Keyboard 
+     // Setting Up Device 7 - Keyboard
     // {8'h01, 16'h0060,8'h07};
     // LD
     *CONFIG_0x2E_REG = 0x07;
@@ -159,7 +159,7 @@ void configure_zones(void) {
     *CONFIG_0x2F_REG = 0x01;
     // INT1 (mouse)
     *CONFIG_0x2E_REG = 0x72;
-    *CONFIG_0x2F_REG = 0x02;    
+    *CONFIG_0x2F_REG = 0x02;
     // Enable the Zone
     *CONFIG_0x2E_REG = 0x30;
     *CONFIG_0x2F_REG = 0x01;
@@ -177,7 +177,7 @@ void configure_zones(void) {
     *CONFIG_0x2F_REG = 0x00;
     // INT0
     *CONFIG_0x2E_REG = 0x70;
-    *CONFIG_0x2F_REG = 0x00; 
+    *CONFIG_0x2F_REG = 0x00;
     // Enable the Zone
     *CONFIG_0x2E_REG = 0x30;
     *CONFIG_0x2F_REG = 0x01;
@@ -195,7 +195,7 @@ void configure_zones(void) {
     *CONFIG_0x2F_REG = 0x00;
     // INT0
     *CONFIG_0x2E_REG = 0x70;
-    *CONFIG_0x2F_REG = 0x00; 
+    *CONFIG_0x2F_REG = 0x00;
     // Enable the Zone
     *CONFIG_0x2E_REG = 0x30;
     *CONFIG_0x2F_REG = 0x01;
@@ -213,17 +213,17 @@ void configure_zones(void) {
     *CONFIG_0x2F_REG = 0x30;
     // INT0
     *CONFIG_0x2E_REG = 0x70;
-    *CONFIG_0x2F_REG = 0x05; 
+    *CONFIG_0x2F_REG = 0x05;
     // Enable the Zone
     *CONFIG_0x2E_REG = 0x30;
     *CONFIG_0x2F_REG = 0x01;
 
     // Supplemental Settings
-     // Power On Device 
+     // Power On Device
     *CONFIG_0x2E_REG = 0x22;
-    *CONFIG_0x2F_REG = 0xFF;   
-    // We are done with config. 
-    *CONFIG_0x2E_REG = 0xAA;    // We need to Get into the Config Mode with 0x55     
+    *CONFIG_0x2F_REG = 0xFF;
+    // We are done with config.
+    *CONFIG_0x2E_REG = 0xAA;    // We need to Get into the Config Mode with 0x55
 
     *GP60_REG = 0x84;           // THis is to replicate the FPGA behavior when it did the config.
     *LED1_REG = 0x01;           // THis is to replace the FPGA behavior when it did the config in hardware.
@@ -235,7 +235,7 @@ void UnReset_LPC( ) {
   for (i = 0; i< 1000; i++);
 
   *GABE_CTRL_LPC = *GABE_CTRL_LPC & 0xFEFF; // This will set the LPC_RSTn which is its normal operation state.
-  for (i = 0; i< 400000; i++); 
+  for (i = 0; i< 400000; i++);
   // So let's Unreset it
   *GABE_CTRL_LPC = *GABE_CTRL_LPC | 0x100; // This will set the LPC_RSTn which is its normal operation state.
   // Now, let's pause a bit before configuration time
