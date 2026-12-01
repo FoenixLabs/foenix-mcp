@@ -1,7 +1,7 @@
-/*
- * Mechanism for handling the SET command
+/**
+ * @file settings.c
  *
- * SET <setting name> <setting value>
+ * The SET and GET commands and the built-in settings: see settings.h.
  */
 
 #include <ctype.h>
@@ -34,9 +34,7 @@
 #define MAX_SETTING_NAME    64
 #define MAX_SETTING_HELP    128     /* 2.1.2: longest help line; was 80, the CLOCK line is longer */
 
-/*
- * Structure to hold a setting
- */
+/* A registered setting (a list, in the order they were registered) */
 typedef struct s_setting {
     char name[MAX_SETTING_NAME];        /* Name of the setting (in upper case) */
     char help[MAX_SETTING_HELP + 1];    /* Help line for this setting (2.1.2: + 1 for the terminating 0, which
@@ -55,11 +53,9 @@ static void color_help(short channel);
 #endif
 
 /*
- * Copy the name to a buffer as an upper case setting name
- *
- * Inputs:
- * name_upper = pointer to the buffer of at least MAX_SETTING_NAME bytes to receive the copy
- * name = the name to copy
+ * cli_name_upper - a setting's name in upper case, as the table keeps it
+ * Input:  name = the name as typed
+ * Output: name_upper = the name in upper case (room for MAX_SETTING_NAME bytes)
  */
 void cli_name_upper(char * name_upper, const char *name) {
     short i;
@@ -70,17 +66,6 @@ void cli_name_upper(char * name_upper, const char *name) {
     name_upper[i] = 0;
 }
 
-/*
- * Add a setting
- *
- * Inputs:
- * name = the name of the setting
- * setter = the function to change the value of the setting
- * getter = the function to get the value of a setting
- *
- * Returns:
- * 0 on success, any other number is an error
- */
 short cli_set_register(const char * name, const char * help, cli_setter setter, cli_getter getter) {
     p_setting setting = (p_setting)malloc(sizeof(t_setting));
     if (setting == 0) {
@@ -113,13 +98,9 @@ short cli_set_register(const char * name, const char * help, cli_setter setter, 
 }
 
 /*
- * Find the setting that matches the name (case insensitive search)
- *
- * Inputs:
- * name = the setting name to find
- *
- * Returns:
- * pointer to the matching setting (0 if none found)
+ * cli_find_setting - the registered setting with this name (any case)
+ * Input:  name = the name
+ * Output: the setting, or 0 if there is none
  */
 p_setting cli_find_setting(const char * name) {
     char name_upper[MAX_SETTING_NAME];
@@ -140,16 +121,6 @@ p_setting cli_find_setting(const char * name) {
     return 0;
 }
 
-/*
- * Set the value of a setting
- *
- * Inputs:
- * name = the name of the setting to update (case insensitive)
- * value = the value to store in the setting (may be interpreted by the setting)
- *
- * Returns:
- * 0 on success, any other number is an error
- */
 short cli_set_value(short channel, const char * name, const char * value) {
     p_setting setting = cli_find_setting(name);
     if (setting == 0) {
@@ -162,17 +133,6 @@ short cli_set_value(short channel, const char * name, const char * value) {
     }
 }
 
-/*
- * Get the value of a setting
- *
- * Inputs:
- * name = the name of the setting to update (case insensitive)
- * buffer = the place to copy a string representing the value of the setting
- * size = the number of characters that can be stored in the buffer
- *
- * Returns:
- * 0 on success, any other number is an error
- */
 short cli_get_value(short channel, const char * name, char * buffer, short size) {
     p_setting setting = cli_find_setting(name);
     if (setting == 0) {
@@ -214,11 +174,10 @@ short cli_get_value(short channel, const char * name, char * buffer, short size)
 /* The commands: [0..7] = F1 - F8, [8..15] = +F1 - +F8. An empty string = no command. */
 static char fkey_command[2 * FKEY_COUNT][FKEY_MAX];
 
-/**
- * Find which function key a name means.
- *
- * @param name the name from the SET or GET line: F1 - F8 or +F1 - +F8 (upper or lower case)
- * @return 0 - 7 for F1 - F8, 8 - 15 for +F1 - +F8, or -1 if the name is not a function key
+/*
+ * fkey_index - which function key a name from a SET or GET line means
+ * Input:  name = F1 - F8 or +F1 - +F8 (any case)
+ * Output: 0 - 7 for F1 - F8, 8 - 15 for +F1 - +F8, or -1 if it is not a function key
  */
 static short fkey_index(const char * name) {
     short shifted = 0;
@@ -234,27 +193,24 @@ static short fkey_index(const char * name) {
     return -1;
 }
 
-/**
- * Write the name of a function key ("F1" or "+F1") into a buffer.
- *
- * @param index 0 - 15, as given by fkey_index
- * @param name the buffer, at least 4 characters
+/*
+ * fkey_name - the name of a function key
+ * Input:  index = 0 - 15, as fkey_index gives it
+ * Output: name = "F1" or "+F1" (room for 4 characters)
  */
 static void fkey_name(short index, char * name) {
     sprintf(name, "%sF%d", (index >= FKEY_COUNT) ? "+" : "", (short)(index % FKEY_COUNT + 1));
 }
 
-/**
- * SET F1 <command>: store a command for a function key.
+/*
+ * fkey_set - SET F1 <command>: store a command for a function key
+ * Input:  channel = the console, for messages
+ *         index = the key, 0 - 15 (see fkey_index)
+ *         argc, argv = the SET line: SET, the key name, then the command (none: clear the key)
+ * Output: 0, or -1 if the command is too long (the key is then cleared)
  *
- * The command line was cut into words at the spaces before the SET command got it, so the words
- * after the key name are put back together with one space between them.
- *
- * @param channel the channel for messages
- * @param index the key, 0 - 15 (see fkey_index)
- * @param argc the number of words on the SET line
- * @param argv the words: SET, the key name, then the command (no command = clear the key)
- * @return 0 on success, -1 if the command is too long (the key is then cleared)
+ * The command line was cut into words at the spaces before SET got it, so the words after the key
+ * name are put back together with one space between them.
  */
 static short fkey_set(short channel, short index, int argc, const char * argv[]) {
     char * command = fkey_command[index];
@@ -280,12 +236,12 @@ static short fkey_set(short channel, short index, int argc, const char * argv[])
     return 0;
 }
 
-/**
- * Print the command of one function key, as "F1   DIR" (GET FX) or just the command (GET F1).
- *
- * @param channel the channel to print on
- * @param index the key, 0 - 15 (see fkey_index)
- * @param with_name non-zero to put the key name in front
+/*
+ * fkey_print - print the command of one function key: "F1   DIR" (GET FX) or just the command (GET F1)
+ * Input:  channel = where to print
+ *         index = the key, 0 - 15 (see fkey_index)
+ *         with_name = non-zero to put the key name in front
+ * Output: none
  */
 static void fkey_print(short channel, short index, short with_name) {
     char name[4];
@@ -300,13 +256,6 @@ static void fkey_print(short channel, short index, short with_name) {
     print(channel, "\n");
 }
 
-/**
- * The command of a function key, for the command line (cli_readline in cli.c).
- *
- * @param number the key number, 1 - 8 (other numbers have no command)
- * @param shifted non-zero if Shift was held down
- * @return the command, or 0 if the key has none
- */
 const char * cli_fkey_command(short number, short shifted) {
     const char * command;
 
@@ -318,7 +267,9 @@ const char * cli_fkey_command(short number, short shifted) {
 }
 
 /*
- * Print help information about the SET command
+ * cli_set_help - SET HELP / GET HELP: the help line of every setting, then the colour names
+ * Input:  channel = where to print
+ * Output: none
  */
 void cli_set_help(short channel) {
     char message[160];
@@ -340,13 +291,10 @@ void cli_set_help(short channel) {
 }
 
 /*
- * Command to set the value of a setting
- */
-/*
- * 2.2.0: SET PATH ADD <folder> | REMOVE <folder> | CLEAR - change the search path for programs
- * (path.c); every change is written to mcp.path at once.
- *
- * Input:  channel; argc, argv = the SET command line (argv[1] is PATH)
+ * path_cmd_set - SET PATH ADD <folder> | REMOVE <folder> | CLEAR (2.2.0): change the search path
+ * for programs (path.c); every change is written to mcp.path at once
+ * Input:  channel = the console, for messages
+ *         argc, argv = the SET command line (argv[1] is PATH)
  * Output: 0, or a negative error (a message says what went wrong)
  */
 static short path_cmd_set(short channel, int argc, const char * argv[]) {
@@ -390,8 +338,9 @@ static short path_cmd_set(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * 2.2.0: GET PATH - the folders of the search path, one per line, in search order
- * Input:  channel   Output: 0
+ * path_cmd_get - GET PATH (2.2.0): the folders of the search path, one per line, in search order
+ * Input:  channel = where to print
+ * Output: 0
  */
 static short path_cmd_get(short channel) {
     short i;
@@ -407,8 +356,8 @@ static short path_cmd_get(short channel) {
 }
 
 /*
- * The PATH line of SET HELP. PATH is handled by SET and GET themselves (it takes two words);
- * this setter only answers "SET PATH <one word>" that is not CLEAR.
+ * cli_path_set - PATH is handled by SET and GET themselves (it takes two words); this set function
+ * only exists for the PATH line of SET HELP, and answers "SET PATH <one word>" that is not CLEAR
  */
 static short cli_path_set(short channel, const char * value) {
     print(channel, "USAGE: SET PATH ADD <folder> | SET PATH REMOVE <folder> | SET PATH CLEAR\n");
@@ -416,8 +365,8 @@ static short cli_path_set(short channel, const char * value) {
 }
 
 /*
- * 2.2.0: SET MMU ON|OFF - use the MMU's page tables or not (an MMU build only, see mmu.c)
- *
+ * cli_mmu_set - SET MMU ON|OFF (2.2.0): use the MMU's page tables or not (an MMU build only, see
+ * mmu.c)
  * Input:  channel = the console, for messages; value = ON or OFF (any case)
  * Output: 0, ERR_GENERAL for another value, ERR_NOT_SUPPORTED when this MCP has no MMU tables
  *
@@ -444,7 +393,7 @@ static short cli_mmu_set(short channel, const char * value) {
 }
 
 /*
- * 2.2.0: GET MMU - ON, OFF, or NONE when this MCP has no MMU tables
+ * cli_mmu_get - GET MMU (2.2.0): ON, OFF, or NONE when this MCP has no MMU tables
  * Input:  channel = not used; value, size = where to put the text
  * Output: 0
  */
@@ -489,9 +438,6 @@ short cli_cmd_set(short channel, int argc, const char * argv[]) {
     }
 }
 
-/*
- * Command to set the value of a setting
- */
 short cli_cmd_get(short channel, int argc, const char * argv[]) {
     char buffer[128];
     short result;
@@ -544,8 +490,13 @@ short cli_cmd_get(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * SOF setter
+ * The functions of the settings (cli_setter / cli_getter in settings.h). Each set function gets
+ * the console and the text typed after SET <name>, each get function the console and a buffer
+ * for the value.
  */
+
+/* cli_sof_set / cli_sof_get - SOF 0|1: the start-of-frame interrupt of channel A. Not registered:
+ * there is no SET SOF. */
 short cli_sof_set(short channel, const char * value) {
     char message[160];
 
@@ -563,16 +514,12 @@ short cli_sof_set(short channel, const char * value) {
     return 0;
 }
 
-/*
- * SOF getter
- */
 short cli_sof_get(short channel, char * buffer, short size) {
     return 0;
 }
 
-/*
- * RTC setter
- */
+/* cli_rtc_set / cli_rtc_get - RTC 0|1: the real-time clock's interrupt. Not registered: there is
+ * no SET RTC. */
 short cli_rtc_set(short channel, const char * value) {
     char message[160];
 
@@ -592,13 +539,15 @@ short cli_rtc_set(short channel, const char * value) {
     return 0;
 }
 
-/*
- * RTC getter
- */
 short cli_rtc_get(short channel, char * buffer, short size) {
     return 0;
 }
 
+/*
+ * atoi_n - the value of a fixed number of decimal digits (for DATE and TIME)
+ * Input:  text = the digits; n = how many
+ * Output: the value
+ */
 short atoi_n(char * text, short n) {
     short result = 0;
     short i;
@@ -611,14 +560,6 @@ short atoi_n(char * text, short n) {
     return result;
 }
 
-/*
- * CLOCK setter (2.0.32):
- *   CLOCK ON / OFF   show / stop the time in the right-hand end of the title bar
- *   CLOCK 24 / 12    show it as 16:30:05 or as 04:30:05 PM (and switch it on)
- * Upper or lower case, and 1 / 0 for ON / OFF, are accepted too.
- * 2.1.0: CLOCK is a command of its own (cmd_clock in cli.c); SET CLOCK still works the same, so
- * existing mcp.init files keep working.
- */
 short cli_clock_set(short channel, const char * value) {
     const char * usage = "USAGE: CLOCK ON|OFF|12|24\n";
 
@@ -643,9 +584,7 @@ short cli_clock_set(short channel, const char * value) {
     return 0;
 }
 
-/*
- * DATE setter
- */
+/* cli_date_set / cli_date_get - DATE yyyy-mm-dd: the real-time clock's date */
 short cli_date_set(short channel, const char * date) {
     t_time date_time;
     short i;
@@ -680,9 +619,6 @@ short cli_date_set(short channel, const char * date) {
     return 0;
 }
 
-/*
- * DATE getter
- */
 short cli_date_get(short channel, char * value, short size) {
     t_time time;
 
@@ -692,9 +628,7 @@ short cli_date_get(short channel, char * value, short size) {
     return 0;
 }
 
-/*
- * TIME setter
- */
+/* cli_time_set / cli_time_get - TIME hh:mm:ss: the real-time clock's time */
 short cli_time_set(short channel, const char * time) {
     t_time date_time;
     short i;
@@ -729,9 +663,6 @@ short cli_time_set(short channel, const char * time) {
     return 0;
 }
 
-/*
- * TIME getter
- */
 short cli_time_get(short channel, char * value, short size) {
     t_time time;
 
@@ -741,6 +672,13 @@ short cli_time_get(short channel, char * value, short size) {
     return 0;
 }
 
+/*
+ * cli_set_font - load a font file into a screen: a file of 2048 bytes is an 8x8 font, any other
+ * size counts as 8x16 (if the screen can show that). The file is loaded at $0001_0000 first, the
+ * start of program memory.
+ * Input:  screen = the text screen; path = the font file
+ * Output: 0, or a negative error (no such file, ERR_NOT_SUPPORTED for 8x16 on a screen without it)
+ */
 short cli_set_font(short screen, const char * path) {
     const unsigned long load_address = 0x10000;
     long jump_address = 0;
@@ -792,64 +730,44 @@ short cli_set_font(short screen, const char * path) {
     }
 }
 
-/**
- * Font@0 setter -- SET FONT@0 <path>
- *
- * Sets the font for the main screen (channel B)
- */
+/* cli_font0_set / cli_font0_get - FONT@0 <path> (and FONT): the font of screen 0, the main screen */
 short cli_font0_set(short screen, const char * value) {
     // Load the font into memory
     short result = cli_set_font(0, value);
     return result;
 }
 
-/**
- * Font@0 getter -- GET FONT@0
- */
 short cli_font0_get(short screen, char * value, short size) {
     value[0] = 0;
     return 0;
 }
 
-/**
- * Font@1 setter -- SET FONT@1 <path>
- *
- * Sets the font for the secondary screen (channel A or EVID)
- */
+/* cli_font1_set / cli_font1_get - FONT@1 <path>: the font of screen 1, the second screen */
 short cli_font1_set(short screen, const char * value) {
     // Load the font into memory
     short result = cli_set_font(1, value);
     return result;
 }
 
-/**
- * Font@0 getter -- GET FONT@0
- */
 short cli_font1_get(short screen, char * value, short size) {
     value[0] = 0;
     return 0;
 }
 
-/*
- * Volume setter -- SET VOLUME <value>
- */
+/* cli_volume_set / cli_volume_get - VOLUME <0 - 255>: the sound codec's volume. Not registered:
+ * there is no SET VOLUME. */
 short cli_volume_set(short channel, const char * value) {
     unsigned char volume = (unsigned char)cli_eval_number(value);
     codec_set_volume(volume);
     return 0;
 }
 
-/*
- * Volume getter -- GET VOLUME
- */
 short cli_volume_get(short channel, char * value, short size) {
     sprintf(value, "%d", (short)codec_get_volume());
     return 0;
 }
 
-/*
- * Set the keyboard layout given a keyboard layout file -- SET LAYOUT <path>
- */
+/* cli_layout_set / cli_layout_get - KEYBOARD <path>: load a keyboard layout file (kbd_layout) */
 short cli_layout_set(short channel, const char * value) {
     short result, fd;
     char buffer[1024];      /* Temporary storage for the translation tables */
@@ -872,9 +790,6 @@ short cli_layout_set(short channel, const char * value) {
     }
 }
 
-/*
- * Get the keyboard layout given a keyboard layout file -- GET LAYOUT
- */
 short cli_layout_get(short channel, char * value, short size) {
     value[0] = 0;
     return 0;
@@ -884,6 +799,7 @@ short cli_layout_get(short channel, char * value, short size) {
 
 unsigned short kbd_a2560k_color = 0x0000;
 
+/* cli_keycolor_set / cli_keycolor_get - KEYCOLOR 0x0RGB: the colour of every key LED (A2560K) */
 short cli_keycolor_set(short channel, const char * value) {
     kbd_a2560k_color = (unsigned short)cli_eval_number(value);
     kbd_a2560k_set_led_matrix_fill(kbd_a2560k_color);
@@ -896,8 +812,7 @@ short cli_keycolor_get(short channel, char * value, short size)  {
 }
 
 /*
- * SET CONSOLE OFF|COM1|COM2: copy console output to a serial port (2.1.2)
- *
+ * cli_console_set - SET CONSOLE OFF|COM1|COM2 (2.1.2): copy console output to a serial port
  * Input:  channel = the console, for the usage text; value = OFF, COM1 or COM2 (any case)
  * Output: 0, or ERR_GENERAL for another value
  *
@@ -923,8 +838,7 @@ short cli_console_set(short channel, const char * value) {
 }
 
 /*
- * GET CONSOLE: where console output is copied to (2.1.2)
- *
+ * cli_console_get - GET CONSOLE (2.1.2): where console output is copied to
  * Input:  channel = not used; value = where to put "OFF", "COM1" or "COM2"; size = its size
  * Output: 0
  */
@@ -991,16 +905,10 @@ static unsigned long color_fg = 0x808080;   /* what SET FG last set (start: GREY
 static unsigned long color_bg = 0x000000;   /* what SET BG last set (start: BLACK) */
 
 /*
- * Turn a colour as the user typed it into an RGB value
- *
- * Inputs:
- * value = a colour name (BLACK, RED, ... see color_names, any case), or
- *         RGBrrrgggbbb with three decimal numbers 0-255 of three digits
- *         each, e.g. RGB255128000 for orange
- * rgb = where to put the colour as 0x00RRGGBB
- *
- * Returns:
- * 0 on success, ERR_BAD_ARGUMENT if the colour is not understood
+ * color_parse - a colour as typed: a colour name (BLACK, RED, ... see color_names, any case), or
+ * RGBrrrgggbbb with three numbers 0 - 255 of three digits each (RGB255128000 is orange)
+ * Input:  value = the text
+ * Output: 0, or ERR_BAD_ARGUMENT if it is not a colour; rgb = the colour as 0x00RRGGBB
  */
 static short color_parse(const char * value, unsigned long * rgb) {
     short i, j;
@@ -1037,12 +945,10 @@ static short color_parse(const char * value, unsigned long * rgb) {
 }
 
 /*
- * Write a colour as the user can type it back: its name if it is one of
- * the 16, otherwise RGBrrrgggbbb
- *
- * Inputs:
- * rgb = the colour as 0x00RRGGBB
- * value = buffer for the text (at least 13 bytes)
+ * color_format - a colour as the user can type it back: its name if it is one of the 16, else
+ * RGBrrrgggbbb
+ * Input:  rgb = the colour as 0x00RRGGBB
+ * Output: value = the text (room for 13 characters)
  */
 static void color_format(unsigned long rgb, char * value) {
     short i;
@@ -1058,15 +964,12 @@ static void color_format(unsigned long rgb, char * value) {
 }
 
 /*
- * Put a colour in one entry of both text colour tables of a screen
- *
- * Inputs:
- * channel = the channel whose screen is meant
- * index = the LUT entry (0-15)
- * rgb = the colour as 0x00RRGGBB
- *
- * Returns:
- * 0 on success, an error if the channel is not a screen
+ * color_store - put a colour in one entry of both text colour tables (text and background) of
+ * a screen
+ * Input:  channel = a channel of the screen
+ *         index = the entry, 0 - 15
+ *         rgb = the colour as 0x00RRGGBB
+ * Output: 0, or an error if the channel is not a screen
  */
 static short color_store(short channel, short index, unsigned long rgb) {
     volatile unsigned long * lut_fg;
@@ -1104,10 +1007,9 @@ static short color_store(short channel, short index, unsigned long rgb) {
 }
 
 /*
- * List the colour names for SET HELP
- *
- * Inputs:
- * channel = the channel to print on
+ * color_help - list the colour names (for SET HELP)
+ * Input:  channel = where to print
+ * Output: none
  */
 static void color_help(short channel) {
     short i;
@@ -1120,9 +1022,7 @@ static void color_help(short channel) {
     print(channel, "\nor RGBrrrgggbbb, three numbers 0-255 (e.g. RGB255128000)\n");
 }
 
-/*
- * SET FG <colour> -- the colour of normal text
- */
+/* cli_fg_set / cli_fg_get - FG <colour>: the colour of normal text */
 short cli_fg_set(short channel, const char * value) {
     unsigned long rgb;
     short result = color_parse(value, &rgb);
@@ -1135,17 +1035,12 @@ short cli_fg_set(short channel, const char * value) {
     return result;
 }
 
-/*
- * GET FG -- the colour of normal text
- */
 short cli_fg_get(short channel, char * value, short size) {
     color_format(color_fg, value);
     return 0;
 }
 
-/*
- * SET BG <colour> -- the colour of the background
- */
+/* cli_bg_set / cli_bg_get - BG <colour>: the background colour */
 short cli_bg_set(short channel, const char * value) {
     unsigned long rgb;
     short result = color_parse(value, &rgb);
@@ -1158,9 +1053,6 @@ short cli_bg_set(short channel, const char * value) {
     return result;
 }
 
-/*
- * GET BG -- the colour of the background
- */
 short cli_bg_get(short channel, char * value, short size) {
     color_format(color_bg, value);
     return 0;
@@ -1168,9 +1060,7 @@ short cli_bg_get(short channel, char * value, short size) {
 
 #endif
 
-/**
- * Set the number of the text screen to use for interactions
- */
+/* cli_screen_set / cli_screen_get - SCREEN 0|1: the screen the command line works on */
 short cli_screen_set(short channel, const char * value) {
     char message[160];
     t_sys_info info;
@@ -1186,17 +1076,12 @@ short cli_screen_set(short channel, const char * value) {
     return 0;
 }
 
-/**
- * Get the number of the text screen to use for interactions
- */
 short cli_screen_get(short channel, char * value, short size) {
     sprintf(value, "%d", cli_txt_screen_get());
     return 0;
 }
 
-/**
- * Set the path to the command processor "CLI" for built-in command processor
- */
+/* cli_shell_set / cli_shell_get - SHELL <path>: the program that runs instead of the command line */
 short cli_shell_set(short channel, const char * value) {
     if (strcicmp(value, "cli") == 0) {
         cli_command_set(0);
@@ -1206,9 +1091,6 @@ short cli_shell_set(short channel, const char * value) {
     return 0;
 }
 
-/**
- * Get the path to the command processor "CLI" for built-in command processor
- */
 short cli_shell_get(short channel, char * value, short size) {
     char tmp[255];
 
@@ -1224,10 +1106,6 @@ short cli_shell_get(short channel, char * value, short size) {
     return 0;
 }
 
-
-/*
- * Initialize the settings tables
- */
 void cli_set_init() {
     t_sys_info info;
 
