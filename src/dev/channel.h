@@ -1,9 +1,13 @@
 /**
- * Definitions support low level channel device drivers
+ * @file channel.h
  *
- * A channel or stream is a sequence of bytes that may be read or written to.
+ * Channels: numbered streams of bytes to read or write, such as a console screen, a serial
+ * port, the printer port or an open file. Each kind of device has a driver that registers its
+ * functions here under a fixed device number; a channel is an open device. Programs and the MCP
+ * reach every channel through these functions (and the sys_chan_xxx system calls) by number.
  *
- * Examples include: console, serial port, an open file, etc.
+ * Devices other than files have one channel each, with the device's own number; files get the
+ * channels from CDEV_FILE up, one per open file (dev/fsys.c).
  */
 
 #ifndef __CHANNEL_H
@@ -11,46 +15,43 @@
 
 #include "types.h"
 
+#define CDEV_DEVICES_MAX    8       /* Channel device numbers 0 - 7 */
+#define CHAN_MAX            16      /* Channels that can be open at the same time */
+#define CHAN_DATA_SIZE      32      /* Bytes each channel has for its driver's own state */
+
 /*
- * Preset channel device numbers
+ * chan_in_use - how many channels are open, of CHAN_MAX (2.1.0, for SYSINFO; the console
+ * screens count too)
+ * Input:  none
+ * Output: the number of open channels
  */
-
-#define CDEV_DEVICES_MAX    8       // The maximum number of channel devices we will support
-#define CHAN_MAX            16      // The maximum number of open channels we will support
-#define CHAN_DATA_SIZE      32      // The number of bytes in the channel's data area
-
-/* 2.1.0: how many channels are in use, of CHAN_MAX (for SYS INFO) */
 extern short chan_in_use(void);
 
-#define CDEV_CONSOLE 0
-#define CDEV_EVID 1
+/* The fixed channel device numbers */
+#define CDEV_CONSOLE 0      /* The console on the main screen */
+#define CDEV_EVID 1         /* The console on the second screen (named after the C256's EVID card) */
 #define CDEV_COM1 2
 #define CDEV_COM2 3
 #define CDEV_LPT 4
 #define CDEV_MIDI 5
-#define CDEV_FILE 6
+#define CDEV_FILE 6         /* Files: their channels are numbered from here up */
 
-/*
- * Channel status bits
- */
+/* Channel status flags (chan_status) */
+#define CDEV_STAT_EOF       0x01    /* The end of the data was reached */
+#define CDEV_STAT_ERROR     0x02    /* The channel had an error */
+#define CDEV_STAT_READABLE  0x04    /* There is data to read: a read will not wait */
+#define CDEV_STAT_WRITABLE  0x08    /* The channel can take data: a write will not wait */
 
-#define CDEV_STAT_EOF       0x01    // The channel has reached the end of the data
-#define CDEV_STAT_ERROR     0x02    // The channel has encountered some error
-#define CDEV_STAT_READABLE  0x04    // The channel has data to read (read will not block)
-#define CDEV_STAT_WRITABLE  0x08    // The channel can accept data (write will not block)
+/* Where chan_seek counts from */
+#define CDEV_SEEK_START     0       /* The start of the file */
+#define CDEV_SEEK_RELATIVE  1       /* The current position */
+#define CDEV_SEEK_END       2       /* The end of the file */
 
-#define CDEV_SEEK_START     0       /* Seek from the start of the file */
-#define CDEV_SEEK_RELATIVE  1       /* Seek from the current position */
-#define CDEV_SEEK_END       2       /* Seek from teh end of the file */
-
-/*
- * Structure defining a channel
- */
-
+/* An open channel */
 typedef struct s_channel {
-    short number;                   // The number of the channel
-    short dev;                      // The number of the channel's device
-    uint8_t data[CHAN_DATA_SIZE];   // A block of state data that the channel code can use for its own purposes
+    short number;                   /* The channel number (-1: free) */
+    short dev;                      /* The device number behind it */
+    uint8_t data[CHAN_DATA_SIZE];   /* The driver's own state for this channel */
 } t_channel, *p_channel;
 
 typedef short (*FUNC_CBS_2_S)(p_channel, uint8_t *, short);
@@ -60,234 +61,167 @@ typedef short (*FUNC_CB_2_S)(p_channel, uint8_t);
 typedef short (*FUNC_CLS_2_S)(p_channel, long, short);
 typedef short (*FUNC_CSBS_2_S)(p_channel, short, uint8_t *, short);
 
-/*
- * Structure defining a channel device's functions
- */
-
+/* A channel device driver: its number and name, and its functions (any may be 0: the call then
+ * does nothing and returns 0) */
 typedef struct s_dev_chan {
-    short number;           // The number of the device (assigned by registration)
-    char * name;            // The name of the device
-    FUNC_V_2_S init;        // short init() -- Initialize the device
-    FUNC_CcBS_2_S open;     // short open(t_channel * chan, const uint8_t * path, short mode) -- open a channel for the device
-    FUNC_V_2_S close;       // short close(t_channel * chan) -- called when a channel is closed
-    FUNC_CBS_2_S read;      // short read(t_channel *, uint8_t * buffer, short size) -- Read a a buffer from the device
-    FUNC_CBS_2_S readline;  // short readline(t_channel *, uint8_t * buffer, short size) -- Read a line of text from the device
-    FUNC_C_2_S read_b;      // short read_b(t_channel *) -- read a single uint8_t from the device
-    FUNC_CcBS_2_S write;    // short write(t_channel *, const uint8_t * buffer, short size) -- Write a buffer to the device
-    FUNC_CB_2_S write_b;    // short write_b(t_channel *, const uint8_t b) -- Write a single uint8_t to the device
-    FUNC_C_2_S status;      // short status(t_channel *) -- Get the status of the device
-    FUNC_C_2_S flush;       // short flush(t_channel *) -- Ensure that any pending writes to teh device have been completed
-    FUNC_CLS_2_S seek;      // short cdev_seek(t_channel *, long position, short base) -- attempt to move the "cursor" position in the channel
-    FUNC_CSBS_2_S ioctrl;   // short ioctrl(t_channel *, short command, uint8_t * buffer, short size)) -- Issue a control command to the device
+    short number;           /* The device number (CDEV_xxx) */
+    char * name;            /* The name, for messages */
+    FUNC_V_2_S init;        /* short init(void): start the device */
+    FUNC_CcBS_2_S open;     /* short open(p_channel, const uint8_t * path, short mode): open a channel */
+    FUNC_V_2_S close;       /* short close(p_channel): a channel is being closed */
+    FUNC_CBS_2_S read;      /* short read(p_channel, uint8_t * buffer, short size) */
+    FUNC_CBS_2_S readline;  /* short readline(p_channel, uint8_t * buffer, short size): a line of text */
+    FUNC_C_2_S read_b;      /* short read_b(p_channel): one byte */
+    FUNC_CcBS_2_S write;    /* short write(p_channel, const uint8_t * buffer, short size) */
+    FUNC_CB_2_S write_b;    /* short write_b(p_channel, uint8_t b): one byte */
+    FUNC_C_2_S status;      /* short status(p_channel): CDEV_STAT_xxx flags */
+    FUNC_C_2_S flush;       /* short flush(p_channel): finish pending writes */
+    FUNC_CLS_2_S seek;      /* short seek(p_channel, long position, short base) */
+    FUNC_CSBS_2_S ioctrl;   /* short ioctrl(p_channel, short command, uint8_t * buffer, short size) */
 } t_dev_chan, *p_dev_chan;
 
 /*
- * Initialize the channel driver system
+ * cdev_init_system - empty the tables of drivers and channels (at boot, before the drivers register)
+ * Input:  none
+ * Output: none
  */
 extern void cdev_init_system();
 
 /*
- * Register a channel device driver
- *
- * Inputs:
- * p_dev_chan = pointer to the description of the channel device
+ * cdev_register - add a channel device driver
+ * Input:  device = the driver; its number says which device it is. The record is copied.
+ * Output: 0, or DEV_ERR_BADDEV for a number out of range
  */
 extern short cdev_register(p_dev_chan device);
 
 /*
- * Get a free channel
- *
- * Inputs:
- * the device to associate with the channel
- *
- * Returns:
- * A pointer to the free channel, 0 if none are available.
+ * chan_alloc - take a channel for a device (for the drivers' open)
+ * Input:  dev = the device number
+ * Output: the channel: the device's own one, or for a file the first free file channel;
+ *         0 if no file channel is free
  */
 extern p_channel chan_alloc(short dev);
 
 /*
- * Return a channel to the pool of unused channels
- *
- * Inputs:
- * chan = a pointer to the channel record to return to the kernel
+ * chan_free - give a channel back
+ * Input:  chan = the channel
+ * Output: none
  */
 extern void chan_free(p_channel chan);
 
 /*
- * Return a pointer to the channel record for a given channel handle.
- *
- * Inputs:
- * c = the number of the channel
- *
- * Returns:
- * a pointer to the channel record.
+ * chan_get_record - the record of a channel, open or not
+ * Input:  c = the channel number (not checked)
+ * Output: the channel's record
  */
 extern p_channel chan_get_record(short c);
 
 /*
- * Initialize the device
- *
- * Inputs:
- *  dev = the number of the device
- *
- * Returns:
- *  0 on success, any negative number is an error code
+ * cdev_init - start a device (its driver's init)
+ * Input:  dev = the device number
+ * Output: 0, or a negative error (DEV_ERR_BADDEV: no such device)
  */
 extern short cdev_init(short dev);
 
 /*
- * Open a channel
- *
- * Inputs:
- * dev = the device number to have a channel opened
- * path = a "path" describing how the device is to be open
- * mode = is the device to be read, written, both?
- *
- * Returns:
- * the number of the channel opened, negative number on error
+ * chan_open - open a channel on a device (sys_chan_open)
+ * Input:  dev = the device number
+ *         path = how the device is to be opened (device-specific)
+ *         mode = 0x01 read, 0x02 write, 0x03 both
+ * Output: the channel number, or a negative error
  */
 extern short chan_open(short dev, const uint8_t * path, short mode);
 
 /*
- * Close a channel
- *
- * Inputs:
- * chan = the number of the channel to close
- *
- * Returns:
- * nothing useful
+ * chan_close - close a channel (sys_chan_close)
+ * Input:  chan = the channel number
+ * Output: 0, also for a channel that was not open
  */
 extern short chan_close(short chan);
 
 /*
- * Read bytes from the channel
- *
- * Inputs:
- *  channel = the number of the channel
- *  buffer = the buffer into which to copy the channel data
- *  size = the size of the buffer.
- *
- * Returns:
- *  number of bytes read, any negative number is an error code
+ * chan_read - read bytes from a channel (sys_chan_read)
+ * Input:  channel = the channel number
+ *         buffer, size = where the bytes go
+ * Output: the number of bytes read, or a negative error
  */
 extern short chan_read(short channel, uint8_t * buffer, short size);
 
 /*
- * Read a line from the channel
- *
- * Inputs:
- *  channel = the number of the channel
- *  buffer = the buffer into which to copy the channel data
- *  size = the size of the buffer.
- *
- * Returns:
- *  number of bytes read, any negative number is an error code
+ * chan_readline - read a line of text from a channel (sys_chan_readline)
+ * Input:  channel = the channel number
+ *         buffer, size = where the line goes
+ * Output: the number of bytes read, or a negative error
  */
 extern short chan_readline(short channel, uint8_t * buffer, short size);
 
 /*
- * Read a single uint8_t from the channel
- *
- * Inputs:
- *  channel = the number of the channel
- *
- * Returns:
- *  the value read (if negative, error)
+ * chan_read_b - read one byte from a channel (sys_chan_read_b)
+ * Input:  channel = the channel number
+ * Output: the byte, or a negative error
  */
 extern short chan_read_b(short channel);
 
 /*
- * Write a bytes to the channel
- *
- * Inputs:
- *  channel = the number of the channel
- *  buffer = the buffer containing the data to write
- *  size = the size of the buffer.
- *
- * Returns:
- *  number of bytes written, any negative number is an error code
+ * chan_write - write bytes to a channel (sys_chan_write)
+ * Input:  channel = the channel number
+ *         buffer, size = the bytes
+ * Output: the number of bytes written, or a negative error
  */
 extern short chan_write(short channel, const uint8_t * buffer, short size);
 
 /*
- * Write a single uint8_t to the device
- *
- * Inputs:
- *  channel = the number of the channel
- *  b = the uint8_t to write
- *
- * Returns:
- *  0 on success, a negative value on error
+ * chan_write_b - write one byte to a channel (sys_chan_write_b)
+ * Input:  channel = the channel number
+ *         b = the byte
+ * Output: 0, or a negative error
  */
 extern short chan_write_b(short channel, uint8_t b);
 
 /*
- * Return the status of the channel device
- *
- * Inputs:
- *  channel = the number of the channel
- *
- * Returns:
- *  the status of the device
+ * chan_status - a channel's state (sys_chan_status)
+ * Input:  channel = the channel number
+ * Output: CDEV_STAT_xxx flags, or a negative error
  */
 extern short chan_status(short channel);
 
 /*
- * Ensure that any pending writes to teh device have been completed
- *
- * Inputs:
- *  channel = the number of the channel
- *
- * Returns:
- *  0 on success, any negative number is an error code
+ * chan_flush - finish any writes a channel still holds (sys_chan_flush)
+ * Input:  channel = the channel number
+ * Output: 0, or a negative error
  */
 extern short chan_flush(short channel);
 
 /*
- * Attempt to set the position of the channel cursor (if supported)
- *
- * Inputs:
- *  channel = the number of the channel
- *  position = the position of the cursor
- *  base = whether the position is from the beginning of the channel, relative to the current position,
- *         or relative to the end of the channel
- *
- * Returns:
- *  0 = success, a negative number is an error.
+ * chan_seek - move a channel's read / write position (sys_chan_seek)
+ * Input:  channel = the channel number
+ *         position = the new position
+ *         base = CDEV_SEEK_START, CDEV_SEEK_RELATIVE or CDEV_SEEK_END
+ * Output: 0, or a negative error
  */
 extern short chan_seek(short channel, long position, short base);
 
 /*
- * Issue a control command to the device
- *
- * Inputs:
- *  channel = the number of the channel
- *  command = the number of the command to send
- *  buffer = pointer to bytes of additional data for the command
- *  size = the size of the buffer
- *
- * Returns:
- *  0 on success, any negative number is an error code
+ * chan_ioctrl - a device-specific command to a channel (sys_chan_ioctrl)
+ * Input:  channel = the channel number
+ *         command = the device's command number
+ *         buffer, size = the command's data
+ * Output: 0, or a negative error
  */
 extern short chan_ioctrl(short channel, short command, uint8_t * buffer, short size);
 
-/**
- * Return the device associated with the channel
- *
- * @param channel the ID of the channel to query
- * @return the ID of the device associated with the channel, negative number for error
+/*
+ * chan_device - the device behind an open channel (sys_chan_device)
+ * Input:  channel = the channel number
+ * Output: the device number, or ERR_BADCHANNEL (out of range or not open)
  */
 extern short chan_device(short channel);
 
-/**
- * Swap the channel ID assignments for two channels
- *
- * Before call: channel1 = "Channel A", channel2 = "Channel B"
- * After call: channel1 = "Channel B", channel2 = "Channel A"
- *
- * @param channel1 the ID of one of the channels
- * @param channel2 the ID of the other channel
- * @return 0 on success, any other number is an error
+/*
+ * chan_swap - swap the devices (and driver state) behind two channel numbers (sys_chan_swap)
+ * Input:  channel1, channel2 = the two channels (afterwards channel1 is what channel2 was, and
+ *         the other way round)
+ * Output: 0, or ERR_BADCHANNEL
  */
 extern short chan_swap(short channel1, short channel2);
 

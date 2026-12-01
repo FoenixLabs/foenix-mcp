@@ -1,9 +1,8 @@
 /**
- * Kernel calls for file system access
+ * @file fsys.c
  *
- * This version will be a wrapper around the FATfs file system.
- * In theory, there could be other implementations.
- *
+ * Files and folders over FatFS, the channel driver for files, and the program loaders (PGZ,
+ * PGX, ELF). See fsys.h.
  */
 
 #include <ctype.h>
@@ -59,9 +58,6 @@ typedef struct s_loader_record {
     p_file_loader loader;                   /* Pointer to the loader */
 } t_loader_record, *p_loader_record;
 
-/**
- * Module variables
- */
 
 FATFS g_drive[MAX_DRIVES];                  /* File system for each logical drive */
 unsigned char g_dir_state[MAX_DIRECTORIES]; /* Whether or not a directory record is allocated */
@@ -72,14 +68,10 @@ t_dev_chan g_file_dev;                      /* The descriptor to use for the fil
 t_loader_record g_file_loader[MAX_LOADERS]; /* Array of file types the loader will understand */
 char g_current_directory[MAX_PATH_LEN];     /* Our current working directory */
 
-/**
- * Convert a FATFS FRESULT code to the Foenix kernel's internal error codes
- *
- * Inputs:
- * r = the FRESULT code from a FATFS call
- *
- * Output:
- * The corresponding Foenix kernel error code (0 on success)
+/*
+ * fatfs_to_foenix - the MCP error for a FatFS result
+ * Input:  r = FatFS's FRESULT
+ * Output: 0 for FR_OK, else the matching FSYS_ERR_xxx (the FatFS codes in the same order)
  */
 short fatfs_to_foenix(FRESULT r) {
     if (r == 0) {
@@ -90,10 +82,11 @@ short fatfs_to_foenix(FRESULT r) {
     }
 }
 
-/**
- * Make sure the status of the drive is up to date for the given path
- *
- * @param path
+/*
+ * fsys_update_stat - before a call on a floppy path: let the floppy driver look for a disk change
+ * (FatFS then sees it in the drive's status)
+ * Input:  path = the path the call is about (relative: the current folder's drive counts)
+ * Output: none
  */
 void fsys_update_stat(const char * path) {
     char buffer[20];
@@ -107,15 +100,12 @@ void fsys_update_stat(const char * path) {
      * bytes on the stack, so on where the MCP's code happened to lie. Only the first 3 characters
      * are needed ("/fd"). */
     if (path[0] != '/') {
-        // The root was not specified... get it from the current working directory
         strncpy(buffer, g_current_directory, sizeof(buffer) - 1);
     } else {
-        // The root was specified... work with the data in the path
         strncpy(buffer, path, sizeof(buffer) - 1);
     }
     buffer[sizeof(buffer) - 1] = 0;
 
-    // Make sure the path is lower case
     for (i = 0; i < strlen(buffer); i++) {
         char c = buffer[i];
         if ((c >= 'A') && (c <= 'Z')) {
@@ -124,30 +114,19 @@ void fsys_update_stat(const char * path) {
     }
 
     if (strncmp(buffer, "/fd", 3) == 0) {
-        // If the drive is the floppy drive, force the drive to spin up and check for a disk change
-        // this will update the fdc_status, which will be seen by FatFS and treated appropriately
+        /* The floppy driver spins the drive up and checks for a disk change; the new status is
+           what FatFS reads next */
         sys_bdev_ioctrl(BDEV_FDC, FDC_CTRL_CHECK_CHANGE, 0, 0);
     }
 }
 
-/**
- * Attempt to open a file given the path to the file and the mode.
- *
- * Inputs:
- * path = the ASCIIZ string containing the path to the file.
- * mode = the mode (e.g. r/w/create)
- *
- * Returns:
- * the channel ID for the open file (negative if error)
- */
 short fsys_open(const char * path, short mode) {
     p_channel chan = 0;
     short i, fd = -1;
 
     TRACE2("fsys_open(\"%s\",%d)", path, (int)mode);
 
-    // If the file being opened is on the floppy drive, make sure the FDC status
-    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    /* A floppy may have been changed: let its driver look first */
     fsys_update_stat(path);
 
     /* Allocate a file handle */
@@ -191,15 +170,6 @@ short fsys_open(const char * path, short mode) {
     }
 }
 
-/**
- * Close access to a previously open file.
- *
- * Inputs:
- * c = the channel ID for the file
- *
- * Returns:
- * 0 on success, negative number on failure
- */
 short fsys_close(short c) {
     p_channel chan = 0;
     short fd = 0;
@@ -214,27 +184,11 @@ short fsys_close(short c) {
     return 0;
 }
 
-/**
- * N.B.: fsys_open returns a channel ID, and fsys_close accepts a channel ID.
- * read and write access, seek, eof status, etc. will be handled by the channel
- * calls.
- */
-
-/**
- * Attempt to open a directory for scanning
- *
- * Inputs:
- * path = the path to the directory to open
- *
- * Returns:
- * the handle to the directory if >= 0. An error if < 0
- */
 short fsys_opendir(const char * path) {
     short i;
     short dir = -1;
     FRESULT fres;
 
-    // Make sure our status is updated for the drive indicated by the path
     fsys_update_stat(path);
 
     /* Allocate a directory handle */
@@ -272,26 +226,7 @@ short fsys_opendir(const char * path) {
     }
 }
 
-/**
- * Close a previously open directory
- *
- * Inputs:
- * dir = the directory handle to close
- *
- * Returns:
- * 0 on success, negative number on error
- */
-/**
- * 2.1.0: how many file and directory handles are in use (for SYS INFO).
- *
- * A handle that stays taken after a command ends is a leak: after 8 of them, opening a
- * file or folder fails with "Out of handles".
- *
- * @param files set to the number of open files (of MAX_FILES)
- * @param dirs set to the number of open directories (of MAX_DIRECTORIES)
- * @param max_files set to MAX_FILES
- * @param max_dirs set to MAX_DIRECTORIES
- */
+
 void fsys_handles_in_use(short * files, short * dirs, short * max_files, short * max_dirs) {
     short i;
 
@@ -317,16 +252,6 @@ short fsys_closedir(short dir) {
     return 0;
 }
 
-/**
- * Attempt to read an entry from an open directory
- *
- * Inputs:
- * dir = the handle of the open directory
- * file = pointer to the t_file_info structure to fill out.
- *
- * Returns:
- * 0 on success, negative number on failure
- */
 short fsys_readdir(short dir, p_file_info file) {
     FILINFO finfo;
 
@@ -357,37 +282,23 @@ short fsys_readdir(short dir, p_file_info file) {
     }
 }
 
-/**
- * Check to see if the file is present.
- * If it is not, return a file not found error.
- * If it is, populate the file info record
- *
- * Inputs:
- * path = the path to the file to check
- * file = pointer to a file info record to fill in, if the file is found.
- */
 short fsys_stat(const char * path, p_file_info file) {
     FRESULT fres;
     FILINFO finfo;
     char match1[10], match2[10];
     short i = 0;
 
-    // If the file being checked is on the floppy drive, make sure the FDC status
-    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    /* A floppy may have been changed: let its driver look first */
     fsys_update_stat(path);
 
-    // FatFS's f_stat function does not handle root directories so bodge this in...
-    // For each drive...
+    /* FatFS's f_stat does not handle a drive's root folder: answer that here */
     for (i = 0; i < 3; i++) {
-        // Compute two legitimate paths to it
         strcpy(match1, "/");
         strcat(match1, (char *)VolumeStr[i]);
         strcpy(match2, match1);
         strcat(match2, "/");
 
-        // Check to see if the path is the same (barring letter case)
         if ((strcicmp(path, match1) == 0) || (strcicmp(path, match2) == 0)) {
-            // It's a match... return the record for it
             file->size = 0;
             file->date = 0;
             file->time = 0;
@@ -422,25 +333,13 @@ short fsys_stat(const char * path, p_file_info file) {
     }
 }
 
-/**
- * Open a directory given the path and search for the first file matching the pattern.
- *
- * Inputs:
- * path = the path to the directory to search
- * pattern = the file name pattern to search for
- * file = pointer to the t_file_info structure to fill out
- *
- * Returns:
- * the directory handle to use for subsequent calls if >= 0, error if negative
- */
 short fsys_findfirst(const char * path, const char * pattern, p_file_info file) {
     FILINFO finfo;
     FRESULT fres = -1;
     short dir = 0;
     short i = 0;
 
-    // If the path being queried is on the floppy drive, make sure the FDC status
-    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    /* A floppy may have been changed: let its driver look first */
     fsys_update_stat(path);
 
     /* Allocate a directory handle */
@@ -490,16 +389,6 @@ short fsys_findfirst(const char * path, const char * pattern, p_file_info file) 
     }
 }
 
-/**
- * Open a directory given the path and search for the first file matching the pattern.
- *
- * Inputs:
- * dir = the handle to the directory (returned by fsys_findfirst) to search
- * file = pointer to the t_file_info structure to fill out
- *
- * Returns:
- * 0 on success, error if negative
- */
 short fsys_findnext(short dir, p_file_info file) {
     FILINFO finfo;
     FRESULT fres;
@@ -532,22 +421,12 @@ short fsys_findnext(short dir, p_file_info file) {
     }
 }
 
-/**
- * Create a directory
- *
- * Inputs:
- * path = the path of the directory to create.
- *
- * Returns:
- * 0 on success, negative number on failure.
- */
 short fsys_mkdir(const char * path) {
     FRESULT result;
 
     TRACE("fsys_mkdir");
 
-    // If the directory being created is on the floppy drive, make sure the FDC status
-    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    /* A floppy may have been changed: let its driver look first */
     fsys_update_stat(path);
 
     result = f_mkdir(path);
@@ -559,20 +438,10 @@ short fsys_mkdir(const char * path) {
     }
 }
 
-/**
- * Delete a file or directory
- *
- * Inputs:
- * path = the path of the file or directory to delete.
- *
- * Returns:
- * 0 on success, negative number on failure.
- */
 short fsys_delete(const char * path) {
     FRESULT result;
 
-    // If the path being deleted is on the floppy drive, make sure the FDC status
-    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    /* A floppy may have been changed: let its driver look first */
     fsys_update_stat(path);
 
     result = f_unlink(path);
@@ -584,21 +453,10 @@ short fsys_delete(const char * path) {
     }
 }
 
-/**
- * Rename a file or directory
- *
- * Inputs:
- * old_path = the current path to the file
- * new_path = the new path for the file
- *
- * Returns:
- * 0 on success, negative number on failure.
- */
 short fsys_rename(const char * old_path, const char * new_path) {
     FRESULT fres;
 
-    // If the path being renamed is on the floppy drive, make sure the FDC status
-    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    /* A floppy may have been changed: let its driver look first */
     fsys_update_stat(old_path);
 
     fres = f_rename(old_path, new_path);
@@ -609,16 +467,6 @@ short fsys_rename(const char * old_path, const char * new_path) {
     }
 }
 
-/**
- * Get the free space on the drive of a path (2.0.34, shown by DIR)
- *
- * Inputs:
- * path = a path on the drive ("" = the current drive)
- * kbytes = where to store the free space in KB
- *
- * Returns:
- * 0 on success, negative number on failure.
- */
 short fsys_getfree(const char * path, unsigned long * kbytes) {
     FATFS * fs;
     DWORD clusters;
@@ -635,15 +483,6 @@ short fsys_getfree(const char * path, unsigned long * kbytes) {
     return 0;
 }
 
-/**
- * Change the current working directory (and drive)
- *
- * Inputs:
- * path = the path that should be the new current
- *
- * Returns:
- * 0 on success, negative number on failure.
- */
 short fsys_set_cwd(const char * path) {
     FRESULT result;
 
@@ -659,28 +498,31 @@ short fsys_set_cwd(const char * path) {
     }
 }
 
-/**
- * Get the current working drive and directory
- *
- * Inputs:
- * path = the buffer in which to store the directory
- * size = the size of the buffer in bytes
- *
- * Returns:
- * 0 on success, negative number on failure.
- */
 short fsys_get_cwd(char * path, short size) {
     strncpy(path, g_current_directory, size);
     return 0;
 }
 
+/*
+ * The channel driver for files (CDEV_FILE). A file's channel keeps the number of its FatFS
+ * file record (g_file) in its first data byte. Each function gets the channel and returns
+ * what the matching chan_xxx call returns (dev/channel.h).
+ */
+
+/*
+ * fchan_init - start the file device: nothing to do
+ * Input:  none
+ * Output: 0
+ */
 short fchan_init() {
     /* Nothing needed here */
     return 0;
 }
 
-/**
- * Channel driver routines for files.
+/*
+ * fchan_to_file - the FatFS file record behind a file channel
+ * Input:  chan = the channel
+ * Output: the record, or 0 for a bad channel
  */
 FIL * fchan_to_file(t_channel * chan) {
     short fd;
@@ -693,9 +535,7 @@ FIL * fchan_to_file(t_channel * chan) {
     }
 }
 
-/**
- * Read a a buffer from the device
- */
+/* fchan_read - read bytes (chan_read) */
 short fchan_read(t_channel * chan, unsigned char * buffer, short size) {
     FIL * file;
     FRESULT result;
@@ -716,9 +556,7 @@ short fchan_read(t_channel * chan, unsigned char * buffer, short size) {
     return ERR_BADCHANNEL;
 }
 
-/**
- * Read a line of text from the device
- */
+/* fchan_readline - read a line of text (chan_readline) */
 short fchan_readline(t_channel * chan, unsigned char * buffer, short size) {
     FIL * file;
     char * result;
@@ -737,9 +575,7 @@ short fchan_readline(t_channel * chan, unsigned char * buffer, short size) {
     return ERR_BADCHANNEL;
 }
 
-/**
- * read a single byte from the device
- */
+/* fchan_read_b - read one byte (chan_read_b) */
 short fchan_read_b(t_channel * chan) {
     FRESULT result;
     FIL * file;
@@ -763,9 +599,7 @@ short fchan_read_b(t_channel * chan) {
     return 0;
 }
 
-/**
- * Write a buffer to the device
- */
+/* fchan_write - write bytes (chan_write) */
 short fchan_write(p_channel chan, const unsigned char * buffer, short size) {
     FIL * file;
     FRESULT result;
@@ -785,9 +619,7 @@ short fchan_write(p_channel chan, const unsigned char * buffer, short size) {
     return ERR_BADCHANNEL;
 }
 
-/**
- * Write a single unsigned char to the device
- */
+/* fchan_write_b - write one byte (chan_write_b) */
 short fchan_write_b(t_channel * chan, const unsigned char b) {
     FIL * file;
     FRESULT result;
@@ -808,9 +640,7 @@ short fchan_write_b(t_channel * chan, const unsigned char b) {
     return ERR_BADCHANNEL;
 }
 
-/**
- * Get the status of the device
- */
+/* fchan_status - CDEV_STAT_xxx flags: end of file, error (chan_status) */
 short fchan_status(t_channel * chan) {
     FIL * file;
     FRESULT result;
@@ -834,9 +664,7 @@ short fchan_status(t_channel * chan) {
     return ERR_BADCHANNEL;
 }
 
-/**
- * Ensure that any pending writes to the device have been completed
- */
+/* fchan_flush - write what FatFS still holds to the drive (chan_flush) */
 short fchan_flush(t_channel * chan) {
     FIL * file;
     FRESULT result;
@@ -851,9 +679,7 @@ short fchan_flush(t_channel * chan) {
     return ERR_BADCHANNEL;
 }
 
-/**
- * Attempt to move the "cursor" position in the channel
- */
+/* fchan_seek - move the read / write position (chan_seek) */
 short fchan_seek(t_channel * chan, long position, short base) {
     FIL * file;
     FRESULT result;
@@ -884,24 +710,16 @@ short fchan_seek(t_channel * chan, long position, short base) {
     return ERR_BADCHANNEL;
 }
 
-/**
- * Issue a control command to the device
- */
+/* fchan_ioctrl - files have no commands (chan_ioctrl) */
 short fchan_ioctrl(t_channel * chan, short command, unsigned char * buffer, short size) {
     return 0;
 }
 
 /*
- * Mount, or remount the block device
- *
- * For the hard drive, this need be called only once, but for removable
- * devices, this should be called whenever the media has changed.
- *
- * Inputs:
- * bdev = the number of the block device to mount or re-mount
- *
- * Returns:
- * 0 on success, any other number is an error
+ * fsys_mount - mount a drive (again): needed once for the hard drive, and again for a
+ * removable drive after its medium changed
+ * Input:  bdev = the drive (BDEV_xxx)
+ * Output: 0, or a negative error
  */
 short fsys_mount(short bdev) {
     FRESULT fres;
@@ -919,18 +737,10 @@ short fsys_mount(short bdev) {
     }
 }
 
-/*
- * Get the label for the drive holding the path
- *
- * Inputs:
- * path = path to the drive
- * label = buffer that will hold the label... should be at least 35 bytes
- */
 short fsys_getlabel(char * path, char * label) {
     TRACE("fsys_getlabel");
 
-    // If the drive being queried is the floppy drive, make sure the FDC status
-    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    /* A floppy may have been changed: let its driver look first */
     fsys_update_stat(path);
 
     FRESULT fres = f_getlabel(path, label, 0);
@@ -941,19 +751,11 @@ short fsys_getlabel(char * path, char * label) {
     }
 }
 
-/*
- * Set the label for the drive holding the path
- *
- * Inputs:
- * drive = drive number
- * label = buffer that holds the label
- */
 short fsys_setlabel(short drive, const char * label) {
     FRESULT fres;
     char buffer[160];
 
-    // If the drive being labeled is on the floppy drive, make sure the FDC status
-    // is updated correctly for disk change by spinning up the motor and checking the DIR register
+    /* A floppy may have been changed: let its driver look first */
     if (drive == BDEV_FDC) {
         sys_bdev_ioctrl(BDEV_FDC, FDC_CTRL_CHECK_CHANGE, 0, 0);
     }
@@ -970,13 +772,6 @@ short fsys_setlabel(short drive, const char * label) {
 
 unsigned char workspace[FF_MAX_SS * 4];
 
-/*
- * Format a drive
- *
- * Inputs:
- * drive = drive number
- * label = the label to apply to the drive
- */
 short fsys_mkfs(short drive, char * label) {
     char buffer[160];
     FRESULT fres;
@@ -1034,18 +829,10 @@ static short fsys_check_load(unsigned long address, unsigned long count) {
 }
 
 /*
- * Default loader to be used if file extension does not match a known file format
- * but a destination address is provided
- *
- * Inputs:
- * path = the path to the file to load
- * destination = the destination address (0 for use file's address)
- * start = pointer to the long variable to fill with the starting address
- *         (0 if not an executable, any other number if file is executable
- *         with a known starting address)
- *
- * Returns:
- * 0 on success, negative number on error
+ * fsys_default_loader - load a file as it is, at a given address (a file with no known
+ * extension, loaded with a destination)
+ * Input:  chan, destination, start as for every loader (p_file_loader in fsys.h)
+ * Output: 0, or a negative error; *start = 0 (not a program)
  */
 short fsys_default_loader(short chan, long destination, long * start) {
     short n = ERR_GENERAL;
@@ -1080,7 +867,9 @@ short fsys_default_loader(short chan, long destination, long * start) {
 #define FYS_SREC_MAX_LINE_LENGTH    80   /* Assume no more than 80 characters per line */
 
 /*
- * Convert a hexadecimal character to a number
+ * atoi_hex_1 - the value of one hexadecimal digit
+ * Input:  hex = '0'-'9', 'A'-'F' or 'a'-'f'
+ * Output: 0 - 15
  */
 unsigned short atoi_hex_1(char hex) {
     if ((hex >= '0') || (hex <= '9')) {
@@ -1095,14 +884,18 @@ unsigned short atoi_hex_1(char hex) {
 }
 
 /*
- * Convert a two character hex string to a number
+ * atoi_hex - the value of two hexadecimal digits
+ * Input:  hex = the two characters
+ * Output: 0 - 255
  */
 unsigned short atoi_hex(char * hex) {
     return (atoi_hex_1(hex[0]) << 4 | atoi_hex_1(hex[1]));
 }
 
-/* Loader for the PGZ binary file format
- * Supports both the original 24-bit PGZ format and the new 32-bit PGZ format
+/*
+ * fsys_pgz_loader - the loader for PGZ files, both the original 24-bit and the 32-bit format
+ * Input:  chan, destination (ignored), start as for every loader (p_file_loader in fsys.h)
+ * Output: 0, or a negative error
  *
  * The PGZ format:
  * First byte: ASCII "Z" for 24-bit PGZ, ASCII "z" for 32-bit PGZ
@@ -1116,21 +909,11 @@ unsigned short atoi_hex(char * hex) {
  *    Immediately following the size are the data bytes (as many as were specified in the size field)
  *
  * 2) Start segment.
- *    A data segment consists of the same address and size fields as the data segment, but the size
+ *    A start segment consists of the same address and size fields as the data segment, but the size
  *    is 0. The start segment specifies the starting address of the executable. The start segment
  *    is not required unless the PGZ is intended as an executable file. If none is present, the
  *    PGZ can be loaded but not executed. There should be at most one start segment in a PGZ file,
  *    if more than one is present, only the last will be honored.
- *
- * Inputs:
- * path = the path to the file to load
- * destination = the destination address (ignored for PGX)
- * start = pointer to the long variable to fill with the starting address
- *         (0 if not an executable, any other number if file is executable
- *         with a known starting address)
- *
- * Returns:
- * 0 on success, negative number on error
  */
 short fsys_pgz_loader(short chan, long destination, long * start) {
     unsigned char * chunk = 0;
@@ -1268,6 +1051,12 @@ short fsys_pgz_loader(short chan, long destination, long * start) {
     return result;
 }
 
+/*
+ * fsys_elf_loader - the loader for ELF files: loads the program segments of a 68k ELF
+ * executable where its program headers say
+ * Input:  chan, destination, start as for every loader (p_file_loader in fsys.h)
+ * Output: 0, or a negative error (not ELF, another CPU, protected memory, ...)
+ */
 short fsys_elf_loader(short chan, long destination, long * start) {
     char log_buffer[100];
     size_t numBytes, highMem = 0, progIndex = 0, lowMem = ~0;
@@ -1346,19 +1135,11 @@ short fsys_elf_loader(short chan, long destination, long * start) {
     return 0;
 }
 
-
 /*
- * Loader for the PGX binary file format
- *
- * Inputs:
- * path = the path to the file to load
- * destination = the destination address (ignored for PGX)
- * start = pointer to the long variable to fill with the starting address
- *         (0 if not an executable, any other number if file is executable
- *         with a known starting address)
- *
- * Returns:
- * 0 on success, negative number on error
+ * fsys_pgx_loader - the loader for PGX files: one block of code at the address in its header,
+ * which is also the start address
+ * Input:  chan, destination (ignored), start as for every loader (p_file_loader in fsys.h)
+ * Output: 0, or a negative error
  */
 short fsys_pgx_loader(short chan, long destination, long * start) {
     const char signature[] = "PGX\x02";
@@ -1439,6 +1220,11 @@ short fsys_pgx_loader(short chan, long destination, long * start) {
     return result;
 }
 
+/*
+ * loader_exists - is there a loader for this extension?
+ * Input:  extension = in upper case
+ * Output: true or false
+ */
 static bool loader_exists(const char * extension) {
     int i;
     for (i = 0; i < MAX_LOADERS; i++) {
@@ -1455,24 +1241,21 @@ static bool loader_exists(const char * extension) {
  * is_batch_extension - 2.2.0: is this the extension of a batch file (.MCP)? Batch files are run by
  * the command line (cli_run_batch), not by a loader, but count as runnable files.
  *
- * Input:  extension = in upper case   Output: true or false
+ * Input:  extension = in upper case
+ * Output: true or false
  */
 static bool is_batch_extension(const char * extension) {
     return strcmp(extension, "MCP") == 0;
 }
 
 /*
- * Find where the file name starts in a path: after the last '/'
+ * path_file_name - where the file name starts in a path: after the last '/'
+ * Input:  path = a path such as "/sd/games/pinball.pgz", "../pinball" or "pinball"
+ * Output: the file name inside path ("pinball.pgz", "pinball", "pinball")
  *
  * 2.0.34. The loader looked for the extension and searched for programs using the whole path, so
  * a dot in a folder name ("/sd/SpaceCadet.1/pinball_k") was taken for the extension, and a program
  * in another folder was never found. Everything that is about the file name now uses this.
- *
- * Inputs:
- * path = a path such as "/sd/games/pinball.pgz", "../pinball" or "pinball"
- *
- * Returns:
- * pointer to the file name inside path ("pinball.pgz", "pinball", "pinball")
  */
 static const char * path_file_name(const char * path) {
     const char * slash = strrchr(path, '/');
@@ -1480,19 +1263,15 @@ static const char * path_file_name(const char * path) {
 }
 
 /*
- * Get the extension of the file name in a path, in upper case
+ * get_app_ext - the extension of the file name in a path, in upper case
+ * Input:  path = the path to the file
+ * Output: true if the file name has an extension (a dot that is not its first character);
+ *         extension = the extension (room for MAX_EXT characters, 0 included)
  *
  * 2.0.34: looks only at the file name (see path_file_name), and always ends the extension with a
  * 0. An extension longer than MAX_EXT - 1 characters used to be copied without its 0 (and the
  * function then fell off its end without a return value); now it gives "?", which no loader has,
  * so the load fails with "bad extension".
- *
- * Inputs:
- * path = the path to the file
- * extension = where to put the extension (MAX_EXT characters, 0 included)
- *
- * Returns:
- * true if the file name has an extension (a dot that is not its first character), false if not
  */
 static bool get_app_ext(const char * path, char * extension) {
     const char * name = path_file_name(path);
@@ -1519,6 +1298,13 @@ static bool get_app_ext(const char * path, char * extension) {
     return true;
 }
 
+/*
+ * fsys_load_ext - load a file with the loader for its extension (no extension and a
+ * destination: as it is)
+ * Input:  path = the file; extension = its extension in upper case ("" if none);
+ *         destination, start as for fsys_load
+ * Output: 0, or a negative error (ERR_BAD_EXTENSION: no loader for it)
+ */
 static short fsys_load_ext(const char * path, const char * extension, long destination, long * start) {
     int i;
     short chan = -1;
@@ -1592,20 +1378,10 @@ static short fsys_load_ext(const char * path, const char * extension, long desti
 
 
 /*
- * Load a file into memory at the designated destination address.
- *
- * If destination = 0, the file must be in a recognized binary format
- * that specifies its own loading address.
- *
- * Inputs:
- * path = the path to the file to load
- * destination = the destination address (0 for use file's address)
- * start = pointer to the long variable to fill with the starting address
- *         (0 if not an executable, any other number if file is executable
- *         with a known starting address)
- *
- * Returns:
- * 0 on success, negative number on error
+ * fsys_load_file - fsys_load without the SDRAM bookkeeping: find the file (a name without an
+ * extension: the first "<name>.*" that has a loader) and load it
+ * Input:  path, destination, start as for fsys_load
+ * Output: 0, or a negative error
  */
 static short fsys_load_file(const char * path, long destination, long * start) {
     int i;
@@ -1690,7 +1466,6 @@ static short fsys_load_file(const char * path, long destination, long * start) {
         }
 
         if(found_loader) {
-            // Found path with valid loader
             return fsys_load_ext(spath, extension, destination, start);
         } else {
             logmsg(LOG_ERROR, "Command not found.");
@@ -1717,16 +1492,7 @@ static short join_found(char * found, const char * folder, const char * file) {
 }
 
 /*
- * fsys_find_runnable - is there a file in this folder the MCP can run under this name?
- *
- * Input:  folder = the folder (a full path; "" would be the root of the current drive, see path_find);
- *         name = the name as typed, with or without
- *         its extension ("hello" or "hello.pgz"); found = where to put the path of the file;
- *         size = the room in found
- * Output: 0 and the path in found ("<folder>/<file>", or just the file in the current folder), or
- *         ERR_NOT_FOUND
- *
- * 2.2.0, for the search path (path.c). The same rule as fsys_load: a name without an extension
+ * fsys_find_runnable uses the same rule as fsys_load: a name without an extension
  * matches "<name>.*" with a known loader; a name with an extension must have a loader for it.
  * Batch files (.MCP) count too, but a program with the same name comes first.
  */
@@ -1794,13 +1560,7 @@ short fsys_find_runnable(const char * folder, const char * name, char * found, s
 }
 
 /*
- * fsys_load - load a file (a program, or data at a destination)
- *
- * Input:  path = the file; destination = where to load it (0: where the file says);
- *         start = where to put the start address (0 if the file is not a program)
- * Output: 0, or a negative error
- *
- * 2.2.0: around the load, the SDRAM it writes is claimed (mem_load_begin / mem_load_end): for the
+ * fsys_load: 2.2.0: around the load, the SDRAM it writes is claimed (mem_load_begin / mem_load_end): for the
  * running program (or the program about to run), or as a kept block for a LOAD at the command
  * line. A failed load gives that SDRAM back.
  */
@@ -1813,19 +1573,6 @@ short fsys_load(const char * path, long destination, long * start) {
     return result;
 }
 
-/*
- * Register a file loading routine
- *
- * A file loader, takes a channel number to load from and returns a
- * short that is the status of the load.
- *
- * Inputs:
- * extension = the file extension to map to
- * loader = pointer to the file load routine to add
- *
- * Returns:
- * 0 on success, negative number on error
- */
 short fsys_register_loader(const char * extension, p_file_loader loader) {
     int i, j;
 
@@ -1853,17 +1600,6 @@ short fsys_register_loader(const char * extension, p_file_loader loader) {
     return ERR_OUT_OF_HANDLES;
 }
 
-/*
- * Tell whether the MCP can run a file: its extension has a loader (PGZ, PGX, ELF, ...)
- *
- * 2.0.34, for LS -l. Only the name is looked at, not the contents.
- *
- * Inputs:
- * name = the file name (a path is fine: only the part after the last '/' counts)
- *
- * Returns:
- * 1 if a loader is registered for the extension, 0 if not
- */
 short fsys_is_executable(const char * name) {
     char extension[MAX_EXT];
     const char * slash = strrchr(name, '/');
@@ -1894,12 +1630,6 @@ short fsys_is_executable(const char * name) {
     return (loader_exists(extension) || is_batch_extension(extension)) ? 1 : 0;     /* 2.2.0: .MCP too */
 }
 
-/**
- * Initialize the file system
- *
- * Returns:
- * 0 on success, negative number on failure.
- */
 short fsys_init() {
     int i, j;
 
