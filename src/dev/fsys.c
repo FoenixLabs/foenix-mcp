@@ -1662,7 +1662,8 @@ short fsys_init() {
     for (i = 0; i < MAX_LOADERS; i++) {
         g_file_loader[i].status = 0;
         g_file_loader[i].loader = 0;
-        for (j = 0; j <= MAX_EXT; j++) {
+        /* 2.2.0: < MAX_EXT; with <= this wrote one byte past the extension */
+        for (j = 0; j < MAX_EXT; j++) {
             g_file_loader[i].extension[j] = 0;
         }
     }
