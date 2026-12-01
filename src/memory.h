@@ -1,15 +1,18 @@
 /**
  * @file memory.h
  *
- * Memory mangament system: memory in Foenix/MCP is handled very simply.
- * The system will keep track of the top of available system RAM.
- * User programs can do whatever they want with system RAM from $400 to
- * the top of system RAM. Memory above top of system RAM is reserved for
- * the kernel and any terminate-stay-resident code the user cares to install.
+ * Who may use which memory.
  *
- * NOTE: this code does not manage video RAM or DRAM (on the A2560K)... only
- * system RAM, where code may be executed.
+ * System RAM is kept simple: programs may use it from $0001_0000 (below are the vectors, the
+ * MCP's variables and the program's stack) up to the top of RAM. Above the top of RAM is the
+ * MCP's own RAM and anything reserved with sys_mem_reserve. Only that top is kept here; the
+ * program loaders (dev/fsys.c) refuse files that would load outside the programs' part.
  *
+ * 2.2.0: the SDRAM is handed out in blocks, each with an owner (a program, the MCP, a TEST
+ * command, or "kept"), so a program's blocks can be freed when it ends, however it ends. Loads
+ * into SDRAM claim the space they write. The MMU (mmu.c) closes the MCP's blocks to programs.
+ *
+ * Video RAM is not managed.
  */
 
 #ifndef __MEMORY_H
@@ -18,35 +21,34 @@
 #include <stdint.h>
 
 /*
- * Initialize the memory management system
- *
- * @param top_of_ram initial value for the top of system RAM
+ * mem_init - set the top of system RAM at boot
+ * Input:  top_of_ram = the first byte programs may not use
+ * Output: none
  */
 extern void mem_init(uint32_t top_of_ram);
 
-/**
- * Return the top of system RAM... the user program must not use any
- * system memory from this address and above.
- *
- * @return the address of the first byte of reserved system RAM (one above the last byte the user program can use)
+/*
+ * mem_get_ramtop - the top of system RAM (sys_mem_get_ramtop)
+ * Input:  none
+ * Output: the first byte programs may not use (one above the last byte they may use)
  */
 extern uint32_t mem_get_ramtop();
 
-/**
- * Reserve a block of memory at the top of system RAM.
- *
- * @param bytes the number of bytes to reserve
- * @return address of the first byte of the reserved block
+/*
+ * mem_reserve - take memory from the top of system RAM, for good (sys_mem_reserve)
+ * Input:  bytes = how much
+ * Output: the reserved block's first byte, which is also the new top of RAM. Programs can
+ *         read it but no longer write it (the MMU, 2.2.0).
  */
 extern uint32_t mem_reserve(uint32_t bytes);
 
 /*
  * 2.2.0: SDRAM blocks.
  *
- * The SDRAM is handed out in whole pages of MEM_PAGE_SIZE bytes (the 68040 MMU page size, so
- * the MMU can later protect each block). A table in the MCP's RAM lists every block in use
- * with its owner and a short name; the free space is what lies between them. Where the SDRAM
- * is comes from a table for each machine (memory.c): a machine without SDRAM has size 0, and
+ * The SDRAM is handed out in whole pages of MEM_PAGE_SIZE bytes, the 68040 MMU page size, so the
+ * MMU can protect each block on its own. A table in the MCP's RAM lists every block in use with
+ * its owner and a short name; the free space is what lies between them. Where the SDRAM is
+ * comes from one line for each machine in memory.c: a machine without SDRAM has size 0, and
  * then every allocation simply returns 0.
  */
 
@@ -83,7 +85,8 @@ typedef struct s_mem_sdram_info {
 
 /*
  * mem_sdram_init - start with all SDRAM free
- * Input: none   Output: none
+ * Input:  none
+ * Output: none
  */
 extern void mem_sdram_init(void);
 
@@ -163,14 +166,16 @@ extern void mem_program_start(const char * path);
 
 /*
  * mem_program_end - a program has ended (returned, or called sys_exit): free its blocks
- * Input: none   Output: none
+ * Input:  none
+ * Output: none
  */
 extern void mem_program_end(void);
 
 /*
  * mem_program_reset - the command line was restarted after a crash: free the blocks of every
  * program that was running, and of a TEST command (kept and MCP blocks stay)
- * Input: none   Output: none
+ * Input:  none
+ * Output: none
  */
 extern void mem_program_reset(void);
 
@@ -203,7 +208,8 @@ extern short mem_sys_info(p_mem_info info);
  * ends; for a LOAD typed at the command line (no program), a kept block named after the file.
  *
  * mem_load_begin - a file load starts
- * Input:  path = the file (its name becomes the name of the blocks)   Output: none
+ * Input:  path = the file (its name becomes the name of the blocks)
+ * Output: none
  */
 extern void mem_load_begin(const char * path);
 
@@ -217,7 +223,8 @@ extern short mem_load_check(uint32_t address, uint32_t count);
 
 /*
  * mem_load_end - the file load is over
- * Input:  ok = 1 if the file loaded; 0 frees the SDRAM the load claimed   Output: none
+ * Input:  ok = 1 if the file loaded; 0 frees the SDRAM the load claimed
+ * Output: none
  */
 extern void mem_load_end(short ok);
 

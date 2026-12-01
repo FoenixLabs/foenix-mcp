@@ -1,7 +1,7 @@
 /**
  * @file boot.c
  *
- * Routines to support the boot process
+ * The splash screen and booting from a device: see boot.h.
  */
 
 #include "log_level.h"
@@ -35,30 +35,22 @@
 
 extern const unsigned char BM437_IBM_Model3_Alt4[];
 
-#if MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS
-#elif MODEL == MODEL_FOENIX_A2560K
-//#include "rsrc/bitmaps/splash_a2560k.h"
-#elif MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
-//#include "rsrc/bitmaps/splash_a2560x.h"
-#endif
-
 #if MODEL == MODEL_FOENIX_A2560K
     #define SPLASH_WAIT_SEC     10      /* How many seconds to wait on the splash screen */
 #else
     #define SPLASH_WAIT_SEC     4      /* How many seconds to wait on the splash screen */
 #endif
-/*
- * Important scan codes
- */
+/* The keys the splash screen reacts to (scan code set 1) */
 #define SC_F1       0x3B
 #define SC_F2       0x3C
 #define SC_F3       0x3D
 #define SC_SPACE    0x39
 #define SC_RETURN   0x1C
 
-/* TODO: move this to constants.h */
-
-
+/* Where a boot sector is read to and run from: a fixed place in low RAM. The MBR of the
+ * SD card and hard drive has the boot code at its start; the floppy's VBR keeps the DOS fields
+ * below (an MS-DOS machine must still read the disk) and has the code at $60. In both, the code
+ * starts with a branch, then the CPU number and the signature $F0E1. */
 #define BOOT_SECTOR_BUFFER          ((unsigned char *)0x00004000)
 #define BOOT_CODE_MBR_OFF           0x000   /* Offset to the code in the MBR */
 #define BOOT_CPUID_MBR_OFF          0x004   /* Offset to the CPUID in the MBR */
@@ -92,22 +84,24 @@ const char * MCP_INIT_HDC = "/hd/system/mcp.init";  /**< Path to config file on 
 
 /*
  * boot_file_exists - is there a file at this path? (2.2.0: to pick the mcp.init that will run)
- * Input: path   Output: 1 or 0
+ * Input:  path = the file
+ * Output: 1 or 0
  */
 static short boot_file_exists(const char * path) {
     t_file_info info;
     return (fsys_stat(path, &info) == 0) ? 1 : 0;
 }
 
-// Colors for the A2560K keyboard LED matrix
+/* The colours of the A2560K keyboard's LED rows while the splash screen counts down */
 const unsigned short kbd_colors[] = {0x000F, 0x0FF, 0x00F0, 0x0FF0, 0x0F70, 0x0F00};
 
-/**
- * On the A2560K, animate the LEDs based on the current time while we're waiting for a key press
- *
- * @param max_ticks the value of the jiffy counter when the boot screen will end
- * @param ticks the current value of the jiffy counter
- * @param min_ticks the starting value of the jiffy counter
+/*
+ * boot_animate_keyboard - A2560K: light the keyboard's LED rows one by one as the splash
+ * screen's wait runs out (nothing on other machines)
+ * Input:  max_ticks = the jiffy count at which the wait ends
+ *         ticks = the jiffy count now
+ *         min_ticks = the jiffy count at which the wait began
+ * Output: none
  */
 void boot_animate_keyboard(unsigned long max_ticks, unsigned long ticks, unsigned long min_ticks) {
 #if MODEL == MODEL_FOENIX_A2560K
@@ -121,24 +115,19 @@ void boot_animate_keyboard(unsigned long max_ticks, unsigned long ticks, unsigne
 #endif
 }
 
-/**
- * Determine if a sector loaded from a device is bootable
- *
- * @param sector pointer to where the sector is stored in memory
- * @param device the number of the block device
- *
- * @return 0 if not bootable, non-zero if bootable
+/*
+ * is_bootable - does a boot sector hold Foenix boot code for a 68000 or 68040?
+ * Input:  sector = the sector as read from the device
+ *         device = the block device it came from (the floppy has its code at another place)
+ * Output: true or false
  */
 bool is_bootable(unsigned char * sector, short device) {
     switch(device) {
         case BDEV_FDC:
-            // The SDC and HDC boot off the MBR...
-            // Check for the CPUID and boot signature
             if ((sector[BOOT_CPUID_VBR_OFF] == CPU_M68000) ||
                 (sector[BOOT_CPUID_VBR_OFF] == CPU_M68040)) {
                 if ((sector[BOOT_SIG_VBR_OFF] == ((BOOT_SIG >> 8) & 0x00FF)) &&
                     (sector[BOOT_SIG_VBR_OFF+1] == (BOOT_SIG & 0x00FF))) {
-                    // The CPU is supported, and the boot signature is correct
                     return true;
                 }
             }
@@ -146,31 +135,26 @@ bool is_bootable(unsigned char * sector, short device) {
 
         case BDEV_SDC:
         case BDEV_HDC:
-            // The SDC and HDC boot off the MBR...
-            // Check for the CPUID and boot signature
             if ((sector[BOOT_CPUID_MBR_OFF] == CPU_M68000) ||
                 (sector[BOOT_CPUID_MBR_OFF] == CPU_M68040)) {
                 if ((sector[BOOT_SIG_MBR_OFF] == ((BOOT_SIG >> 8) & 0x00FF)) &&
                     (sector[BOOT_SIG_MBR_OFF+1] == (BOOT_SIG & 0x00FF))) {
-                    // The CPU is supported, and the boot signature is correct
                     return true;
                 }
             }
             break;
 
         default:
-            // Otherwise: we're not bootable
             break;
     }
 
-    // If we have reached this point, the sector is not bootable
     return false;
 }
 
-/**
- * Run the code in the boot sector
- *
- * @param device the number of the block device for the sector
+/*
+ * boot_sector_run - jump to the code of the boot sector in BOOT_SECTOR_BUFFER
+ * Input:  device = the block device the sector came from (where its code starts)
+ * Output: none; normally the boot code does not come back
  */
 void boot_sector_run(short device) {
     FUNC_V_2_V boot_sector = 0;
@@ -181,14 +165,12 @@ void boot_sector_run(short device) {
 
     switch(device) {
         case BDEV_FDC:
-            // The FDC boots off the Volume Boot Record (offset 0x060)
             boot_sector = (FUNC_V_2_V)(BOOT_SECTOR_BUFFER + BOOT_CODE_VBR_OFF);
             boot_sector();
             break;
 
         case BDEV_SDC:
         case BDEV_HDC:
-            // The SDC and HDC both boot off the MBR
             boot_sector = (FUNC_V_2_V)(BOOT_SECTOR_BUFFER);
             boot_sector();
             break;
@@ -198,36 +180,42 @@ void boot_sector_run(short device) {
     }
 }
 
+/*
+ * make_key_name - the text for a key name on the splash screen
+ * Input:  original = the key's name
+ * Output: buffer = the text to show (room for the name and its 0)
+ */
 void make_key_name(const char * original, char * buffer) {
     int x;
     for (x = 0; x < strlen(original); x++) {
-        buffer[x] = original[x];        // The 8x16 doesn't have inversion
+        /* A copy: other fonts showed key names inverted (bit 7 set); the 8x16 font has no inverted characters */
+        buffer[x] = original[x];
     }
     buffer[strlen(original)] = 0;
 }
 
-// New Code to decompress the 1bpp Graphic for the boot Moniker
+/*
+ * decompress_rle_16bit - unpack the splash screen's logo (16-bit words, run-length coded)
+ * Input:  source = the packed data: a signed control byte, then words (big-endian). A control
+ *         n > 0 is followed by n words to copy; n < 0 by one word to repeat -n times; 0 is skipped.
+ *         data_len = bytes of packed data
+ * Output: destination = where the unpacked words go (the bitmap memory)
+ */
 void decompress_rle_16bit(const uint8_t *source, uint16_t *destination, int32_t data_len) {
     const uint8_t *src_end = source + data_len;
 
     while (source < src_end) {
-        // Read the control byte (signed char)
         int8_t control = (int8_t)(*source++);
 
         if (control > 0) {
-            /* POSITIVE: Literal run */
-            /* Copy 'control' number of 16-bit words directly */
             int count = (int)control;
             while (count--) {
-                // Read 16-bit word (Big-Endian) and move source pointer
                 uint16_t word = (*source++) << 8;
                 word |= (*source++);
                 *destination++ = word;
             }
         }
         else if (control < 0) {
-            /* NEGATIVE: Repeat run */
-            /* The next 16-bit word is repeated abs(control) times */
             int count = -((int)control);
 
             uint16_t word = (*source++) << 8;
@@ -237,15 +225,9 @@ void decompress_rle_16bit(const uint8_t *source, uint16_t *destination, int32_t 
                 *destination++ = word;
             }
         }
-        // Note: control == 0 is ignored or could be used as an EOF marker
     }
 }
 
-/*
- * Load and display the boot splash screen on the graphics screen
- *
- * @return boot device selected by user
- */
 short boot_screen(void) {
     t_rect region;
     short device = BOOT_DEFAULT;
@@ -386,9 +368,9 @@ short boot_screen(void) {
     sprintf(buffer, "Booting from default device...\n");
     min_jiffies = sys_time_jiffies();
 #if MODEL == MODEL_FOENIX_A2560K
-    target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 30;        // <<<<<
+    target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 30;
 #else
-    target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 60;        // <<<<<
+    target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 60;
 #endif
     while (target_jiffies > (current_jiffies = sys_time_jiffies())) {
         boot_animate_keyboard(target_jiffies, current_jiffies, min_jiffies);
@@ -445,11 +427,6 @@ short boot_screen(void) {
     return device;
 }
 
-/**
- * Start the boot process after initializing the MCP
- *
- * @param device the number of the block device to use for booting (-1 to go straight to CLI)
- */
 void boot_from_bdev(short device) {
     char initial_path[10];
 #if MODEL == MODEL_FOENIX_A2560K
@@ -584,6 +561,8 @@ void boot_from_bdev(short device) {
     }
 }
 
+/* The boot code boot_set_file writes: it runs the file whose path follows it in the sector
+ * (sys_proc_run, KFN_RUN = $40) and waits for ever if that comes back */
 const unsigned char boot_from_file_sector[] = {
     0x60, 0x00, 0x00, 0x06,         //          bra.w boot
     CPU_M68000, 0x00, 0xf0, 0xe1,   //          dc.b CPU_M68000, 0, 0xf0, 0xe1
@@ -597,12 +576,6 @@ const unsigned char boot_from_file_sector[] = {
     0x60, 0xfc                      //          bra bootloop
 };
 
-/**
- * Make the indicated drive non booting by erasing the boot information
- *
- * @param device the number of the block device to use for booting (-1 to go straight to CLI)
- * @return 0 on success, any other number is an error
- */
 short boot_non_booting(short device) {
     unsigned char * buffer;
     short result = 0;
@@ -653,13 +626,6 @@ short boot_non_booting(short device) {
     return result;
 }
 
-/**
- * Make the indicated drive booting from a file
- *
- * @param device the number of the block device to use for booting (-1 to go straight to CLI)
- * @param path the path to the file to boot from
- * @return 0 on success, any other number is an error
- */
 short boot_set_file(short device, const char * path) {
     unsigned char * buffer, x;
     short result = 0, i = 0;
@@ -678,8 +644,8 @@ short boot_set_file(short device, const char * path) {
                 // Set up the floppy disk boot record
                 sector_offset = BOOT_CODE_VBR_OFF;
 
-                // Write 80x86 code to infinite loop at the start of the boot sector
-                // This will help maintain compatibility with MS-DOS and Windows machines
+                /* An x86 endless loop at the start, as on a DOS floppy, so a PC that tries to
+                   boot the disk hangs instead of running 68000 code */
                 buffer[0] = 0xEB;
                 buffer[1] = 0xFF;
                 buffer[2] = 0x90;

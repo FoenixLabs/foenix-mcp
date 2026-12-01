@@ -1,9 +1,7 @@
-/*
- * Routines to support processes
+/**
+ * @file proc.c
  *
- * NOTE: at the moment, FoenixMCP is single tasking only, so there is only
- *       one "process" besides the kernel.
- *
+ * Running programs: see proc.h.
  */
 
 #include "log_level.h"
@@ -26,14 +24,25 @@
 #include "cache.h"
 #include "mmu.h"
 
-static const long k_default_stack = 0x00010000;     /* For now... we're just going to put the user stack under 0x00010000 */
+/* Every program starts with its user stack just below $0001_0000. Programs are normally loaded
+ * from $0001_0000 up (SpaceCadet's pinball starts at $0001_0006, for one), so the space below it
+ * is free; a program that wants its stack elsewhere sets it itself. */
+static const long k_default_stack = 0x00010000;
 static int g_proc_result;
 
 /*
- * Assembly routine: reset the supervisor stack pointer and restart the CLI
+ * restart_cli - (start-up code) reset the supervisor stack and start the command line afresh
+ * Input:  none
+ * Output: does not return
  */
 extern ASMCALL void restart_cli();
 
+/*
+ * call_user - (start-up code) switch to user mode and jump to a program; returns when the
+ * program returns or calls sys_proc_exit
+ * Input:  start, stack, argc, argv as for proc_exec
+ * Output: none
+ */
 extern ASMCALL void call_user(long start, long stack, int argc, char * argv[]);
 
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
@@ -45,7 +54,9 @@ extern ASMCALL void call_user(long start, long stack, int argc, char * argv[]);
 void * proc_return_point = 0;
 
 /*
- * Assembly routine: go back to the newest return point; call_user then returns to its caller
+ * proc_return - (start-up code) go back to the newest return point: call_user then returns
+ * Input:  result = the exit code
+ * Output: does not return
  */
 extern ASMCALL void proc_return(int result);
 #define PROC_CAN_RETURN 1
@@ -53,15 +64,6 @@ extern ASMCALL void proc_return(int result);
 #define PROC_CAN_RETURN 0           /* the 68000 start-up code has no return points (yet) */
 #endif
 
-/*
- * Start a user mode process
- *
- * Inputs:
- * start = the address to start execution
- * stack = the location to start the user mode stack
- * argc = the number of parameters
- * argv = the array of parameters
- */
 void proc_exec(long start, long stack, int argc, char * argv[]) {
     TRACE("proc_exec");
 
@@ -70,17 +72,9 @@ void proc_exec(long start, long stack, int argc, char * argv[]) {
     call_user(start, stack, argc, argv);
 }
 
-/*
- * Quit the current user process
- *
- * 2.0.33: returns to whoever started the program (the command line, a line of mcp.init, or another
- * program): proc_run() then returns 0 there. Only when there is nowhere to return to is the command
- * line restarted, as all versions before did. Why: with the restart, the rest of mcp.init after a
- * program never ran, and the command line lost its state (history, clean-up after the program).
- *
- * Inputs:
- * result = the program's exit code (read it with proc_get_result)
- */
+/* 2.0.33: proc_exit goes back to the program's starter instead of always restarting the command
+ * line, as all versions before did: with the restart, the rest of mcp.init after a program never
+ * ran, and the command line lost its state (history, the clean-up after the program). */
 void proc_exit(int result) {
     g_proc_result = result;
 #if PROC_CAN_RETURN
@@ -91,32 +85,15 @@ void proc_exit(int result) {
     restart_cli();
 }
 
-/*
- * Return the result code of the previously running user process
- */
 int proc_get_result() {
     return g_proc_result;
 }
 
 /*
- * Find an executable binary matching the path, load it, and execute it
- *
- * Inputs:
- * path = the path to try to load
- * argc = the number of parameters
- * argv = the array of parameters
- *
- * Returns:
- * returns an error code on failure; 0 when the program has run and ended (2.0.33; before, it did not
- * return on success). The program's own exit code is not returned here: a program ending with, say,
- * -1 is not a failure to run it. Read that code with proc_get_result.
- */
-/**
- * Make the full path of a program for the top bar: a path without a folder or drive in front is
- * relative to the current folder.
- *
- * @param path the path the program was started with
- * @param full the result, TOPBAR_PATH_MAX characters
+ * proc_full_path - the full path of a program, for the top bar
+ * Input:  path = the path the program was started with (without a folder or drive in front it
+ *         is relative to the current folder)
+ * Output: full = the full path, cut at TOPBAR_PATH_MAX characters
  */
 static void proc_full_path(const char * path, char * full) {
     short len;
@@ -139,8 +116,9 @@ static void proc_full_path(const char * path, char * full) {
 }
 
 /*
- * proc_is_batch - 2.2.0: is this the path of a batch file (extension .MCP, any case)?
- * Input: path   Output: 1 or 0
+ * proc_is_batch - is this the path of a batch file (2.2.0: extension .MCP, in any case)?
+ * Input:  path = the path to look at
+ * Output: 1 or 0
  */
 static short proc_is_batch(const char * path) {
     const char * slash = strrchr(path, '/');
@@ -149,11 +127,12 @@ static short proc_is_batch(const char * path) {
             (point[3] == 'P' || point[3] == 'p') && point[4] == 0) ? 1 : 0;
 }
 
+/* 2.0.33: proc_run returns 0 when the program has run and ended (before, it did not return on
+ * success). The program's own exit code is not returned: a program ending with, say, -1 is not a
+ * failure to run it. */
 short proc_run(const char * path, int argc, char * argv[]) {
 
     TRACE1("proc_run(\"%s\")", path);
-
-    /* TODO: allocate stack more dynamically */
 
     long start = 0;
     short result;
