@@ -1,141 +1,169 @@
 /**
- * Command Line Interface
+ * @file cli.h
+ *
+ * The command line: reading and editing a line (history, TAB completion), running it (a built-in
+ * command from g_cli_commands, or a program or batch file through proc_run), batch files with
+ * their arguments, number parsing for the commands, the pager for long output, and setting up
+ * the command line's screen(s).
+ *
+ * The commands themselves live in the other files of cli/ (dos_cmds.c, mem_cmds.c, settings.c,
+ * ...); a few small ones are in cli.c.
  */
 
 #ifndef __CLI_H
 #define __CLI_H
 
 /*
- * A function pointer for command implementations:
- *  short cmd_foo(short screen, char * parameters) { ... }
+ * A built-in command
+ * Input:  screen = the channel to print on
+ *         argc, argv = the command line, split into words (argv[0] = the command, in upper case)
+ * Output: 0, or a negative error
  */
 typedef short (*cli_cmd_handler)(short screen, int argc, const char * argv[]);
 
-/**
- * About the CLI...
- * The CLI will interpret simple commands from the console in the style of CP/M, DOS, Unix, etc.
- * There are built-in commands, but if a command is issued that is not a built-in, the CLI
- * will look for an executable file with that name somewhere in the search path.
+/*
+ * cli_command_set - choose the program that runs instead of the command line (the SHELL
+ * variable)
+ * Input:  path = the program's path (up to a line end), or 0 for the built-in command line
+ * Output: none
  */
+extern void cli_command_set(const char * path);
 
- /**
-  * Set the path of the command shell
-  *
-  * @param path the path to the command processor executable (0 or empty string for default)
-  */
- extern void cli_command_set(const char * path);
+/*
+ * cli_command_get - the program that runs instead of the command line
+ * Input:  path = where to put it (MAX_PATH_LEN)
+ * Output: path = the program's path, or "" for the built-in command line
+ */
+extern void cli_command_get(char * path);
 
- /**
-  * Gets the path of the command shell
-  *
-  * @param path pointer to the buffer to store the path (empty string means default)
-  */
- extern void cli_command_get(char * path);
-
-/**
- * Initialize the CLI
- *
- * Returns:
- * 0 on success, negative number on error
+/*
+ * cli_init - set the command line up: empty history, the system information, the settings (at boot)
+ * Input:  none
+ * Output: 0
  */
 extern short cli_init();
 
-/**
- * Make sure the console is set up the way the CLI needs it (echo off, ANSI on, cursor on, text mode)
- *
- * @param channel the channel to check
+/*
+ * cli_ensure_console - set a console up the way the command line needs it: echo off, ANSI on,
+ * cursor on, text mode, and the region below the top bar (a program may have left another)
+ * Input:  channel = the console channel
+ * Output: none
  */
 extern void cli_ensure_console(short channel);
 
-/**
- * Paged output (2.0.34): stop after a screenful and wait for a key; q or Esc stops
+/*
+ * The pager (2.0.34): commands with long output stop after a screenful and wait for a key; any
+ * key shows the next screenful, q or Esc stops the output.
  *
- * cli_pager_start(channel) first, then cli_pager_print / cli_pager_write, which return 1 when
- * the user stopped the output (print nothing more) and 0 to go on.
+ * cli_pager_start - start paged output on a channel
+ * Input:  channel = the console channel
+ * Output: none
+ *
+ * cli_pager_write - print text, pausing when the screen is full (long lines count as the screen
+ * lines they take up)
+ * Input:  text, len = the characters and how many
+ * Output: 1 if the user stopped the output (print nothing more), 0 to go on
+ *
+ * cli_pager_print - cli_pager_write for a string ended by a 0
+ * Input:  text = the string
+ * Output: as cli_pager_write
  */
 extern void cli_pager_start(short channel);
 extern short cli_pager_write(const char * text, short len);
 extern short cli_pager_print(const char * text);
 
-/**
- * Set up the console and screen(s) for the CLI (2.0.33: the boot code calls it before mcp.init)
- *
- * @param channel the channel to use for interactions
- * @param init_cwd the initial current working directory
+/*
+ * cli_prepare_screen - set the command line's screen(s) up: top bar, banner, start-up folder
+ * (2.0.33: the boot code calls it before mcp.init runs)
+ * Input:  channel = the console channel
+ *         init_cwd = the start-up folder
+ * Output: none
  */
 extern void cli_prepare_screen(short channel, const char * init_cwd);
 
-/**
- * Start the read-eval-print loop
- *
- * @param channel the channel to use for interactions
- * @param init_cwd the initial current working directory
+/*
+ * cli_start_repl - start the command line: set the screen up (unless cli_prepare_screen did) and
+ * run the read-eval-print loop
+ * Input:  channel = the console channel
+ *         init_cwd = the start-up folder
+ * Output: does not return
  */
 extern short cli_start_repl(short channel, const char * init_cwd);
 
-/**
- * Reactivate the CLI's read-eval-print loop after a command has completed
+/*
+ * cli_rerepl - start the command line again after a program crashed or ended without a
+ * return point: tidy up after the program (sockets, SDRAM, caches, MMU), then run the SHELL
+ * program or the read-eval-print loop
+ * Input:  none
+ * Output: does not return
  */
 extern void cli_rerepl();
 
-/**
- * Enter the CLI's read-eval-print loop
- *
- * @param channel the channel to use for interactions
+/*
+ * cli_repl - the read-eval-print loop: read a line, run it, again
+ * Input:  channel = the console channel
+ * Output: does not return
  */
 extern short cli_repl(short channel);
 
 /*
- * Evaluate an argument to a number
+ * cli_eval_number - the value of a number typed in a command: $1F or 0x1F hex, %101 or 0b101
+ * binary, else decimal; ':' characters are skipped (so $0300:0000 works)
+ * Input:  arg = the text
+ * Output: the value (reading stops at the first character that does not fit)
  */
 extern long cli_eval_number(const char * arg);
 
 /*
- * Print a help message
+ * cmd_help - the HELP command: list the built-in commands (paged)
+ * Input:  channel, argc, argv as for every command
+ * Output: 0
  */
 extern short cmd_help(short channel, int argc, const char * argv[]);
 
-/**
- * Execute a batch file at the given path
- *
- * @param channel the number of the channel to write any messages to
- * @param path the path to the configuration file to load
- * @return 0 on success, any other number is an error
+/*
+ * cli_exec_batch - run a batch file without arguments (mcp.init)
+ * Input:  channel = where the commands print
+ *         path = the file
+ * Output: 0, or a negative error (the file could not be opened)
  */
 extern short cli_exec_batch(short channel, const char * path);
 
 /*
- * 2.2.0: cli_run_batch - run a batch file (.MCP) with its arguments ($0 - $9, $*)
- * Input:  channel = where the commands print; path = the file; argc, argv = its command line
- * Output: 0, or a negative error
+ * cli_run_batch - run a batch file (.MCP) with its arguments: $0 - $9, $* and $$ (2.2.0)
+ * Input:  channel = where the commands print
+ *         path = the file
+ *         argc, argv = its command line (argv[0] its name as typed)
+ * Output: 0, or a negative error (the file could not be opened, or batch files are nested too deep)
  */
 extern short cli_run_batch(short channel, const char * path, int argc, const char * argv[]);
 
-/*
- * 2.2.0: the channel the command line runs on (batch files started by sys_proc_run print there)
- */
+/* The channel the command line runs on (2.2.0: batch files started by sys_proc_run print there) */
 extern short g_current_channel;
 
-/**
- * Set the number of the screen to use for interactions
- *
- * @param screen the number of the text device to use
+/*
+ * cli_txt_screen_set - the screen the command line uses
+ * Input:  screen = the text screen number
+ * Output: none
  */
 extern void cli_txt_screen_set(short screen);
 
-/**
- * Get the number of the screen used for interactions
- *
- * @return the number of the text device to use
+/*
+ * cli_txt_screen_get - the screen the command line uses
+ * Input:  none
+ * Output: the text screen number
  */
 extern short cli_txt_screen_get();
 
-/**
- * Indicate that the current working directory has changed
+/*
+ * cli_flag_cwd - the current folder changed: the top bar is redrawn before the next prompt
+ * Input:  none
+ * Output: none
  */
 extern void cli_flag_cwd();
 
-// Dummy routine don't use
+/* cmd_Dummy - not a command (nothing calls it): padding at the end of test_cmd2.c, kept from an
+ * old upload tool, where a byte lost at the end of a transfer fell on it instead of on code */
 extern short cmd_Dummy (short screen, int argc, const char * argv[]);
 
 #endif
