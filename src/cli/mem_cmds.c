@@ -1,5 +1,7 @@
-/*
- * Memory commands
+/**
+ * @file mem_cmds.c
+ *
+ * The memory commands: see mem_cmds.h.
  */
 
 #include <stdio.h>
@@ -16,14 +18,9 @@
 #include "memory.h"
 #include "mmu.h"
 
-/* Pointer to a function taking void and returning void */
+/* Code to CALL: a function without arguments or result */
 typedef void (*p_thunk)();
 
-/*
- * Print out the contents of a block of memory
- *
- * DUMP <address> [<count>]
- */
 short mem_cmd_dump(short channel, int argc, const char * argv[]) {
     unsigned char * address = 0;
     long count = 16;
@@ -48,15 +45,15 @@ short mem_cmd_dump(short channel, int argc, const char * argv[]) {
     }
 }
 
+/*
+ * test_thunk - a function to try CALL with (it logs a line)
+ * Input:  none
+ * Output: none
+ */
 void test_thunk() {
     logmsg(LOG_ERROR, "CALL is working.");
 }
 
-/*
- * Command to start execution in supervisor mode at a location in memory:
- *
- * CALL <address>
- */
 short mem_cmd_call(short channel, int argc, const char * argv[]) {
     p_thunk thunk = 0;
     TRACE ("mem_cmd_call");
@@ -101,11 +98,6 @@ short mem_cmd_dasm(short channel, int argc, const char * argv[]) {
 
 }
 
-/*
- * Write an 8-bit byte to memory
- *
- * POKE8 <address> <value>
- */
 short mem_cmd_poke8(short channel, int argc, const char * argv[]) {
     TRACE("mem_cmd_poke8");
 
@@ -121,12 +113,6 @@ short mem_cmd_poke8(short channel, int argc, const char * argv[]) {
     }
 }
 
-
-/*
- * Write an 16-bit word to memory
- *
- * POKE16 <address> <value>
- */
 short mem_cmd_poke16(short channel, int argc, const char * argv[]) {
     TRACE("mem_cmd_poke16");
 
@@ -142,12 +128,6 @@ short mem_cmd_poke16(short channel, int argc, const char * argv[]) {
     }
 }
 
-
-/*
- * Write an 32-bit long word to memory
- *
- * POKE32 <address> <value>
- */
 short mem_cmd_poke32(short channel, int argc, const char * argv[]) {
     TRACE("mem_cmd_poke32");
 
@@ -165,7 +145,6 @@ short mem_cmd_poke32(short channel, int argc, const char * argv[]) {
 
 /*
  * mem_peek - read one value from memory and print it (the PEEK commands)
- *
  * Input:  channel = where to print; argc / argv = the command line, argv[1] is the address
  *         ($ = hex, plain = decimal, as every number in the CLI); size = 1, 2 or 4 bytes;
  *         hex = 0 prints an unsigned decimal number, 1 prints hex with a $ and leading zeros
@@ -207,27 +186,12 @@ static short mem_peek(short channel, int argc, const char * argv[], short size, 
     return (size == 4) ? 0 : (short)value;
 }
 
-/*
- * PEEK8 <address> - print the byte at the address, in decimal
- * PEEK8$ <address> - the same in hex ($xx)
- * Input:  channel, argc, argv as for every command   Output: the byte, or -1 for a wrong command line
- */
 short mem_cmd_peek8(short channel, int argc, const char * argv[])     { return mem_peek(channel, argc, argv, 1, 0); }
 short mem_cmd_peek8_hex(short channel, int argc, const char * argv[]) { return mem_peek(channel, argc, argv, 1, 1); }
 
-/*
- * PEEK16 <address> - print the 16-bit word at the address, in decimal
- * PEEK16$ <address> - the same in hex ($xxxx)
- * Input:  channel, argc, argv as for every command   Output: the word, or -1 for a wrong command line
- */
 short mem_cmd_peek16(short channel, int argc, const char * argv[])     { return mem_peek(channel, argc, argv, 2, 0); }
 short mem_cmd_peek16_hex(short channel, int argc, const char * argv[]) { return mem_peek(channel, argc, argv, 2, 1); }
 
-/*
- * PEEK32 <address> - print the 32-bit long word at the address, in decimal
- * PEEK32$ <address> - the same in hex ($xxxxxxxx)
- * Input:  channel, argc, argv as for every command   Output: 0, or -1 for a wrong command line
- */
 short mem_cmd_peek32(short channel, int argc, const char * argv[])     { return mem_peek(channel, argc, argv, 4, 0); }
 short mem_cmd_peek32_hex(short channel, int argc, const char * argv[]) { return mem_peek(channel, argc, argv, 4, 1); }
 
@@ -276,12 +240,6 @@ static const char * mem_owner_name(uint8_t owner, char * text) {
     }
 }
 
-/*
- * MEM - print what the system RAM and the SDRAM are used for
- * MEM FREE <address> - give back a kept block
- * Input:  channel, argc, argv as for every command
- * Output: 0, or a negative error (MEM FREE: ERR_NOT_FOUND, ERR_PROTECTED_MEMORY)
- */
 short mem_cmd_mem(short channel, int argc, const char * argv[]) {
     char line[100];
     char owner[16];
@@ -351,14 +309,6 @@ short mem_cmd_mem(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * 2.2.0: mem_test_claim - a TEST command that uses a fixed SDRAM area takes it first, so it cannot
- * overwrite a block a program or the MCP is using, and nothing can be allocated there while it runs
- *
- * Input:  channel = where to print a refusal; start, size = the area; name = the test's name (shown by MEM)
- * Output: start if the area is now the test's (give it back with mem_sdram_free(start)), or 0: the
- *         machine has no SDRAM there or part of the area is in use (a message says so)
- */
 uint32_t mem_test_claim(short channel, uint32_t start, uint32_t size, const char * name) {
     char line[120];
 
