@@ -1,10 +1,7 @@
-/*
- * System independent routines for controlling the built in indicator LEDs
+/**
+ * @file indicators.c
  *
- * Indicators on most of the A2560 lines of computers will be built in to
- * the board and contolled by GABE. They will usually be simple off-on indicators.
- *
- * On the A2560K, the indicators are RGB LEDs on the keyboard or build into the machine.
+ * The indicator LEDs: see indicators.h.
  */
 
 #include "gabe_reg.h"
@@ -16,6 +13,11 @@
 #endif
 
 #if ( MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X)
+/*
+ * ind_state_color - the colour of a drive LED for a state (three bits: red 4, green 2, blue 1)
+ * Input:  state = IND_OFF, IND_ON or IND_ERROR
+ * Output: the colour: green-ish for on (per machine), red for error, 0 for off
+ */
 short ind_state_color(short state) {
     switch (state) {
         case IND_ON:
@@ -39,6 +41,11 @@ short ind_state_color(short state) {
     }
 }
 
+/*
+ * ind_set_power - the power LED: dark green for on (per machine), red for error, off
+ * Input:  state = IND_OFF, IND_ON or IND_ERROR
+ * Output: none
+ */
 void ind_set_power(short state) {
     switch (state) {
         case IND_ON:
@@ -68,6 +75,12 @@ void ind_set_power(short state) {
 
 #endif
 
+/*
+ * ind_set_fdc, ind_set_sdc, ind_set_hdc - the floppy, SD card and hard drive LEDs: on the
+ * A2560K's keyboard, through GAVIN on the GenX / A2560X, none elsewhere
+ * Input:  state = IND_OFF, IND_ON or IND_ERROR
+ * Output: none
+ */
 #if MODEL == MODEL_FOENIX_A2560K
 void ind_set_fdc(short state) {
     kbd_a2560k_set_fdc_led(ind_state_color(state));
@@ -81,7 +94,6 @@ void ind_set_hdc(short state) {
     kbd_a2560k_set_hdc_led(ind_state_color(state));
 }
 #elif MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
-// This is for GEN X Status LED
 void ind_set_fdc(short state) {
     genx_set_fdc_led(ind_state_color(state));
 }
@@ -107,13 +119,6 @@ void ind_set_hdc(short state) {
 }
 #endif
 
-/*
- * Set an indicator to the given state
- *
- * Inputs:
- * ind_number = the number of the indicator to change
- * state = the state the indicator should take (on, off, error)
- */
 void ind_set(short ind_number, short state) {
     switch (ind_number) {
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
@@ -138,11 +143,6 @@ void ind_set(short ind_number, short state) {
     }
 }
 
-/*
- * Initialize the indicators
- *
- * Generally, this means the indicators will all be turned off
- */
 void ind_init() {
     ind_set(IND_POWER, IND_ON);
     ind_set(IND_FDC, IND_OFF);

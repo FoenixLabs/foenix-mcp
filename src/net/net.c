@@ -34,12 +34,6 @@ static const char * const setting_names[NET_SET_COUNT] = {"DHCP", "IP", "MASK", 
 /* The values as typed (upper case for DHCP), "" = FELINC's default. DHCP is ON by default. */
 static char setting_values[NET_SET_COUNT][NET_VALUE_MAX] = {"ON", "", "", "", ""};
 
-/*
- * net_setting_index - find a setting by name
- *
- * Input:  name = DHCP, IP, MASK, GATEWAY or MAC, any case
- * Output: the index, or -1
- */
 short net_setting_index(const char * name) {
     short i;
     for (i = 0; i < NET_SET_COUNT; i++) {
@@ -50,12 +44,6 @@ short net_setting_index(const char * name) {
     return -1;
 }
 
-/*
- * net_setting_name - the name of a setting
- *
- * Input:  index = NET_SET_DHCP ... NET_SET_MAC
- * Output: the name
- */
 const char * net_setting_name(short index) {
     return setting_names[index];
 }
@@ -113,12 +101,6 @@ static short is_mac_address(const char * text) {
     return (text[17] == 0) ? 1 : 0;
 }
 
-/*
- * net_setting_set - change a setting (used at the next NET ON)
- *
- * Input:  index = which setting, value = the new value ("" or DEFAULT = the default)
- * Output: 0, or ERR_BAD_ARGUMENT
- */
 short net_setting_set(short index, const char * value) {
     char * stored;
     short i;
@@ -159,12 +141,6 @@ short net_setting_set(short index, const char * value) {
     return 0;
 }
 
-/*
- * net_setting_get - the value of a setting
- *
- * Input:  index = which setting
- * Output: the value, "" = the default
- */
 const char * net_setting_get(short index) {
     if (index < 0 || index >= NET_SET_COUNT) {
         return "";
@@ -240,12 +216,6 @@ static short problem = 0;               /* 1 = the network stopped after an erro
  */
 static volatile short busy = 0;
 
-/*
- * net_lock / net_unlock - take and give back the lock around work inside FELINC
- *
- * Input:  none
- * Output: none
- */
 void net_lock(void) {
     busy++;
 }
@@ -264,12 +234,6 @@ static char * setting_or_default(short index) {
     return (setting_values[index][0] != 0) ? setting_values[index] : 0;
 }
 
-/*
- * net_print_ip - print an IPv4 address
- *
- * Input:  channel = where, ip = the address (a.b.c.d with a in the top byte)
- * Output: none
- */
 void net_print_ip(short channel, uint32_t ip) {
     char text[16];
     sprintf(text, "%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)((ip >> 16) & 0xFF),
@@ -295,14 +259,6 @@ static void check_pool_empty(void) {
     }
 }
 
-/*
- * net_start - start the network (NET ON, or a program's felinc_init)
- *
- * Input:  channel = the console of the NET ON command; -1 for a program's felinc_init: then
- *         nothing is printed (the screen is the program's) and it does not wait for DHCP (the
- *         program polls until it has an address, as with its own FELINC)
- * Output: 0, or a negative error
- */
 short net_start(short channel) {
     long until;
     short dhcp = (strcmp(setting_values[NET_SET_DHCP], "ON") == 0);
@@ -377,12 +333,6 @@ static void stop(const char * why) {
     net_unlock();
 }
 
-/*
- * net_stop - stop the network (NET OFF)
- *
- * Input:  channel = the console of the NET OFF command
- * Output: none
- */
 void net_stop(short channel) {
     if (state == NET_STATE_OFF) {
         print(channel, "The network is already off.\n");
@@ -392,12 +342,6 @@ void net_stop(short channel) {
     stop("NET OFF");
 }
 
-/*
- * net_poll - let the network do its work: received frames, timers, DHCP
- *
- * Input:  none
- * Output: none. Stops the network after an error inside FELINC (see felinc_fatal).
- */
 void net_poll(void) {
     if (state != NET_STATE_ON) {
         return;
@@ -413,13 +357,6 @@ void net_poll(void) {
     net_unlock();
 }
 
-/*
- * net_tick - the network's turn in the background (called by the RTC interrupt every 15 ms)
- *
- * Input:  none
- * Output: the character for the top bar: ' ' off, 0xFA on without an address yet (DHCP),
- *         0x12 on with an address, 0x13 stopped after an error
- */
 char net_tick(void) {
     /* Someone is inside FELINC (a system call, a NET command, the command line's poll): this
      * interrupt came in the middle of it, so leave FELINC alone until the next tick */
@@ -433,12 +370,6 @@ char net_tick(void) {
     return problem ? 0x13 : ' ';
 }
 
-/*
- * net_resolve - look up a name through DNS (NSLOOKUP)
- *
- * Input:  channel = where to print the result, name = the name (or a.b.c.d)
- * Output: 0 if found, a negative error if not. Waits up to 10 s; FELINC's DNS retries meanwhile.
- */
 short net_resolve(short channel, const char * name) {
     uint32_t ip = 0;
     int16_t result;
@@ -471,22 +402,10 @@ short net_resolve(short channel, const char * name) {
     return ERR_GENERAL;
 }
 
-/*
- * net_state - the state of the network
- *
- * Input:  none
- * Output: NET_STATE_OFF or NET_STATE_ON
- */
 short net_state(void) {
     return state;
 }
 
-/*
- * net_print_status - show the network's address and a FELINC list on a screen
- *
- * Input:  channel = where, list = NET_LIST_STATUS, _TCP, _ARP or _DNS
- * Output: none
- */
 void net_print_status(short channel, short list) {
     uint8_t mac[6];
     char text[40];
@@ -546,12 +465,6 @@ static void log_put(char c) {
     }
 }
 
-/*
- * net_log - add a line with the time in front
- *
- * Input:  text = the message (a final newline is not needed)
- * Output: none
- */
 void net_log(const char * text) {
     t_time time;
     char stamp[12];
@@ -578,12 +491,6 @@ void net_log(const char * text) {
     log_put('\n');
 }
 
-/*
- * net_log_print - print the log, oldest line first
- *
- * Input:  channel = where to print
- * Output: none
- */
 void net_log_print(short channel) {
     char chunk[81];
     unsigned short i = 0;
@@ -613,12 +520,6 @@ void net_log_print(short channel) {
     }
 }
 
-/*
- * net_log_clear - empty the log
- *
- * Input:  none
- * Output: none
- */
 void net_log_clear(void) {
     log_start = 0;
     log_length = 0;

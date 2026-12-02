@@ -1,7 +1,7 @@
-/*
- * cache.c - 68040 / 68060 cache control, C side (MCP 2.0.29, 2.0.30)
+/**
+ * @file cache.c
  *
- * The real work is done by assembler routines in the CPU's startup file
+ * The caches, C side (MCP 2.0.29, 2.0.30): see cache.h. The real work is done by assembler routines in the CPU's startup file
  * (m68040/startup_m68040.s): cache_hw_enable, cache_flush, cache_data_off
  * and cache_get_cacr.
  */
@@ -21,19 +21,13 @@ extern ASMCALL unsigned long cache_get_cacr(void);
 #define CACR_DE 0x80000000UL    /* data cache enable */
 #define CACR_IE 0x00008000UL    /* instruction cache enable */
 
-/**
- * Switch the caches on, if this is a CACHE=1 build.
- */
 void cache_enable(void) {
 #ifdef CACHE_ON
     cache_hw_enable();
 #endif
 }
 
-/**
- * Set this MCP's caches up again, if this is a CACHE=1 build.
- *
- * 2.0.30: this does the whole set-up again instead of putting back a saved
+/* 2.0.30: cache_resume does the whole set-up again instead of putting back a saved
  * register value, so it is right whatever happened in between.
  */
 void cache_resume(void) {
@@ -42,24 +36,14 @@ void cache_resume(void) {
 #endif
 }
 
-/*
- * cache_restore - 2.2.0: after a program ends (or crashes), put the MCP's cache set-up back
- *
- * Input: none   Output: none
- *
- * A program in supervisor mode may have changed the cache control register and the transparent
- * translation registers (pinball leaves the caches off and all TTRs at 0). The caches are written
- * back first, then set up as this MCP runs, also in a normal build.
+/* cache_restore (2.2.0): a program in supervisor mode may have changed the cache control register
+ * and the transparent translation registers (pinball leaves the caches off and all TTRs at 0).
+ * The caches are written back first, then set up as this MCP runs, also in a normal build.
  */
 void cache_restore(void) {
     cache_hw_restore();
 }
 
-/**
- * Tell what the caches really do right now.
- *
- * @return CACHE_DATA and/or CACHE_INSTRUCTIONS, or 0 when both are off
- */
 short cache_state(void) {
     unsigned long cacr = cache_get_cacr();
     short state = 0;
@@ -69,11 +53,6 @@ short cache_state(void) {
     return state;
 }
 
-/**
- * The cache state as text.
- *
- * @return "on", "off", "instructions only" or "data only"
- */
 const char * cache_state_text(void) {
     switch (cache_state()) {
         case CACHE_DATA | CACHE_INSTRUCTIONS:   return "on";

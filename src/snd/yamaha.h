@@ -1,5 +1,8 @@
-/*
- * Master include file for the Yamaha sound chips
+/**
+ * @file yamaha.h
+ *
+ * The Yamaha FM sound chips (OPM, OPN2, OPL3), external chips and the FPGA's copies: writing
+ * their registers and muting them.
  */
 
 #ifndef __YAMAHA_H
@@ -23,18 +26,19 @@ enum e_ym_position {
 };
 
 /*
- * Write a byte to a Yamaha sound chip register
- *
- * Inputs:
- * dev = the Yamaha device to access SND_OPN2, SND_OPM, SND_OPL3
- * position = whether external (physical chip) or internal (FPGA)
- * port = the number of the register to update
- * value = the byte value to write to the port
+ * ym_write - write a byte to a Yamaha sound chip register
+ * Input:  dev = the Yamaha device to access SND_OPN2, SND_OPM, SND_OPL3
+ *         position = whether external (physical chip) or internal (FPGA)
+ *         port = the number of the register to update
+ *         value = the byte value to write to the port
+ * Output: none
  */
 extern void ym_write(enum e_ym_snd_dev dev, enum e_ym_position position, short port, unsigned char value);
 
 /*
- * Initialize and mute all the Yamaha sound chips
+ * ym_init - initialize and mute all the Yamaha sound chips
+ * Input:  none
+ * Output: none
  */
 extern void ym_init();
 

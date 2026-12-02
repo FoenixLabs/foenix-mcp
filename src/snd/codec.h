@@ -1,5 +1,7 @@
-/*
- * Declarations for the CODEC
+/**
+ * @file codec.h
+ *
+ * The audio CODEC: its set-up and the master volume.
  */
 
 #ifndef __CODEC_H
@@ -8,20 +10,23 @@
 #include "sound_reg.h"
 
 /*
- * Initialize the CODEC registers
+ * init_codec - initialize the CODEC registers
+ * Input:  none
+ * Output: none
  */
 extern void init_codec();
 
 /*
- * Set the master digital volume
- *
- * Inputs:
- * vol = level of attenuation (0xff = full volume, 0x00 = mute)
+ * codec_set_volume - set the master digital volume
+ * Input:  vol = level of attenuation (0xff = full volume, 0x00 = mute)
+ * Output: none
  */
 void codec_set_volume(unsigned char vol);
 
 /*
- * Return the current volume
+ * codec_get_volume - the master digital volume
+ * Input:  none
+ * Output: the level (0xff = full volume, 0x00 = mute)
  */
 extern unsigned char codec_get_volume();
 

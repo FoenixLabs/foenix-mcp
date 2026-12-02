@@ -1,14 +1,13 @@
-/*
- * Definitions for the SN76489 PSG
+/**
+ * @file psg.c
+ *
+ * The SN76489 PSG: see psg.h.
  */
 
 #include "psg.h"
 #include "sound_reg.h"
 #include "log.h"
 
-/*
- * Mute all voices on the PSG
- */
 void psg_mute_all() {
     short chip;
     short voice;
@@ -21,14 +20,6 @@ void psg_mute_all() {
     }
 }
 
-/*
- * Set the frequency of one of the three tone voices
- *
- * Inputs:
- * chip = the chip to use (0 = external, 1 = internal left, 2 = internal right, 3 = internal stereo)
- * voice = the number of the voice (0 - 3)
- * frequency = the frequency
- */
 void psg_tone(short chip, unsigned short voice, unsigned long frequency) {
     volatile unsigned char * port = PSG_PORT;     /* By default: external */
 
@@ -61,14 +52,6 @@ void psg_tone(short chip, unsigned short voice, unsigned long frequency) {
     }
 }
 
-/*
- * Set the attenuation of a voice
- *
- * Inputs:
- * chip = the chip to use (0 = external, 1 = internal left, 2 = internal right, 3 = internal stereo)
- * voice = the number of the voice (0 - 3)
- * attenuation = volume level 0 = loudest, 15 = silent
- */
 void psg_attenuation(short chip, unsigned short voice, short attenuation) {
     volatile unsigned char * port = PSG_PORT;     /* By default: external */
 

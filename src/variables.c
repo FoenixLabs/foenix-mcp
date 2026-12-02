@@ -1,6 +1,7 @@
-/** @file: variables.c
+/**
+ * @file variables.c
  *
- * Define routines to manage system variables
+ * System variables: see variables.h.
  */
 
 #include <stdlib.h>
@@ -11,9 +12,7 @@
 #include "utilities.h"
 #include "variables.h"
 
-/*
- * Types
- */
+/* A variable (the variables are a list) */
 
 typedef struct s_var_entry {
     char * name;
@@ -21,25 +20,17 @@ typedef struct s_var_entry {
     struct s_var_entry * next;
 } t_var_entry, *p_var_entry;
 
-/*
- * Variables
- */
-
-/* Pointer to the first variable */
+/* The first variable of the list */
 static p_var_entry var_first_entry = 0;
 
-/**
- * Initialize the system variables
- */
 void var_init() {
     var_first_entry = 0;
 }
 
-/**
- * Find the entry matching the name
- *
- * @param name the name to find
- * @return a pointer to the entry, or 0 if not found
+/*
+ * var_find - the variable with this name (not case sensitive)
+ * Input:  name = the name
+ * Output: its entry, or 0 if there is none
  */
 p_var_entry var_find(const char * name) {
     TRACE("var_find");
@@ -59,14 +50,10 @@ p_var_entry var_find(const char * name) {
     return 0;
 }
 
-/**
- * Attempt to set the value of an entry
- *
- * NOTE: null value pointer will be translated to an empty string
- *
- * @param entry pointer to the entry to update
- * @param value pointer to the string to copy
- * @return 0 on success, negative number on error
+/*
+ * var_set_value - give a variable a new value: a copy of the text (0 counts as "")
+ * Input:  entry = the variable; value = the text
+ * Output: 0, or ERR_OUT_OF_MEMORY
  */
 short var_set_value(p_var_entry entry, const char * value) {
     TRACE("var_set_value");
@@ -97,13 +84,6 @@ short var_set_value(p_var_entry entry, const char * value) {
     return 0;
 }
 
-/**
- * Set the value of a variable
- *
- * @param name the name of the variable to set
- * @param value the value the variable should have
- * @return 0 on success, negative number on error
- */
 short var_set(const char *name, const char *value) {
     TRACE("var_set");
 
@@ -148,12 +128,6 @@ short var_set(const char *name, const char *value) {
     }
 }
 
-/**
- * Get the value of a variable
- *
- * @param name the name of the variable to set
- * @return pointer to the string on success, 0 if not found
- */
 const char * var_get(const char *name) {
     TRACE("var_get");
     p_var_entry entry = var_find(name);

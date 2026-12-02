@@ -1,5 +1,7 @@
-/*
- * A simple collection of I/O functions the kernel will need often
+/**
+ * @file simpleio.c
+ *
+ * Small printing helpers: see simpleio.h.
  */
 
 #include "log_level.h"
@@ -16,24 +18,10 @@
 #include "simpleio.h"
 #include "dev/txt_screen.h"
 
-/*
- * Print a character to a channel
- *
- * Inputs:
- * channel = the number of the channel
- * c = the character to print
- */
 void print_c(short channel, char c) {
     txt_put(channel, c);
 }
 
-/*
- * Print a string to a channel
- *
- * Inputs:
- * channel = the number of the channel
- * message = the ASCII-Z string to print
- */
 void print(short channel, const char * message) {
     TRACE1("print(%d,..)", channel);
 
@@ -42,12 +30,6 @@ void print(short channel, const char * message) {
         ERROR1("Error while printing: %d", ret);
 }
 
-/**
- * Print a message to the channel, translating certain characters to box drawing characters
- *
- * @param channel the number of the channel to print on
- * @param message the message to translate and print
- */
 void print_box(short channel, const char * message) {
     const char * x;
     char c;
@@ -133,13 +115,6 @@ void print_box(short channel, const char * message) {
 
 const unsigned char hex_digits[] = "0123456789ABCDEF";
 
-/*
- * Print an 8-bit number as hex to a channel
- *
- * Inputs:
- * channel = the number of the channel
- * n = the number to print
- */
 void print_hex_8(short channel, unsigned short x) {
     short digit;
     char number[3];
@@ -155,13 +130,6 @@ void print_hex_8(short channel, unsigned short x) {
     print(channel, number);
 }
 
-/*
- * Print an 16-bit number as hex to a channel
- *
- * Inputs:
- * channel = the number of the channel
- * n = the number to print
- */
 void print_hex_16(short channel, unsigned short x) {
     short digit;
     char number[5];
@@ -183,13 +151,6 @@ void print_hex_16(short channel, unsigned short x) {
     print(channel, number);
 }
 
-/*
- * Print an 32-bit number as hex to a channel
- *
- * Inputs:
- * channel = the number of the channel
- * n = the number to print
- */
 void print_hex_32(short channel, unsigned long n) {
     char number[9];
     short digit;
@@ -204,15 +165,6 @@ void print_hex_32(short channel, unsigned long n) {
     print(channel, number);
 }
 
-/*
- * Convert a BCD byte to an integer
- *
- * Inputs:
- * bcd = a byte containing a BCD number
- *
- * Returns:
- * the binary form of the number
- */
 unsigned short bcd_to_i(unsigned char bcd) {
     short tens = (bcd >> 4) & 0x0f;
     short ones = bcd & 0x0f;
@@ -225,15 +177,6 @@ unsigned short bcd_to_i(unsigned char bcd) {
     }
 }
 
-/*
- * Convert a number from 0 to 99 to BCD
- *
- * Inputs:
- * n = a binary number from 0 to 99
- *
- * Returns:
- * a byte containing n as a BCD number
- */
 unsigned char i_to_bcd(unsigned short n) {
     if (n > 99) {
         /* Input was out of range... just return 0 */
@@ -247,15 +190,6 @@ unsigned char i_to_bcd(unsigned short n) {
     }
 }
 
-/*
- * Print a nice dump of a byte buffer to the channel
- *
- * Inputs:
- * channel = the number of the channel
- * buffer = the byte buffer to print
- * size = the number of bytes to print
- * labels = 0: none, 1: offset, 2: address
- */
 void dump_buffer(short channel, const unsigned char * buffer, short size, short labels) {
     char line[100];             /* one line: label, 16 bytes in hex, the same 16 as text */
     char * p;
@@ -310,12 +244,6 @@ void dump_buffer(short channel, const unsigned char * buffer, short size, short 
     }
 }
 
-/**
- * Convert a string to upper case
- *
- * @param src the string to convert
- * @param dst the buffer in which to copy the converted string
- */
 void str_upcase(const char * src, char * dst) {
     int i;
     for (i = 0; i < strlen(src); i++) {
@@ -421,12 +349,6 @@ const char * model_banner[] = {
     //"A   A 22222 55555 66666 00000 K    K  ccc"
 };
 
-/**
- * Print out the bannerized name of the model, given its ID
- *
- * @param channel the number of the channel to print on
- * @param model_id the number of the particular Foenix model
- */
 void print_banner(short channel, short model_id) {
     const char * color_bars = "\x1b[31m\x0b\x0c\x1b[35m\x0b\x0c\x1b[33m\x0b\x0c\x1b[32m\x0b\x0c\x1b[36m\x0b\x0c\x1b[37m";
     const short lines_per_model = 5;

@@ -1,5 +1,7 @@
-/*
- * Definitions for the interrupt controls
+/**
+ * @file interrupt.c
+ *
+ * The interrupt controller and the handler table: see interrupt.h.
  */
 
 #include <string.h>
@@ -12,26 +14,23 @@
 p_int_handler g_int_handler[MAX_HANDLERS];
 
 /*
- * Return the group number for the interrupt number
- *
- * For the m68000 machines, this will just be the high nibble of the number
+ * int_group - the group (register) of an interrupt number: its high nibble
+ * Input:  n = the interrupt number
+ * Output: the group
  */
 unsigned short int_group(unsigned short n) {
     return ((n >> 4) & 0x0f);
 }
 
 /*
- * Return the mask bit for the interrupt number
- *
- * For the m68000 machines, this will just be the bit corresponding to the lower nibble
+ * int_mask - the bit of an interrupt in its group's registers: 1 << its low nibble
+ * Input:  n = the interrupt number
+ * Output: the bit
  */
 unsigned short int_mask(unsigned short n) {
     return (1 << (n & 0x0f));
 }
 
-/*
- * Initialize the interrupt registers
- */
 void int_init() {
     int i;
 
@@ -48,15 +47,6 @@ void int_init() {
     *MASK_GRP2 = 0xFFFF;
 }
 
-/*
- * Disable an interrupt by masking it
- *
- * Interrupt number is made by the group number and number within the group.
- * For instance, the RTC interrupt would be 0x1F and the Channel A SOF interrupt would be 0x00.
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
- */
 void int_disable(unsigned short n) {
     /* Find the group (the relevant interrupt mask register) for the interrupt */
     unsigned short group = int_group(n);
@@ -69,16 +59,6 @@ void int_disable(unsigned short n) {
     MASK_GRP0[group] = new_mask;
 }
 
-/*
- * Enable an interrupt
- *
- * Interrupt number is made by the group number and number within the group.
- * For instance, the RTC interrupt would be 0x1F and the Channel A SOF interrupt would be 0x00.
- * And interrupt number of 0xFF specifies that all interrupts should be disabled.
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
- */
 void int_enable(unsigned short n) {
     /* Find the group (the relevant interrupt mask register) for the interrupt */
     unsigned short group = int_group(n);
@@ -91,16 +71,6 @@ void int_enable(unsigned short n) {
     MASK_GRP0[group] = new_mask;
 }
 
-/*
- * Register a handler for a given interrupt.
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
- * handler = pointer to the interrupt handler to register
- *
- * Returns:
- * the pointer to the previous interrupt handler
- */
 p_int_handler int_register(unsigned short n, p_int_handler handler) {
     if (n < MAX_HANDLERS) {
         p_int_handler old_handler = g_int_handler[n];
@@ -111,15 +81,6 @@ p_int_handler int_register(unsigned short n, p_int_handler handler) {
     }
 }
 
-/*
- * Return true (non-zero) if an interrupt is pending for the given interrupt
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
- *
- * Returns:
- * non-zero if interrupt n is pending, 0 if not
- */
 short int_pending(unsigned short n) {
     /* Find the group (the relevant interrupt mask register) for the interrupt */
     unsigned short group = int_group(n);
@@ -131,12 +92,6 @@ short int_pending(unsigned short n) {
     return (PENDING_GRP0[group] & mask);
 }
 
-/*
- * Acknowledge an interrupt (clear out its pending flag)
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
- */
 void int_clear(unsigned short n) {
     /* Find the group (the relevant interrupt mask register) for the interrupt */
     unsigned short group = int_group(n);
@@ -155,7 +110,10 @@ void int_clear(unsigned short n) {
 }
 
 /*
- * Interrupt dispatcher for Vicky Channel A interrupts (0 - 7)
+ * int_vicky_channel_a - (from the start-up code's level 5 routine) call the handlers of the
+ * pending VICKY channel A interrupts (0 - 7)
+ * Input:  none
+ * Output: none
  */
 void int_vicky_channel_a() {
     unsigned short n;
@@ -181,8 +139,12 @@ void int_vicky_channel_a() {
 }
 
 #if HAS_DUAL_SCREEN
+
 /*
- * Interrupt dispatcher for Vicky Channel B interrupts (8 - 15)
+ * int_vicky_channel_b - (from the start-up code's level 6 routine) call the handlers of the
+ * pending VICKY channel B interrupts (8 - 15)
+ * Input:  none
+ * Output: none
  */
 void int_vicky_channel_b() {
     unsigned short n;

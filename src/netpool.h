@@ -20,33 +20,34 @@
 
 #define NETPOOL_SIZE    0x20000     /* 128 KB */
 
-/**
- * Take the pool (SDRAM, or the top of system RAM without SDRAM) and make it one free block.
- * Call once at boot, after mem_init and mem_sdram_init.
+/*
+ * netpool_init - take the pool (SDRAM, or the top of system RAM without SDRAM) and make it one
+ * free block. Call once at boot, after mem_init and mem_sdram_init
+ * Input:  none
+ * Output: none
  */
 extern void netpool_init(void);
 
-/**
- * Get a block from the pool.
- *
- * @param size how many bytes
- * @return the block (aligned to 4 bytes), or 0 if no free block is big enough
+/*
+ * netpool_alloc - get a block from the pool
+ * Input:  size = how many bytes
+ * Output: the block (aligned to 4 bytes), or 0 if no free block is big enough
  */
 extern void * netpool_alloc(size_t size);
 
-/**
- * Get a block from the pool, filled with zeroes (like calloc).
- *
- * @param count how many items, size the size of one item
- * @return the block, or 0 if no free block is big enough
+/*
+ * netpool_calloc - get a block from the pool, filled with zeroes (like calloc)
+ * Input:  count = how many items, size the size of one item
+ * Output: the block, or 0 if no free block is big enough
  */
 extern void * netpool_calloc(size_t count, size_t size);
 
-/**
- * Give a block back to the pool. A pointer that is not a block from netpool_alloc is ignored
- * (and counted, see netpool_info), so a wrong free cannot break the pool.
- *
- * @param block the block from netpool_alloc or netpool_calloc, or 0 (then nothing happens)
+/*
+ * netpool_free - give a block back to the pool. A pointer that is not a block from
+ * netpool_alloc is ignored (and counted, see netpool_info), so a wrong free cannot break the
+ * pool
+ * Input:  block = the block from netpool_alloc or netpool_calloc, or 0 (then nothing happens)
+ * Output: none
  */
 extern void netpool_free(void * block);
 
@@ -60,10 +61,10 @@ typedef struct s_netpool_info {
     uint16_t bad_frees;         /* netpool_free calls with a pointer that was no block in use */
 } t_netpool_info, *p_netpool_info;
 
-/**
- * Report how the pool is used (for SYS INFO and NET).
- *
- * @param info filled in
+/*
+ * netpool_info - report how the pool is used (for SYS INFO and NET)
+ * Input:  info = filled in
+ * Output: none
  */
 extern void netpool_info(p_netpool_info info);
 

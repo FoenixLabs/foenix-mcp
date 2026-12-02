@@ -26,6 +26,11 @@ u32 g1t_r[64];
 u32 g1t_d[128];
 long g1t_end;
 
+/*
+ * g1t_from_flash - may the tests run? Only from the flash MCP: the RAM build lies in the tests' SRAM
+ * Input:  ch = the channel for the refusal
+ * Output: 1 when the MCP runs from flash, else 0 (and a message)
+ */
 static short g1t_from_flash(short ch)
 {
     unsigned long here = (unsigned long)&g1t_from_flash;
@@ -36,6 +41,13 @@ static short g1t_from_flash(short ch)
     return 1;
 }
 
+/*
+ * g1t_arg - a decimal number from the command line
+ * Input:  argc, argv = the command line
+ *         i = which argument
+ *         def = the value when that argument is missing
+ * Output: the number (reading stops at the first character that is not a digit)
+ */
 static long g1t_arg(int argc, const char * argv[], int i, long def)
 {
     long v = def;
@@ -47,6 +59,13 @@ static long g1t_arg(int argc, const char * argv[], int i, long def)
     return v;
 }
 
+/*
+ * g1t_run - run one generated test: clear its result arrays, set its mode and deadline, run it
+ * Input:  fn = the test (g1t_dac_main, g1t_gdma_main or g1t_blit_main)
+ *         mode = the test mode (g1t_r[0])
+ *         secs = how long it may run (g1t_end, in jiffies)
+ * Output: none; the results are in g1t_r and g1t_d
+ */
 static void g1t_run(int (*fn)(void), u32 mode, long secs)
 {
     short i;
@@ -73,6 +92,11 @@ static const char * const dac_names[19] = {
     "rate AUD3 / AUD2 x 10000", "address outside the banks: STARVE, silence", "STARVE cleared",
     "test tone: changes seen" };
 
+/*
+ * g1t_dac_cmd - TEST DAC: run the DAC test and print its results
+ * Input:  ch, argc, argv = the command line (mode, seconds)
+ * Output: 0, or -1 when a check failed or the arguments were wrong
+ */
 static short g1t_dac_cmd(short ch, int argc, const char * argv[])
 {
     char m[160];
@@ -121,6 +145,12 @@ static short g1t_dac_cmd(short ch, int argc, const char * argv[])
  *      13 SRAM -> SDRAM tenure 255 ---- */
 static const char * const bank_nm[4] = { "SDRAM", "SRAM", "VRAM A", "VRAM B" };
 
+/*
+ * print_pairs - print how many transfers went from each bank to each bank
+ * Input:  ch = the channel
+ *         w = 16 counters, source bank x 4 + destination bank
+ * Output: none
+ */
 static void print_pairs(short ch, const u32 *w)
 {
     char m[100];
@@ -134,6 +164,11 @@ static void print_pairs(short ch, const u32 *w)
     print(ch, "\n");
 }
 
+/*
+ * g1t_gdma_cmd - TEST GDMA: run the GDMA test and print its results
+ * Input:  ch, argc, argv = the command line (mode, seconds)
+ * Output: 0, or -1 when mode 0 found an error or the arguments were wrong
+ */
 static short g1t_gdma_cmd(short ch, int argc, const char * argv[])
 {
     static const char * const sp[14] = { "", "SDRAM copy", "SDRAM fill", "SDRAM odd-byte copy", "", "SDRAM -> SRAM",
@@ -190,6 +225,11 @@ static short g1t_gdma_cmd(short ch, int argc, const char * argv[])
 
 /* ---- TEST BLIT [mode] [seconds]: 0 = random blits + lists over all four banks (checked, GDMA beside), 4 = diagnostics,
  *      speed modes 1-3, 5-22 as blitrun.sh ---- */
+/*
+ * g1t_blit_cmd - TEST BLIT: run the blitter test and print its results
+ * Input:  ch, argc, argv = the command line (mode, seconds)
+ * Output: 0, or -1 when mode 0 found an error or the arguments were wrong
+ */
 static short g1t_blit_cmd(short ch, int argc, const char * argv[])
 {
     static const char * const sp[23] = { "", "SDRAM fill 16 bpp", "SDRAM copy 16 bpp", "SDRAM scroll 16 bpp", "",
@@ -304,18 +344,23 @@ static short g1t_sdram_test(short ch, int argc, const char * argv[],
     return result;
 }
 
-/* TEST DAC [mode] [seconds]. Mode 2 leaves the tone playing from SDRAM after the command ends;
-   once the area is free again, a program that writes there only changes the sound. */
+/*
+ * cli_test_dac, cli_test_gdma, cli_test_blit - TEST DAC / GDMA / BLIT [mode] [seconds] (declared
+ * in test_cmd2.c, which lists them in the TEST table)
+ * Input:  ch, argc, argv = the command line
+ * Output: 0, or -1 when the test failed or could not run
+ *
+ * TEST DAC modes 2 and 3 play from SDRAM until the seconds are up; g1t_dac_cmd then stops every
+ * voice, so nothing reads the SDRAM once it is freed.
+ */
 short cli_test_dac(short ch, int argc, const char * argv[]) {
     return g1t_sdram_test(ch, argc, argv, g1t_dac_cmd, "TEST DAC", 0);
 }
 
-/* TEST GDMA [mode] [seconds] */
 short cli_test_gdma(short ch, int argc, const char * argv[]) {
     return g1t_sdram_test(ch, argc, argv, g1t_gdma_cmd, "TEST GDMA", 0);
 }
 
-/* TEST BLIT [mode] [seconds] */
 short cli_test_blit(short ch, int argc, const char * argv[]) {
     return g1t_sdram_test(ch, argc, argv, g1t_blit_cmd, "TEST BLIT", 1);
 }

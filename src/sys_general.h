@@ -1,5 +1,9 @@
-/*
- * Gather and return information about the system
+/**
+ * @file sys_general.h
+ *
+ * What machine the MCP runs on: the model and CPU numbers, and the record sys_get_info fills in
+ * (model, CPU, clocks, memory, FPGA version, devices). Also the GenX / A2560X drive LEDs and
+ * the reboot.
  */
 
 #ifndef __SYS_GENERAL_H
@@ -51,13 +55,11 @@
 #define SYSCLK_66MHZ                0x06    /* 66 MHz */
 #define SYSCLK_80MHZ                0x07    /* 88 MHz */
 
-/*
- * Structure to describe the hardware
- */
+/* The machine, as sys_get_info describes it (the same layout as in the SDK: programs read it) */
 typedef struct s_sys_info {
     uint16_t mcp_version;           /* Current version of the MCP kernel */
     uint16_t mcp_rev;               /* Current revision, or sub-version of the MCP kernel */
-    uint16_t mcp_build;             /* Current vuild # of the MCP kernel */
+    uint16_t mcp_build;             /* Current build number of the MCP kernel */
     uint16_t model;                 /* Code to say what model of machine this is */
     uint16_t sub_model;             /* 0x00 = PB, 0x01 = LB, 0x02 = CUBE */
     const char * model_name;        /* Human readable name of the model of the computer */
@@ -78,43 +80,29 @@ typedef struct s_sys_info {
 } t_sys_info, *p_sys_info;
 
 /*
- * Fill out a s_sys_info structure with the information about the current system
- *
- * Inputs:
- * info = pointer to a s_sys_info structure to fill out
+ * sys_get_information - describe the machine (sys_get_info)
+ * Input:  info = the record to fill in
+ * Output: info filled in
  */
 extern void sys_get_information(p_sys_info info);
 
 #if MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
 /*
- * Set the color of the LED for the floppy drive
- *
- * Inputs:
- * colors = color specification, three bits: 0x_____RGB
+ * genx_set_fdc_led, genx_set_sdc_led, genx_set_hdc_led - the colour of the floppy, SD card or hard
+ * drive LED (GenX / A2560X)
+ * Input:  colors = three bits: red (4), green (2), blue (1)
+ * Output: none
  */
 extern void genx_set_fdc_led(short colors);
-
-/*
- * Set the color of the LED for the SD card slot
- *
- * Inputs:
- * colors = color specification, three bits: 0x_____RGB
- */
 extern void genx_set_sdc_led(short colors);
-
-/*
- * Set the color of the LED for the IDE hard drive
- *
- * Inputs:
- * colors = color specification, three bits: 0x_____RGB
- */
 extern void genx_set_hdc_led(short colors);
 #endif
 
-/**
- * 2.1.0: restart the machine, as the reset button does (A2560K only; elsewhere it returns).
- *
- * Nothing is saved first: the caller must make sure no file is being written.
+/*
+ * sys_reboot - restart the machine, as the reset button does (2.1.0; A2560K only, elsewhere it
+ * returns). Nothing is saved first: the caller must make sure no file is being written.
+ * Input:  none
+ * Output: does not return on the A2560K
  */
 extern void sys_reboot(void);
 

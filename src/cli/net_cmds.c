@@ -36,12 +36,6 @@ static void print_setting(short channel, short index) {
     print(channel, line);
 }
 
-/*
- * net_cmd_set - SET NET <name> <value>
- *
- * Input:  channel = where to print, argc/argv = the whole SET command (argv[1] is NET)
- * Output: 0, or -1 for a bad name or value
- */
 short net_cmd_set(short channel, int argc, const char * argv[]) {
     short index;
 
@@ -67,12 +61,6 @@ short net_cmd_set(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * net_cmd_get - GET NET [<name>]
- *
- * Input:  channel = where to print, argc/argv = the whole GET command (argv[1] is NET)
- * Output: 0, or -1 for an unknown name
- */
 short net_cmd_get(short channel, int argc, const char * argv[]) {
     short index;
 
@@ -115,12 +103,6 @@ static void net_status(short channel) {
     print(channel, line);
 }
 
-/*
- * cmd_net - the NET command
- *
- * Input:  channel = where to print, argc/argv = NET [ON|OFF|LOG [CLEAR]]
- * Output: 0, or an error
- */
 short cmd_net(short channel, int argc, const char * argv[]) {
     if (argc == 1) {
         net_status(channel);
@@ -155,12 +137,6 @@ short cmd_net(short channel, int argc, const char * argv[]) {
     return -1;
 }
 
-/*
- * cmd_nslookup - the NSLOOKUP command: look up a name through DNS
- *
- * Input:  channel = where to print, argc/argv = NSLOOKUP <name>
- * Output: 0 if found, an error if not
- */
 short cmd_nslookup(short channel, int argc, const char * argv[]) {
     if (argc != 2) {
         print(channel, "USAGE: NSLOOKUP <name>\n");

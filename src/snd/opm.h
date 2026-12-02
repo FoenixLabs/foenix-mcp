@@ -1,5 +1,7 @@
-/*
- * Definitions for the OPM
+/**
+ * @file opm.h
+ *
+ * The registers of the OPM (YM2151).
  */
 
 #ifndef __OPM_H

@@ -113,20 +113,18 @@ static struct {
 } vi;
 
 /*
- * The number of characters in the text
+ * vi_length - the number of characters in the text
+ * Input:  none
+ * Output: the length
  */
 static long vi_length(void) {
     return vi.cap - (vi.ge - vi.gs);
 }
 
 /*
- * The character at a position in the text
- *
- * Inputs:
- * pos = the position (0 up to vi_length() - 1)
- *
- * Returns:
- * the character
+ * vi_at - the character at a position in the text
+ * Input:  pos = the position (0 up to vi_length() - 1)
+ * Output: the character
  */
 static char vi_at(long pos) {
     if (pos < vi.gs) {
@@ -137,10 +135,9 @@ static char vi_at(long pos) {
 }
 
 /*
- * Move the gap to a position, so text can be inserted or deleted there
- *
- * Inputs:
- * pos = the position
+ * vi_move_gap - move the gap to a position, so text can be inserted or deleted there
+ * Input:  pos = the position
+ * Output: none
  */
 static void vi_move_gap(long pos) {
     long n;
@@ -162,10 +159,9 @@ static void vi_move_gap(long pos) {
 }
 
 /*
- * Move the cursor to a position, keeping its line number right
- *
- * Inputs:
- * pos = the new position
+ * vi_goto - move the cursor to a position, keeping its line number right
+ * Input:  pos = the new position
+ * Output: none
  */
 static void vi_goto(long pos) {
     long p;
@@ -187,13 +183,9 @@ static void vi_goto(long pos) {
 }
 
 /*
- * Insert a character at the cursor; the cursor moves after it
- *
- * Inputs:
- * c = the character
- *
- * Returns:
- * 0 on success, -1 if the memory is full
+ * vi_insert - insert a character at the cursor; the cursor moves after it
+ * Input:  c = the character
+ * Output: 0 on success, -1 if the memory is full
  */
 static short vi_insert(char c) {
     if (vi.gs == vi.ge) {
@@ -212,10 +204,9 @@ static short vi_insert(char c) {
 }
 
 /*
- * Delete characters at the cursor; the cursor stays where it is
- *
- * Inputs:
- * count = how many
+ * vi_delete - delete characters at the cursor; the cursor stays where it is
+ * Input:  count = how many
+ * Output: none
  */
 static void vi_delete(long count) {
     vi_move_gap(vi.cur);
@@ -229,7 +220,9 @@ static void vi_delete(long count) {
 }
 
 /*
- * Find the start of the line a position is on
+ * vi_line_start - find the start of the line a position is on
+ * Input:  pos = a position in the text
+ * Output: the position of the line's first character
  */
 static long vi_line_start(long pos) {
     while ((pos > 0) && (vi_at(pos - 1) != '\n')) {
@@ -239,7 +232,9 @@ static long vi_line_start(long pos) {
 }
 
 /*
- * Find the end of the line a position is on: the position of its '\n'
+ * vi_line_end - find the end of the line a position is on: the position of its '\n'
+ * Input:  pos = a position in the text
+ * Output: the position of the line's '\n'
  */
 static long vi_line_end(long pos) {
     while (vi_at(pos) != '\n') {
@@ -249,7 +244,9 @@ static long vi_line_end(long pos) {
 }
 
 /*
- * The screen column of a position: tabs count as the spaces up to the next tab stop
+ * vi_column - the screen column of a position: tabs count as the spaces up to the next tab stop
+ * Input:  pos = a position in the text
+ * Output: its screen column on its line
  */
 static short vi_column(long pos) {
     long p;
@@ -266,14 +263,10 @@ static short vi_column(long pos) {
 }
 
 /*
- * Find the position on a line that is at (or just before) a screen column
- *
- * Inputs:
- * start = the start of the line
- * col = the column wanted
- *
- * Returns:
- * the position (the line's '\n' if the line is shorter)
+ * vi_at_column - find the position on a line that is at (or just before) a screen column
+ * Input:  start = the start of the line
+ *         col = the column wanted
+ * Output: the position (the line's '\n' if the line is shorter)
  */
 static long vi_at_column(long start, short col) {
     long p = start;
@@ -292,7 +285,10 @@ static long vi_at_column(long start, short col) {
 }
 
 /*
- * In normal mode the cursor sits on a character, not after the last one of a line
+ * vi_normal_clamp - in normal mode the cursor sits on a character, not after the last one of a
+ * line
+ * Input:  none
+ * Output: none
  */
 static void vi_normal_clamp(void) {
     if ((vi_at(vi.cur) == '\n') && (vi.cur > vi_line_start(vi.cur))) {
@@ -301,10 +297,9 @@ static void vi_normal_clamp(void) {
 }
 
 /*
- * Go up or down a number of lines, keeping the column the user had
- *
- * Inputs:
- * count = lines to go: negative is up
+ * vi_move_lines - go up or down a number of lines, keeping the column the user had
+ * Input:  count = lines to go: negative is up
+ * Output: none
  */
 static void vi_move_lines(long count) {
     long p = vi_line_start(vi.cur);
@@ -321,10 +316,9 @@ static void vi_move_lines(long count) {
 }
 
 /*
- * Go to the start of a line by its number
- *
- * Inputs:
- * number = the line (0 = first; past the end = the last line)
+ * vi_goto_line - go to the start of a line by its number
+ * Input:  number = the line (0 = first; past the end = the last line)
+ * Output: none
  */
 static void vi_goto_line(long number) {
     long p;
@@ -350,7 +344,9 @@ static void vi_goto_line(long number) {
 }
 
 /*
- * The first character on the cursor's line that is not a space or a tab
+ * vi_first_non_blank - the first character on the cursor's line that is not a space or a tab
+ * Input:  none
+ * Output: its position
  */
 static long vi_first_non_blank(void) {
     long p = vi_line_start(vi.cur);
@@ -362,7 +358,9 @@ static long vi_first_non_blank(void) {
 }
 
 /*
- * The kind of a character for w and b: 0 space, 1 letter / digit / _, 2 anything else
+ * vi_kind - the kind of a character for w and b: 0 space, 1 letter / digit / _, 2 anything else
+ * Input:  c = the character
+ * Output: 0, 1 or 2
  */
 static short vi_kind(char c) {
     if (isspace((unsigned char)c)) {
@@ -374,7 +372,9 @@ static short vi_kind(char c) {
 }
 
 /*
- * w: to the start of the next word
+ * vi_word_forward - w: to the start of the next word
+ * Input:  none
+ * Output: none
  */
 static void vi_word_forward(void) {
     long p = vi.cur, end = vi_length() - 1;
@@ -390,7 +390,9 @@ static void vi_word_forward(void) {
 }
 
 /*
- * b: to the start of this word, or of the previous one
+ * vi_word_back - b: to the start of this word, or of the previous one
+ * Input:  none
+ * Output: none
  */
 static void vi_word_back(void) {
     long p = vi.cur;
@@ -409,7 +411,9 @@ static void vi_word_back(void) {
 }
 
 /*
- * Keep the cursor on the screen: scroll up, down, left or right when it is not
+ * vi_scroll - keep the cursor on the screen: scroll up, down, left or right when it is not
+ * Input:  none
+ * Output: none
  */
 static void vi_scroll(void) {
     long p;
@@ -442,11 +446,11 @@ static void vi_scroll(void) {
 }
 
 /*
- * Draw one screen line: the text line that starts at a position, or '~' past the end
- *
- * Inputs:
- * y = the screen line
- * pos = the start of the text line, or -1 for "past the end of the text"
+ * vi_draw_line - draw one screen line: the text line that starts at a position, or '~' past the
+ * end
+ * Input:  y = the screen line
+ *         pos = the start of the text line, or -1 for "past the end of the text"
+ * Output: none
  */
 static void vi_draw_line(short y, long pos) {
     char out[VI_MAX_WIDTH];
@@ -482,7 +486,9 @@ static void vi_draw_line(short y, long pos) {
 }
 
 /*
- * Draw the status line: a message, or the mode, and where the cursor is
+ * vi_draw_status - draw the status line: a message, or the mode, and where the cursor is
+ * Input:  none
+ * Output: none
  */
 static void vi_draw_status(void) {
     char line[VI_MAX_WIDTH + MAX_PATH_LEN];
@@ -527,12 +533,11 @@ static void vi_draw_status(void) {
 }
 
 /*
- * Draw one character cell, in the normal or in swapped colours
- *
- * Inputs:
- * x, y = the cell
- * c = the character
- * swapped = 1 for swapped colours (the cursor block), 0 for normal
+ * vi_cell - draw one character cell, in the normal or in swapped colours
+ * Input:  x, y = the cell
+ *         c = the character
+ *         swapped = 1 for swapped colours (the cursor block), 0 for normal
+ * Output: none
  */
 static void vi_cell(short x, short y, char c, short swapped) {
     unsigned char fg, bg;
@@ -549,15 +554,14 @@ static void vi_cell(short x, short y, char c, short swapped) {
 }
 
 /*
- * Draw the cursor as a steady block: the character under it in swapped colours
+ * vi_cursor_show - draw the cursor as a steady block: the character under it in swapped colours
+ * Input:  x, y = the cell
+ *         c = the character under the cursor
+ * Output: none
  *
- * Vicky's text cursor on this screen always blinks (its control register only has blink
- * rates), so VI hides it and draws its own. The cell is remembered, to draw it normally again
- * when the cursor moves away.
- *
- * Inputs:
- * x, y = the cell
- * c = the character under the cursor
+ * Vicky's text cursor on this screen always blinks (its control register only has blink rates),
+ * so VI hides it and draws its own. The cell is remembered, to draw it normally again when the
+ * cursor moves away.
  */
 static void vi_cursor_show(short x, short y, char c) {
     vi.cx = x;
@@ -567,7 +571,9 @@ static void vi_cursor_show(short x, short y, char c) {
 }
 
 /*
- * Draw the cell under the cursor block normally again
+ * vi_cursor_hide - draw the cell under the cursor block normally again
+ * Input:  none
+ * Output: none
  */
 static void vi_cursor_hide(void) {
     if (vi.cx >= 0) {
@@ -577,7 +583,9 @@ static void vi_cursor_hide(void) {
 }
 
 /*
- * Draw what changed, then the cursor
+ * vi_redraw - draw what changed, then the cursor
+ * Input:  none
+ * Output: none
  */
 static void vi_redraw(void) {
     long p;
@@ -614,14 +622,13 @@ static void vi_redraw(void) {
 }
 
 /*
- * Wait for a key; the special keys come as ESC [ sequences and become VI_KEY_...
+ * vi_key - wait for a key; the special keys come as ESC [ sequences and become VI_KEY_..
+ * Input:  none
+ * Output: the character, or a VI_KEY_... code
  *
  * The keyboard driver puts a whole sequence in the queue at once. The built-in keyboard
  * (kbd_a2560k.c) sends the Esc key as ESC ESC, so a sequence can't be taken for it; other
  * keyboards send a lone ESC. Both become VI_KEY_ESC.
- *
- * Returns:
- * the character, or a VI_KEY_... code
  */
 static short vi_key(void) {
     short c, number = 0, first = -1;
@@ -678,14 +685,10 @@ static short vi_key(void) {
 }
 
 /*
- * Read a line on the status line, for : and /
- *
- * Inputs:
- * prompt = the character shown first (':' or '/')
- * text = where the line goes (VI_CMD_MAX bytes)
- *
- * Returns:
- * 1 if the user pressed Enter, 0 for Esc (or Backspace on an empty line)
+ * vi_read_line - read a line on the status line, for : and /
+ * Input:  prompt = the character shown first (':' or '/')
+ *         text = where the line goes (VI_CMD_MAX bytes)
+ * Output: 1 if the user pressed Enter, 0 for Esc (or Backspace on an empty line)
  */
 static short vi_read_line(char prompt, char * text) {
     short n = 0, key;
@@ -719,10 +722,9 @@ static short vi_read_line(char prompt, char * text) {
 }
 
 /*
- * Load the file into the buffer
- *
- * Returns:
- * 0 on success (also for a new file), a negative error number if it could not be read
+ * vi_load - load the file into the buffer
+ * Input:  none
+ * Output: 0 on success (also for a new file), a negative error number if it could not be read
  */
 static short vi_load(void) {
     short fd, n;
@@ -791,13 +793,9 @@ static short vi_load(void) {
 }
 
 /*
- * Write the text to a file
- *
- * Inputs:
- * path = the file
- *
- * Returns:
- * 0 on success, a negative error number otherwise (the message says what happened)
+ * vi_write - write the text to a file
+ * Input:  path = the file
+ * Output: 0 on success, a negative error number otherwise (the message says what happened)
  */
 static short vi_write(const char * path) {
     unsigned char chunk[512];
@@ -847,7 +845,9 @@ static short vi_write(const char * path) {
 }
 
 /*
- * Keep a copy of the cursor's line (with its '\n') for p and P
+ * vi_yank_line - keep a copy of the cursor's line (with its '\n') for p and P
+ * Input:  none
+ * Output: none
  */
 static void vi_yank_line(void) {
     long s = vi_line_start(vi.cur), e = vi_line_end(vi.cur) + 1, i;
@@ -864,7 +864,9 @@ static void vi_yank_line(void) {
 }
 
 /*
- * dd: delete the cursor's line (it is kept for p)
+ * vi_delete_line - dd: delete the cursor's line (it is kept for p)
+ * Input:  none
+ * Output: none
  */
 static void vi_delete_line(void) {
     long s = vi_line_start(vi.cur), e = vi_line_end(vi.cur) + 1;
@@ -888,10 +890,9 @@ static void vi_delete_line(void) {
 }
 
 /*
- * p / P: put the kept line below / above the cursor's line
- *
- * Inputs:
- * below = 1 for p, 0 for P
+ * vi_put - p / P: put the kept line below / above the cursor's line
+ * Input:  below = 1 for p, 0 for P
+ * Output: none
  */
 static void vi_put(short below) {
     long pos, i;
@@ -913,7 +914,9 @@ static void vi_put(short below) {
 }
 
 /*
- * J: join the next line to the cursor's line, with one space between them
+ * vi_join - J: join the next line to the cursor's line, with one space between them
+ * Input:  none
+ * Output: none
  */
 static void vi_join(void) {
     long e = vi_line_end(vi.cur);
@@ -934,7 +937,9 @@ static void vi_join(void) {
 }
 
 /*
- * /text and n: search forward from the cursor, going on at the start after the end
+ * vi_find - /text and n: search forward from the cursor, going on at the start after the end
+ * Input:  none
+ * Output: none
  */
 static void vi_find(void) {
     long len = vi_length(), start, p, i, n = strlen(vi.search);
@@ -965,13 +970,9 @@ static void vi_find(void) {
 }
 
 /*
- * Carry out a : command
- *
- * Inputs:
- * cmd = the command, without the ':'
- *
- * Returns:
- * 1 to leave the editor, 0 to go on
+ * vi_command - carry out a : command
+ * Input:  cmd = the command, without the ':'
+ * Output: 1 to leave the editor, 0 to go on
  */
 static short vi_command(char * cmd) {
     char * arg;
@@ -1032,10 +1033,9 @@ static short vi_command(char * cmd) {
 }
 
 /*
- * Handle a key in insert mode
- *
- * Inputs:
- * key = the key
+ * vi_insert_key - handle a key in insert mode
+ * Input:  key = the key
+ * Output: none
  */
 static void vi_insert_key(short key) {
     switch (key) {
@@ -1122,13 +1122,9 @@ static void vi_insert_key(short key) {
 }
 
 /*
- * Handle a key in normal mode
- *
- * Inputs:
- * key = the key
- *
- * Returns:
- * 1 to leave the editor, 0 to go on
+ * vi_normal_key - handle a key in normal mode
+ * Input:  key = the key
+ * Output: 1 to leave the editor, 0 to go on
  */
 static short vi_normal_key(short key) {
     char text[VI_CMD_MAX];
@@ -1364,16 +1360,6 @@ static short vi_normal_key(short key) {
     return 0;
 }
 
-/*
- * VI <path>: edit a text file (see the top of this file)
- *
- * Inputs:
- * screen = the console channel
- * argc, argv = the command line
- *
- * Returns:
- * 0 on success, a negative error number if the file could not be read
- */
 short cmd_vi(short screen, int argc, const char * argv[]) {
     t_rect region;
     unsigned long top;

@@ -1,5 +1,10 @@
-/*
- * A logging utility...
+/**
+ * @file log.h
+ *
+ * The debug log, the error texts and the panic screen. Log messages go to one place, chosen in
+ * the Makefile (LOG_CHANNEL): COM1 or COM2, or a screen. The ERROR / INFO / DEBUG / TRACE macros
+ * below are left out of the build entirely when their level is above DEFAULT_LOG_LEVEL, so they
+ * cost nothing in a normal build.
  */
 
 #ifndef __LOG_H
@@ -16,9 +21,7 @@
 #define LOG_CHANNEL_COM1 10
 #define LOG_CHANNEL_COM2 11
 
-/*
- * Default settings
- */
+/* The defaults, unless the Makefile sets them */
 #ifndef DEFAULT_LOG_LEVEL
   #define DEFAULT_LOG_LEVEL LOG_INFO
 #endif
@@ -39,96 +42,93 @@ extern void (*do_log)(const char* message);
 extern char logbuf[];
 
 /*
- * Return human readable message for an error number
+ * err_message - the text for an error number (sys_err_message)
+ * Input:  err_number = the (negative) error
+ * Output: the text
  */
 extern const char * err_message(short err_number);
 
 /*
- * Print an error message
- *
- * Inputs:
- * channel = the number of the channel to print to
- * message = a message string to print before the error
- * err_number = the number of the error
+ * err_print - print a message and the text of an error
+ * Input:  channel = where to print
+ *         message = the text before the error
+ *         err_number = the error
+ * Output: none
  */
 extern void err_print(short channel, const char * message, short err_number);
 
 /*
- * Display a panic screen
- *
- * Inputs:
- * vector = the number of the vector that was called
+ * panic - show an exception the MCP cannot handle (bus error, illegal instruction, ...) in the
+ * top bars and the log, and wait for a key (the start-up code then restarts the command line);
+ * panic_number, panic_pc, panic_address and panic_ssw tell what happened
+ * Input:  none
+ * Output: none
  */
 extern void panic(void);
 
-
+/*
+ * buzzer_on, buzzer_off - switch the buzzer on or off (a sound clue when debugging)
+ * Input:  none
+ * Output: none
+ */
 void buzzer_on(void);
 void buzzer_off(void);
 
 /*
- * Setup the logging facility (for debugging)
+ * log_init - set the log up: the level and channel from the Makefile (DEFAULT_LOG_LEVEL,
+ * LOG_CHANNEL), and that channel's device
+ * Input:  none
+ * Output: none
  */
 extern void log_init(void);
 
 /*
- * Set the maximum level of verbosity in logging.
- * To be printed, a message must have a level lower or equal to this level.
- *
- * Input:
- * level = the maximum level of verbosity to log
+ * log_setlevel - the most detailed level of message that is logged (LOG_FATAL ... LOG_VERBOSE):
+ * a message is logged when its level is at most this
+ * Input:  level = the level
+ * Output: none
  */
 extern void log_setlevel(short level);
 
 /*
- * Tell where the debug output should go. The default is set in the Makefile.
- * Beware that:
- * - log channelare not "MCP" channels, see log.h for the valid values.
- * - changing the log channel may reinitialize of mess up the target device.
+ * set_log_channel - send the log elsewhere (LOG_CHANNEL_xxx above: these are not MCP channels;
+ * switching may set the device up again)
+ * Input:  channel = LOG_CHANNEL_xxx
+ * Output: none
  */
 extern void set_log_channel(short channel);
 
 /*
- * Log a message to the console
- *
- * Inputs:
- * level = the severity of the message... the logging level will filter messages displayed
- * message = the message to log
+ * logmsg - log a message, printf-style
+ * Input:  level = the message's level (logged if at most log_level)
+ *         message, ... = the format and its values (the result must fit in LOGBUF_SIZE)
+ * Output: none
  */
 extern void logmsg(short level, const char * message, ...);
 
 /*
- * Log a message to the console
- *
- * Inputs:
- * level = the severity of the message... the logging level will filter messages displayed
- * message1 = the first part of the message to log
- * message2 = the second part of the message to log
+ * log2, log3 - log a message made of two or three strings
+ * Input:  level = the message's level
+ *         message1, message2, message3 = the parts
+ * Output: none
  */
 extern void log2(short level, const char * message1, const char * message2);
-
-/*
- * Log a message to the console
- *
- * Inputs:
- * level = the severity of the message... the logging level will filter messages displayed
- * message1 = the first part of the message to log
- * message2 = the second part of the message to log
- * message3 = the third part of the message to log
- */
 extern void log3(short level, const char * message1, const char * message2, const char * message3);
 
 /*
- * Log a message with a number
- *
- * Inputs:
- * level = the severity of the message... the logging level will filter messages displayed
- * message1 = the first part of the message to log
- * n = the number to log
+ * log_num - log a message with a number
+ * Input:  level = the message's level
+ *         message = the text before the number
+ *         n = the number (printed in hex)
+ * Output: none
  */
 extern void log_num(short level, char * message, int n);
 
 /*
- * Log a single character
+ * log_c - log one character
+ * Input:  log_level = the message's level
+ *         c = the character
+ * Output: none
  */
 extern void log_c(short log_level, char c);
 

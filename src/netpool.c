@@ -69,12 +69,6 @@ static t_block * next_block(t_block * b) {
     return (next < pool_end) ? (t_block *)next : 0;
 }
 
-/*
- * netpool_alloc - get a block from the pool (first fit)
- *
- * Input:  size = how many bytes
- * Output: the block, or 0 if no free block is big enough
- */
 void * netpool_alloc(size_t size) {
     t_block * b;
     uint32_t need;
@@ -102,12 +96,6 @@ void * netpool_alloc(size_t size) {
     return 0;
 }
 
-/*
- * netpool_calloc - get a block filled with zeroes
- *
- * Input:  count = how many items, size = the size of one item
- * Output: the block, or 0 if no free block is big enough
- */
 void * netpool_calloc(size_t count, size_t size) {
     void * block;
 
@@ -121,13 +109,6 @@ void * netpool_calloc(size_t count, size_t size) {
     return block;
 }
 
-/*
- * netpool_free - give a block back and join it with free neighbours
- *
- * Input:  block = from netpool_alloc / netpool_calloc, or 0
- * Output: none. A pointer that is not a block in use is only counted (bad_frees): freeing it
- *         would break the row of blocks.
- */
 void netpool_free(void * block) {
     t_block * b;
     t_block * prev = 0;
@@ -165,12 +146,6 @@ void netpool_free(void * block) {
     }
 }
 
-/*
- * netpool_info - report how the pool is used
- *
- * Input:  info = filled in
- * Output: none
- */
 void netpool_info(p_netpool_info info) {
     t_block * b;
 

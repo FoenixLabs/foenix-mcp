@@ -1,5 +1,9 @@
-/*
- * Declarations for the interrupt system
+/**
+ * @file interrupt.h
+ *
+ * The interrupt controller in GAVIN: three groups of sixteen interrupts, each with a pending,
+ * a polarity, an edge and a mask register, and a table of C handlers. The start-up code's
+ * interrupt routines find the handler of an interrupt here and call it.
  */
 
 #ifndef __INTERRUPT_H
@@ -191,84 +195,73 @@ typedef void (*p_int_handler)();
 #define INT_DAC0_PB         0x2F    /* DAC0 Playback Done (44.1K) */
 
 /*
- * Initialize the interrupt registers
+ * Interrupt numbers below: n[7..4] = the group (the controller's register), n[3..0] = the
+ * interrupt within the group (INT_xxx above).
+ */
+
+/*
+ * int_init - empty the handler table, make every interrupt edge-triggered and mask it (at boot)
+ * Input:  none
+ * Output: none
  */
 extern void int_init();
 
 /*
- * Enable all interrupts
- *
- * NOTE: this is actually provided in the low level assembly
- *
- * Returns:
- * a machine dependent representation of the interrupt masking prior to enabling
+ * int_enable_all - let the CPU take interrupts (start-up code)
+ * Input:  none
+ * Output: the interrupt mask before, for int_restore
  */
 extern ASMCALL short int_enable_all();
 
 /*
- * Disable all interrupts
- *
- * NOTE: this is actually provided in the low level assembly
- *
- * Returns:
- * a machine dependent representation of the interrupt masking prior to disabling
+ * int_disable_all - stop the CPU taking interrupts (start-up code)
+ * Input:  none
+ * Output: the interrupt mask before, for int_restore
  */
 extern ASMCALL short int_disable_all();
 
 /*
- * Restore interrupt masking state returned by a previous call to int_enable/int_disable
- *
- * NOTE: this is actually provided in the low level assembly
- *
- * Inputs:
- * int_mask = machine dependent representation of the interrupt masking
+ * int_restore - put back the interrupt mask int_enable_all or int_disable_all returned
+ * (start-up code)
+ * Input:  int_mask = that mask
+ * Output: none
  */
 extern ASMCALL void int_restore(short int_mask);
 
 /*
- * Disable an interrupt by masking it
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
+ * int_disable - mask one interrupt
+ * Input:  n = the interrupt number
+ * Output: none
  */
 extern void int_disable(unsigned short n);
 
 /*
- * Enable an interrupt
- *
- * Inputs:
- * n = the number of the interrupt
+ * int_enable - unmask one interrupt
+ * Input:  n = the interrupt number
+ * Output: none
  */
 extern void int_enable(unsigned short n);
 
 /*
- * Register a handler for a given interrupt.
- *
- * Inputs:
- * n = the number of the interrupt
- * handler = pointer to the interrupt handler to register
- *
- * Returns:
- * the pointer to the previous interrupt handler
+ * int_register - set the handler of one interrupt (it does not enable it)
+ * Input:  n = the interrupt number
+ *         handler = the function to call when it happens
+ * Output: the handler it had before
  */
 extern p_int_handler int_register(unsigned short n, p_int_handler handler);
 
 /*
- * Return true (non-zero) if an interrupt is pending for the given interrupt
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
- *
- * Returns:
- * non-zero if interrupt n is pending, 0 if not
+ * int_pending - is an interrupt waiting to be handled?
+ * Input:  n = the interrupt number
+ * Output: non-zero if it is pending, 0 if not
  */
 extern short int_pending(unsigned short n);
 
 /*
- * Acknowledge an interrupt (clear out its pending flag)
- *
- * Inputs:
- * n = the number of the interrupt: n[7..4] = group number, n[3..0] = individual number.
+ * int_clear - acknowledge an interrupt: clear its pending flag (only its own: the flags are
+ * "write 1 to clear")
+ * Input:  n = the interrupt number
+ * Output: none
  */
 extern void int_clear(unsigned short n);
 

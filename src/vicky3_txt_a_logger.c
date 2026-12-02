@@ -1,5 +1,9 @@
-// This is standalone and raw logger for the A2560X/K/GenX channel A
-// It is meant to be standalone and pretty raw so to minimize chances of failing, as it is used for debugging.
+/**
+ * @file vicky3_txt_a_logger.c
+ *
+ * The raw log on VICKY III channel A: see vicky3_txt_a_logger.h. It depends on nothing else in
+ * the MCP on purpose, so it can still show what happens when the rest fails.
+ */
 
 #include "sys_general.h"
 
@@ -119,6 +123,11 @@ void channel_A_write(const char *c)
 }
 
 
+/*
+ * scroll - move every line of channel A up one and clear the last
+ * Input:  none
+ * Output: none
+ */
 static void scroll()
 {
 #define COPY_BYTE_BY_BYTE

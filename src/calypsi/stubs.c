@@ -17,13 +17,11 @@
 
 #include "dev/channel.h"
 
-/**
- * Write bytes for the C library (printf and friends).
- *
- * @param fd the C library's file number (1 = stdout, 2 = stderr; anything else is refused)
- * @param buf the bytes to write
- * @param count how many bytes
- * @return how many bytes were written, or -1 for a file number that is not the screen
+/*
+ * _Stub_write - write bytes for the C library (printf and friends) to the screen
+ * Input:  fd = the C library's file number (1 = stdout, 2 = stderr; anything else is refused)
+ *         buf, count = the bytes
+ * Output: count, or -1 for a file number that is not the screen
  */
 size_t _Stub_write(int fd, const void *buf, size_t count) {
     const uint8_t *p = (const uint8_t *)buf;
@@ -43,21 +41,22 @@ size_t _Stub_write(int fd, const void *buf, size_t count) {
     return count;
 }
 
-/**
- * Read bytes for the C library: not supported (the MCP reads the keyboard through channels).
- *
- * @return 0 (end of file)
+/*
+ * _Stub_read - read bytes for the C library: not supported (the MCP reads the keyboard through
+ * channels)
+ * Input:  fd, buf, count = not used
+ * Output: 0 (end of file)
  */
 size_t _Stub_read(int fd, void *buf, size_t count) {
     (void)fd; (void)buf; (void)count;
     return 0;
 }
 
-/**
- * Open, close, seek, get or set the position of, rename and remove C library files: not
- * supported (the MCP uses its own file system calls).
- *
- * @return -1 (error)
+/*
+ * _Stub_open, _Stub_close, _Stub_lseek, _Stub_fgetpos, _Stub_fsetpos, _Stub_rename, _Stub_remove -
+ * C library files: not supported (the MCP uses its own file system calls)
+ * Input:  not used
+ * Output: -1 (error)
  */
 int _Stub_open(const char *path, int oflag, ...) { (void)path; (void)oflag; return -1; }
 int _Stub_close(int fd) { (void)fd; return -1; }
@@ -67,18 +66,20 @@ int _Stub_fsetpos(int fd, const fpos_t *pos) { (void)fd; (void)pos; return -1; }
 int _Stub_rename(const char *oldpath, const char *newpath) { (void)oldpath; (void)newpath; return -1; }
 int _Stub_remove(const char *path) { (void)path; return -1; }
 
-/**
- * The environment for getenv(): there is none.
- *
- * @return an empty list
+/*
+ * _Stub_environ - the environment for getenv(): there is none
+ * Input:  none
+ * Output: an empty list
  */
 char **_Stub_environ(void) {
     static char *none[1] = { NULL };
     return none;
 }
 
-/**
- * exit() and a failed assert(): the MCP itself never ends, so stop here.
+/*
+ * _Stub_exit, _Stub_assert - exit() and a failed assert(): the MCP itself never ends, so stop here
+ * Input:  not used
+ * Output: does not return
  */
 void _Stub_exit(int exitCode) {
     (void)exitCode;
