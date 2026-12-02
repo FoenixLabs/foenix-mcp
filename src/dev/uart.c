@@ -140,19 +140,29 @@ unsigned char uart_get(short uart) {
 
 /* uart_status - readable when a byte is waiting, writable when the FIFO has room */
 short uart_status(p_channel chan) {
+    volatile unsigned char * uart_base = uart_get_base(cdev_to_uart(chan->dev));
+    unsigned char lsr;
     short status = 0;
 
-    // Check if there is data to be read
-    if (uart_has_bytes(cdev_to_uart(chan->dev))) {
+    if (uart_base == 0) {
+        return 0;
+    }
+
+    /* Read the line status once: reading it clears the error bits, so a second read would lose
+       them (2.2.0: errors were not reported) */
+    lsr = uart_base[UART_LSR];
+
+    if (lsr & LSR_DATA_AVAIL) {
         status |= CDEV_STAT_READABLE;
     }
 
-    // Check if the FIFO is full
-    if (uart_can_send(cdev_to_uart(chan->dev))) {
+    if (lsr & LSR_XMIT_EMPTY) {
         status |= CDEV_STAT_WRITABLE;
     }
 
-    // TODO: reflect error bits?
+    if (lsr & (LSR_ERR_RECIEVE | LSR_ERR_FRAME | LSR_ERR_PARITY | LSR_ERR_OVERRUN)) {
+        status |= CDEV_STAT_ERROR;
+    }
 
     return status;
 }

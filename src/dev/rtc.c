@@ -29,6 +29,7 @@
 #define RTC_CLOCK_LEN_12    12          /* " hh:mm:ss AM" (also the area cleared when switching) */
 
 static unsigned long rtc_ticks;
+static FUNC_V_2_V volatile rtc_periodic = 0;    /* rtc_register_periodic's function, or 0 */
 
 static short rtc_clock_on = 0;              /* 2.0.32: 1 = show the time in the title bar (SET CLOCK ON) */
 static short rtc_clock_24h = 1;             /* 1 = 24-hour display, 0 = 12-hour with AM / PM (SET CLOCK 24 / 12) */
@@ -252,6 +253,10 @@ void rtc_handle_int() {
         rtc_clock_draw();               /* 2.0.32: the title bar clock */
     }
     rtc_net_draw();
+
+    if (rtc_periodic) {
+        rtc_periodic();                 /* the floppy motor watchdog */
+    }
 }
 
 void rtc_init() {
@@ -302,19 +307,11 @@ void rtc_enable_ticks() {
 }
 
 short rtc_register_periodic(short rate, FUNC_V_2_V handler) {
-    if (rate == 0) {
-        int_disable(INT_RTC);
-        *RTC_RATES = 0;
-        *RTC_ENABLES &= ~RTC_PIE;
-
-    } else {
-        int_register(INT_RTC, handler);
-        *RTC_RATES = rate;
-        unsigned char flags = *RTC_FLAGS;
-        *RTC_ENABLES = RTC_PIE;
-        int_enable(INT_RTC);
-    }
-
+    /* 2.2.0: this put the handler on the RTC interrupt itself, at its own rate, and rate 0 switched
+       the interrupt off. While the floppy motor ran, and after it stopped, the top bar clock and
+       the network's turns (rtc_handle_int) stopped too. Now rtc_handle_int stays and calls the
+       handler at its 15 ms tick. */
+    rtc_periodic = (rate == 0) ? 0 : handler;
     return 0;
 }
 

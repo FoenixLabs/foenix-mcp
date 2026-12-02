@@ -451,130 +451,13 @@ short sid_test(short channel, int argc, const char * argv[]) {
 #endif
 
 #if HAS_OPM
-/*
- * Test tone for OPM: register, value
- */
-const unsigned char opm_tone_on[] = {
-    0x01, 0x00,
-    0x0F, 0x00,             /* Turn off the noise generator */
-    0x14, 0x00,             /* Turn off the timers and their interrupts */
-    0x18, 0x00,             /* Turn off LFO */
-    0x19, 0x00,             /* Set AM depth to 0 */
-    0x19, 0x80,             /* Set PM depth to 0 */
-    0x1B, 0x00,             /* CT, W = 0 */
-
-    0x20, 0x07,             /* Channel 1: No feedback, pattern #7 */
-    0x21, 0x4A,             /* Key code: concert A (440Hz) */
-    0x22, 0x00,             /* Key fraction: 0 */
-    0x23, 0x00,             /* Phase and amplitude modulation off */
-
-    0x08, 0x08,             /* M1, Channel 1: on */
-
-    0x00, 0x00              /* END */
-};
-
-/*
- * Test tone for OPM: register, value
- */
-const unsigned char opm_tone_off[] = {
-    0x08, 0x00,             /* M1, Channel 1: off */
-
-    0x00, 0x00              /* END */
-};
-
 short opm_test(short channel, int argc, const char * argv[]) {
-    short i;
-    unsigned char reg;
-    unsigned char data;
-    long target_time;
-    volatile unsigned char * opm_base = OPM_INT_BASE;
-
     Test_EXT_FM2151();
-
     return 0;
 }
 
-/*
- * Test tone for OPN: register, value
- */
-const unsigned char opn_tone_on[] = {
-    0x22, 0x00,             /* Turn off LFO */
-    0x27, 0x00,             /* Turn off timers */
-
-    0x28, 0x00,             /* All channels off */
-    0x28, 0x01,
-    0x28, 0x02,
-    0x28, 0x04,
-    0x28, 0x05,
-    0x28, 0x06,
-
-    0x2B, 0x00,             /* Turn off DAC */
-
-    0x30, 0x71,             /* DT1/MUL */
-    0x34, 0x0D,             /* DT1/MUL */
-    0x38, 0x33,             /* DT1/MUL */
-    0x3C, 0x01,             /* DT1/MUL */
-
-    0x40, 0x23,             /* Total level */
-    0x44, 0x2D,
-    0x48, 0x26,
-    0x4C, 0x00,
-
-    0x50, 0x5F,             /* RS/AR */
-    0x54, 0x99,
-    0x58, 0x5F,
-    0x5C, 0x94,
-
-    0x60, 0x05,             /* AM/D1R */
-    0x64, 0x05,
-    0x68, 0x05,
-    0x6C, 0x07,
-
-    0x70, 0x02,             /* DR2 */
-    0x74, 0x02,
-    0x78, 0x02,
-    0x7C, 0x02,
-
-    0x80, 0x11,             /* D1L/RR */
-    0x84, 0x11,
-    0x88, 0x11,
-    0x8C, 0xA6,
-
-    0x90, 0x00,             /* Proprietary register: always 0 */
-    0x94, 0x00,
-    0x98, 0x00,
-    0x9C, 0x00,
-
-    0xB0, 0x32,             /* Feedback algorithm */
-    0xB4, 0xC0,             /* Both speakers on */
-
-    0x28, 0x00,             /* Key off */
-
-    0xA4, 0x22,             /* Set frequency */
-    0xA0, 0x69,
-
-    0x28, 0x10,             /* Operator 1, Channel 1: on */
-
-    0x00, 0x00              /* END */
-};
-
-/*
- * Test tone for OPN: register, value
- */
-const unsigned char opn_tone_off[] = {
-    0x28, 0x00,             /* Operator 1, Channel 1: off */
-    0x00, 0x00              /* END */
-};
-
 short opn_test(short channel, int argc, const char * argv[]) {
-    short i;
-    unsigned char reg;
-    unsigned char data;
-    long target_time;
-    volatile unsigned char * opn_base = OPN2_INT_BASE;
-
     Test_EXT_FM2612();
-
     return 0;
 }
 #endif

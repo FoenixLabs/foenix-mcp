@@ -25,10 +25,6 @@
 #include "dev/txt_screen.h"
 #include "memory.h"
 
-/* Marks the system call functions. Empty on the 68000 / 68040 machines; the 65816 build used it
- * for its calling convention. */
-#define SYSTEMCALL
-
 /*
  * Syscall function numbers
  */
@@ -180,35 +176,35 @@ extern ASMCALL int32_t syscall(int32_t function, ...);
  * Input:  result = the program's exit code (proc_get_result)
  * Output: does not return: goes back to whoever started the program (see proc_exit)
  */
-extern SYSTEMCALL void sys_exit(short result);
+extern void sys_exit(short result);
 
 /*
  * sys_int_enable_all - let the CPU take interrupts
  * Input:  none
  * Output: none
  */
-extern SYSTEMCALL void sys_int_enable_all();
+extern void sys_int_enable_all();
 
 /*
  * sys_int_disable_all - stop the CPU taking interrupts
  * Input:  none
  * Output: none
  */
-extern SYSTEMCALL void sys_int_disable_all();
+extern void sys_int_disable_all();
 
 /*
  * sys_int_disable - mask one interrupt
  * Input:  n = the interrupt number
  * Output: none
  */
-extern SYSTEMCALL void sys_int_disable(unsigned short n);
+extern void sys_int_disable(unsigned short n);
 
 /*
  * sys_int_enable - unmask one interrupt
  * Input:  n = the interrupt number
  * Output: none
  */
-extern SYSTEMCALL void sys_int_enable(unsigned short n);
+extern void sys_int_enable(unsigned short n);
 
 /*
  * sys_int_register - set the handler of one interrupt
@@ -216,28 +212,28 @@ extern SYSTEMCALL void sys_int_enable(unsigned short n);
  *         handler = the function to call when it happens
  * Output: the handler it had before
  */
-extern SYSTEMCALL p_int_handler sys_int_register(unsigned short n, p_int_handler handler);
+extern p_int_handler sys_int_register(unsigned short n, p_int_handler handler);
 
 /*
  * sys_int_pending - is an interrupt waiting to be handled?
  * Input:  n = the interrupt number
  * Output: non-zero if it is pending, 0 if not
  */
-extern SYSTEMCALL short sys_int_pending(unsigned short n);
+extern short sys_int_pending(unsigned short n);
 
 /*
  * sys_get_info - describe the machine: model, CPU, clocks, memory, MCP and FPGA versions, ...
  * Input:  info = the record to fill in
  * Output: info filled in
  */
-extern SYSTEMCALL void sys_get_info(p_sys_info info);
+extern void sys_get_info(p_sys_info info);
 
 /*
  * sys_int_clear - acknowledge an interrupt (clear its pending flag)
  * Input:  n = the interrupt number
  * Output: none
  */
-extern SYSTEMCALL void sys_int_clear(unsigned short n);
+extern void sys_int_clear(unsigned short n);
 
 /***
  *** Channel system calls
@@ -251,7 +247,7 @@ extern SYSTEMCALL void sys_int_clear(unsigned short n);
  * Input:  channel = the channel number
  * Output: the byte, or a negative error
  */
-extern SYSTEMCALL short sys_chan_read_b(short channel);
+extern short sys_chan_read_b(short channel);
 
 /*
  * sys_chan_read - read bytes from a channel
@@ -260,7 +256,7 @@ extern SYSTEMCALL short sys_chan_read_b(short channel);
  *         size = the size of the buffer
  * Output: the number of bytes read, or a negative error
  */
-extern SYSTEMCALL short sys_chan_read(short channel, unsigned char * buffer, short size);
+extern short sys_chan_read(short channel, unsigned char * buffer, short size);
 
 /*
  * sys_chan_readline - read a line of text from a channel
@@ -269,7 +265,7 @@ extern SYSTEMCALL short sys_chan_read(short channel, unsigned char * buffer, sho
  *         size = the size of the buffer
  * Output: the number of bytes read, or a negative error
  */
-extern SYSTEMCALL short sys_chan_readline(short channel, unsigned char * buffer, short size);
+extern short sys_chan_readline(short channel, unsigned char * buffer, short size);
 
 /*
  * sys_chan_write_b - write one byte to a channel
@@ -277,7 +273,7 @@ extern SYSTEMCALL short sys_chan_readline(short channel, unsigned char * buffer,
  *         b = the byte
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_chan_write_b(short channel, unsigned char b);
+extern short sys_chan_write_b(short channel, unsigned char b);
 
 /*
  * sys_chan_write - write bytes to a channel
@@ -286,7 +282,7 @@ extern SYSTEMCALL short sys_chan_write_b(short channel, unsigned char b);
  *         size = how many
  * Output: the number of bytes written, or a negative error
  */
-extern SYSTEMCALL short sys_chan_write(short channel, const unsigned char * buffer, short size);
+extern short sys_chan_write(short channel, const unsigned char * buffer, short size);
 
 /*
  * sys_chan_status - the state of a channel
@@ -294,14 +290,14 @@ extern SYSTEMCALL short sys_chan_write(short channel, const unsigned char * buff
  * Output: CDEV_STAT_xxx flags (dev/channel.h: end of data, error, readable, writable), or a
  *         negative error
  */
-extern SYSTEMCALL short sys_chan_status(short channel);
+extern short sys_chan_status(short channel);
 
 /*
  * sys_chan_flush - finish any writes the channel still holds
  * Input:  channel = the channel number
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_chan_flush(short channel);
+extern short sys_chan_flush(short channel);
 
 /*
  * sys_chan_seek - move a channel's read / write position (files)
@@ -310,7 +306,7 @@ extern SYSTEMCALL short sys_chan_flush(short channel);
  *         base = CDEV_SEEK_START, CDEV_SEEK_RELATIVE or CDEV_SEEK_END (dev/channel.h)
  * Output: 0, or a negative error (also for a channel that cannot seek)
  */
-extern SYSTEMCALL short sys_chan_seek(short channel, long position, short base);
+extern short sys_chan_seek(short channel, long position, short base);
 
 /*
  * sys_chan_ioctrl - a device-specific command to a channel
@@ -319,7 +315,7 @@ extern SYSTEMCALL short sys_chan_seek(short channel, long position, short base);
  *         buffer, size = the command's data
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_chan_ioctrl(short channel, short command, uint8_t * buffer, short size);
+extern short sys_chan_ioctrl(short channel, short command, uint8_t * buffer, short size);
 
 /*
  * sys_chan_open - open a channel on a device
@@ -328,14 +324,14 @@ extern SYSTEMCALL short sys_chan_ioctrl(short channel, short command, uint8_t * 
  *         mode = 0x01 read, 0x02 write, 0x03 both
  * Output: the channel number, or a negative error
  */
-extern SYSTEMCALL short sys_chan_open(short dev, const uint8_t * path, short mode);
+extern short sys_chan_open(short dev, const uint8_t * path, short mode);
 
 /*
  * sys_chan_close - close a channel (not a file: see sys_fsys_close)
  * Input:  chan = the channel number
  * Output: 0
  */
-extern SYSTEMCALL short sys_chan_close(short chan);
+extern short sys_chan_close(short chan);
 
 /*
  * sys_chan_swap - swap the devices behind two channel numbers
@@ -343,14 +339,14 @@ extern SYSTEMCALL short sys_chan_close(short chan);
  *         was and the other way round)
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_chan_swap(short channel1, short channel2);
+extern short sys_chan_swap(short channel1, short channel2);
 
 /*
  * sys_chan_device - the device behind a channel
  * Input:  channel = the channel number
  * Output: the device number, or a negative error
  */
-extern SYSTEMCALL short sys_chan_device(short channel);
+extern short sys_chan_device(short channel);
 
 /*
  * sys_text_setsizes - work out a screen's text size again from its current video settings
@@ -358,7 +354,7 @@ extern SYSTEMCALL short sys_chan_device(short channel);
  * Input:  chan = the screen: 0 for channel A, 1 for channel B
  * Output: none
  */
-extern SYSTEMCALL void sys_text_setsizes(short chan);
+extern void sys_text_setsizes(short chan);
 
 /***
  *** Block device system calls
@@ -371,7 +367,7 @@ extern SYSTEMCALL void sys_text_setsizes(short chan);
  * Input:  device = the driver's record
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_bdev_register(p_dev_block device);
+extern short sys_bdev_register(p_dev_block device);
 
 /*
  * sys_bdev_read - read a block from a drive
@@ -380,7 +376,7 @@ extern SYSTEMCALL short sys_bdev_register(p_dev_block device);
  *         buffer, size = where the block goes
  * Output: the number of bytes read, or a negative error
  */
-extern SYSTEMCALL short sys_bdev_read(short dev, long lba, unsigned char * buffer, short size);
+extern short sys_bdev_read(short dev, long lba, unsigned char * buffer, short size);
 
 /*
  * sys_bdev_write - write a block to a drive
@@ -389,21 +385,21 @@ extern SYSTEMCALL short sys_bdev_read(short dev, long lba, unsigned char * buffe
  *         buffer, size = the data
  * Output: the number of bytes written, or a negative error
  */
-extern SYSTEMCALL short sys_bdev_write(short dev, long lba, const unsigned char * buffer, short size);
+extern short sys_bdev_write(short dev, long lba, const unsigned char * buffer, short size);
 
 /*
  * sys_bdev_status - the state of a drive
  * Input:  dev = the drive
  * Output: the driver's status flags, or a negative error
  */
-extern SYSTEMCALL short sys_bdev_status(short dev);
+extern short sys_bdev_status(short dev);
 
 /*
  * sys_bdev_flush - finish any writes the drive's driver still holds
  * Input:  dev = the drive
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_bdev_flush(short dev);
+extern short sys_bdev_flush(short dev);
 
 /*
  * sys_bdev_ioctrl - a driver-specific command to a drive
@@ -412,7 +408,7 @@ extern SYSTEMCALL short sys_bdev_flush(short dev);
  *         buffer, size = the command's data
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_bdev_ioctrl(short dev, short command, unsigned char * buffer, short size);
+extern short sys_bdev_ioctrl(short dev, short command, unsigned char * buffer, short size);
 
 /***
  *** File system calls
@@ -427,28 +423,28 @@ extern SYSTEMCALL short sys_bdev_ioctrl(short dev, short command, unsigned char 
  *         mode = FatFS's FA_xxx flags (fatfs/ff.h): FA_READ, FA_WRITE, FA_CREATE_NEW, ...
  * Output: the channel number, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_open(const char * path, short mode);
+extern short sys_fsys_open(const char * path, short mode);
 
 /*
  * sys_fsys_close - close a file
  * Input:  fd = the file's channel number
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_close(short fd);
+extern short sys_fsys_close(short fd);
 
 /*
  * sys_fsys_opendir - open a folder to read its entries
  * Input:  path = the folder
  * Output: a folder handle (0 or more), or a negative error
  */
-extern SYSTEMCALL short sys_fsys_opendir(const char * path);
+extern short sys_fsys_opendir(const char * path);
 
 /*
  * sys_fsys_closedir - close a folder opened with sys_fsys_opendir or sys_fsys_findfirst
  * Input:  dir = the folder handle
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_closedir(short dir);
+extern short sys_fsys_closedir(short dir);
 
 /*
  * sys_fsys_readdir - the next entry of an open folder
@@ -456,7 +452,7 @@ extern SYSTEMCALL short sys_fsys_closedir(short dir);
  *         file = the record to fill in (an empty name after the last entry)
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_readdir(short dir, p_file_info file);
+extern short sys_fsys_readdir(short dir, p_file_info file);
 
 /*
  * sys_fsys_findfirst - open a folder and find the first entry that matches a pattern
@@ -465,7 +461,7 @@ extern SYSTEMCALL short sys_fsys_readdir(short dir, p_file_info file);
  *         file = the record to fill in
  * Output: a folder handle for sys_fsys_findnext, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_findfirst(const char * path, const char * pattern, p_file_info file);
+extern short sys_fsys_findfirst(const char * path, const char * pattern, p_file_info file);
 
 /*
  * sys_fsys_findnext - the next entry that matches the pattern of sys_fsys_findfirst
@@ -473,7 +469,7 @@ extern SYSTEMCALL short sys_fsys_findfirst(const char * path, const char * patte
  *         file = the record to fill in
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_findnext(short dir, p_file_info file);
+extern short sys_fsys_findnext(short dir, p_file_info file);
 
 /*
  * sys_fsys_get_label - the label of the drive that holds a path
@@ -481,7 +477,7 @@ extern SYSTEMCALL short sys_fsys_findnext(short dir, p_file_info file);
  *         label = where the label goes (at least 35 bytes)
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_get_label(const char * path, char * label);
+extern short sys_fsys_get_label(const char * path, char * label);
 
 /*
  * sys_fsys_set_label - set a drive's label
@@ -489,21 +485,21 @@ extern SYSTEMCALL short sys_fsys_get_label(const char * path, char * label);
  *         label = the new label
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_set_label(short drive, const char * label);
+extern short sys_fsys_set_label(short drive, const char * label);
 
 /*
  * sys_fsys_mkdir - make a folder
  * Input:  path = the new folder
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_mkdir(const char * path);
+extern short sys_fsys_mkdir(const char * path);
 
 /*
  * sys_fsys_delete - delete a file or an empty folder
  * Input:  path = what to delete
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_delete(const char * path);
+extern short sys_fsys_delete(const char * path);
 
 /*
  * sys_fsys_rename - rename (or move) a file or folder
@@ -511,14 +507,14 @@ extern SYSTEMCALL short sys_fsys_delete(const char * path);
  *         new_path = its new path
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_rename(const char * old_path, const char * new_path);
+extern short sys_fsys_rename(const char * old_path, const char * new_path);
 
 /*
  * sys_fsys_set_cwd - change the current folder (and drive)
  * Input:  path = the new current folder
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_set_cwd(const char * path);
+extern short sys_fsys_set_cwd(const char * path);
 
 /*
  * sys_fsys_get_cwd - the current folder, with its drive
@@ -526,7 +522,7 @@ extern SYSTEMCALL short sys_fsys_set_cwd(const char * path);
  *         size = the size of path
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_get_cwd(char * path, short size);
+extern short sys_fsys_get_cwd(char * path, short size);
 
 /*
  * sys_fsys_load - load a file into memory
@@ -537,7 +533,7 @@ extern SYSTEMCALL short sys_fsys_get_cwd(char * path, short size);
  * Output: 0, or a negative error. *start is 0 for a file that is not a program. The load may
  *         not write the MCP's memory or another owner's SDRAM (memory.h).
  */
-extern SYSTEMCALL short sys_fsys_load(const char * path, long destination, long * start);
+extern short sys_fsys_load(const char * path, long destination, long * start);
 
 /*
  * sys_fsys_register_loader - add a loader for a type of program file
@@ -546,7 +542,7 @@ extern SYSTEMCALL short sys_fsys_load(const char * path, long destination, long 
  *         to put the start address, and returns 0 or a negative error
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_fsys_register_loader(const char * extension, p_file_loader loader);
+extern short sys_fsys_register_loader(const char * extension, p_file_loader loader);
 
 /*
  * sys_fsys_stat - does a file exist, and what is it?
@@ -554,7 +550,7 @@ extern SYSTEMCALL short sys_fsys_register_loader(const char * extension, p_file_
  *         file = the record to fill in when it exists
  * Output: 0, or a negative error (file not found, ...)
  */
-extern SYSTEMCALL short sys_fsys_stat(const char * path, p_file_info file);
+extern short sys_fsys_stat(const char * path, p_file_info file);
 
 /***
  *** Memory
@@ -565,7 +561,7 @@ extern SYSTEMCALL short sys_fsys_stat(const char * path, p_file_info file);
  * Input:  none
  * Output: the first byte programs may not use (one above the last byte they may use)
  */
-extern SYSTEMCALL unsigned long sys_mem_get_ramtop();
+extern unsigned long sys_mem_get_ramtop();
 
 /*
  * sys_mem_reserve - take memory from the top of system RAM, for good (for code that stays
@@ -574,7 +570,7 @@ extern SYSTEMCALL unsigned long sys_mem_get_ramtop();
  * Output: the reserved block's first byte (the new top of RAM). Programs can read it but no
  *         longer write it (the MMU, 2.2.0).
  */
-extern SYSTEMCALL unsigned long sys_mem_reserve(unsigned long bytes);
+extern unsigned long sys_mem_reserve(unsigned long bytes);
 
 /*
  * sys_mem_alloc - get a block of SDRAM (2.2.0; whole 4 KB pages)
@@ -583,7 +579,7 @@ extern SYSTEMCALL unsigned long sys_mem_reserve(unsigned long bytes);
  *         the block when the program ends or crashes) and / or MEM_CLEAR (fill with zeroes)
  * Output: the block's address, or 0 if there is no room or the machine has no SDRAM
  */
-extern SYSTEMCALL unsigned long sys_mem_alloc(unsigned long size, unsigned short flags);
+extern unsigned long sys_mem_alloc(unsigned long size, unsigned short flags);
 
 /*
  * sys_mem_free - give a block of SDRAM back (2.2.0)
@@ -591,14 +587,14 @@ extern SYSTEMCALL unsigned long sys_mem_alloc(unsigned long size, unsigned short
  * Output: 0; ERR_NOT_FOUND if no block starts there; ERR_PROTECTED_MEMORY if it is not the
  *         program's (a kept block may be freed by anyone)
  */
-extern SYSTEMCALL short sys_mem_free(unsigned long address);
+extern short sys_mem_free(unsigned long address);
 
 /*
  * sys_mem_info - how much SDRAM there is and how much is free (2.2.0)
  * Input:  info = the record to fill in (t_mem_info, memory.h)
  * Output: 0, or ERR_BAD_ARGUMENT
  */
-extern SYSTEMCALL short sys_mem_info(p_mem_info info);
+extern short sys_mem_info(p_mem_info info);
 
 /***
  *** Miscellaneous
@@ -609,7 +605,7 @@ extern SYSTEMCALL short sys_mem_info(p_mem_info info);
  * Input:  none
  * Output: the count. Good for timeouts, not for exact timing.
  */
-extern SYSTEMCALL long sys_time_jiffies();
+extern long sys_time_jiffies();
 
 /*
  * sys_time_setrtc - set the real-time clock
@@ -618,8 +614,8 @@ extern SYSTEMCALL long sys_time_jiffies();
  * sys_time_setrtc is the name to use (as in the Calypsi SDK); sys_rtc_set_time is the older
  * MCP name for the same call.
  */
-extern SYSTEMCALL void sys_time_setrtc(p_time time);
-extern SYSTEMCALL void sys_rtc_set_time(p_time time);
+extern void sys_time_setrtc(p_time time);
+extern void sys_rtc_set_time(p_time time);
 
 /*
  * sys_time_getrtc - read the real-time clock
@@ -628,22 +624,22 @@ extern SYSTEMCALL void sys_rtc_set_time(p_time time);
  * sys_time_getrtc is the name to use (as in the Calypsi SDK); sys_rtc_get_time is the older
  * MCP name for the same call.
  */
-extern SYSTEMCALL void sys_time_getrtc(p_time time);
-extern SYSTEMCALL void sys_rtc_get_time(p_time time);
+extern void sys_time_getrtc(p_time time);
+extern void sys_rtc_get_time(p_time time);
 
 /*
  * sys_kbd_scancode - the next key event as a scan code
  * Input:  none
  * Output: the scan code, or 0 if there is none
  */
-extern SYSTEMCALL unsigned short sys_kbd_scancode();
+extern unsigned short sys_kbd_scancode();
 
 /*
  * sys_err_message - the text for an error number
  * Input:  err_number = the (negative) error
  * Output: the text
  */
-extern SYSTEMCALL const char * sys_err_message(short err_number);
+extern const char * sys_err_message(short err_number);
 
 /*
  * sys_kbd_layout - set the keyboard's translation tables
@@ -652,7 +648,7 @@ extern SYSTEMCALL const char * sys_err_message(short err_number);
  *         SHIFT), CAPSLOCK-SHIFT, ALT, ALT-SHIFT (ALT with SHIFT or CAPSLOCK, not both)
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_kbd_layout(const char * tables);
+extern short sys_kbd_layout(const char * tables);
 
 /*
  * sys_proc_run - run a program or batch file and wait until it ends (see proc_run)
@@ -660,7 +656,7 @@ extern SYSTEMCALL short sys_kbd_layout(const char * tables);
  *         argc, argv = the arguments
  * Output: 0 when it ran, or a negative error
  */
-extern SYSTEMCALL short sys_proc_run(const char * path, int argc, char * argv[]);
+extern short sys_proc_run(const char * path, int argc, char * argv[]);
 
 /*
  * sys_var_set - set a system variable
@@ -668,14 +664,14 @@ extern SYSTEMCALL short sys_proc_run(const char * path, int argc, char * argv[])
  *         value = its new value (copied)
  * Output: 0, or a negative error
  */
-extern SYSTEMCALL short sys_var_set(const char *name, const char *value);
+extern short sys_var_set(const char *name, const char *value);
 
 /*
  * sys_var_get - read a system variable
  * Input:  name = the variable
  * Output: its value, or 0 if there is no such variable
  */
-extern SYSTEMCALL const char * sys_var_get(const char *name);
+extern const char * sys_var_get(const char *name);
 
 /***
  *** Text screen calls
@@ -689,7 +685,7 @@ extern SYSTEMCALL const char * sys_var_get(const char *name);
  * Input:  screen = the screen
  * Output: a read-only description, or 0 for a screen that does not exist
  */
-extern SYSTEMCALL const p_txt_capabilities sys_txt_get_capabilities(short screen);
+extern const p_txt_capabilities sys_txt_get_capabilities(short screen);
 
 /*
  * sys_txt_set_mode - set a screen's display mode (text, bitmap, sprites, ... combined)
@@ -697,7 +693,7 @@ extern SYSTEMCALL const p_txt_capabilities sys_txt_get_capabilities(short screen
  *         mode = TXT_MODE_xxx flags
  * Output: 0, or non-zero if the screen cannot show that mode
  */
-extern SYSTEMCALL short sys_txt_set_mode(short screen, short mode);
+extern short sys_txt_set_mode(short screen, short mode);
 
 /*
  * sys_txt_set_xy - move the cursor, relative to the current region
@@ -706,7 +702,7 @@ extern SYSTEMCALL short sys_txt_set_mode(short screen, short mode);
  *         scrolls the region until the row is in view)
  * Output: none
  */
-extern SYSTEMCALL void sys_txt_set_xy(short screen, short x, short y);
+extern void sys_txt_set_xy(short screen, short x, short y);
 
 /*
  * sys_txt_get_xy - where the cursor is, relative to the current region
@@ -714,7 +710,7 @@ extern SYSTEMCALL void sys_txt_set_xy(short screen, short x, short y);
  *         position = the record to fill in
  * Output: position filled in
  */
-extern SYSTEMCALL void sys_txt_get_xy(short screen, p_point position);
+extern void sys_txt_get_xy(short screen, p_point position);
 
 /*
  * sys_txt_get_region - the current region (where text is drawn and scrolled)
@@ -722,7 +718,7 @@ extern SYSTEMCALL void sys_txt_get_xy(short screen, p_point position);
  *         region = the record to fill in
  * Output: 0, or non-zero on error
  */
-extern SYSTEMCALL short sys_txt_get_region(short screen, p_rect region);
+extern short sys_txt_get_region(short screen, p_rect region);
 
 /*
  * sys_txt_set_region - limit text output and scrolling to a rectangle
@@ -730,7 +726,7 @@ extern SYSTEMCALL short sys_txt_get_region(short screen, p_rect region);
  *         region = the rectangle; a size of 0 means the whole screen
  * Output: 0, or non-zero if the region does not fit the screen
  */
-extern SYSTEMCALL short sys_txt_set_region(short screen, p_rect region);
+extern short sys_txt_set_region(short screen, p_rect region);
 
 /*
  * sys_txt_set_color - the colours for text printed from now on
@@ -738,7 +734,7 @@ extern SYSTEMCALL short sys_txt_set_region(short screen, p_rect region);
  *         foreground, background = colour numbers (0 - 15)
  * Output: none
  */
-extern SYSTEMCALL void sys_txt_set_color(short screen, unsigned char foreground, unsigned char background);
+extern void sys_txt_set_color(short screen, unsigned char foreground, unsigned char background);
 
 /*
  * sys_txt_get_color - the colours text is printed in now
@@ -746,7 +742,7 @@ extern SYSTEMCALL void sys_txt_set_color(short screen, unsigned char foreground,
  *         foreground, background = where to put the colour numbers
  * Output: both filled in
  */
-extern SYSTEMCALL void sys_txt_get_color(short screen, unsigned char * foreground, unsigned char * background);
+extern void sys_txt_get_color(short screen, unsigned char * foreground, unsigned char * background);
 
 /*
  * sys_txt_set_cursor_visible - show or hide the cursor
@@ -754,7 +750,7 @@ extern SYSTEMCALL void sys_txt_get_color(short screen, unsigned char * foregroun
  *         is_visible = non-zero to show it, 0 to hide it
  * Output: none
  */
-extern SYSTEMCALL void sys_txt_set_cursor_visible(short screen, short is_visible);
+extern void sys_txt_set_cursor_visible(short screen, short is_visible);
 
 /*
  * sys_txt_set_font - load a font into a screen
@@ -763,7 +759,7 @@ extern SYSTEMCALL void sys_txt_set_cursor_visible(short screen, short is_visible
  *         data = the font, one bit per pixel
  * Output: 0, or non-zero on error
  */
-extern SYSTEMCALL short sys_txt_set_font(short screen, short width, short height, unsigned char * data);
+extern short sys_txt_set_font(short screen, short width, short height, unsigned char * data);
 
 /*
  * sys_txt_get_sizes - a screen's size
@@ -772,7 +768,7 @@ extern SYSTEMCALL short sys_txt_set_font(short screen, short width, short height
  *         pixel_size = where to put the size in pixels (may be 0)
  * Output: the records filled in
  */
-extern SYSTEMCALL void sys_txt_get_sizes(short screen, p_extent text_size, p_extent pixel_size);
+extern void sys_txt_get_sizes(short screen, p_extent text_size, p_extent pixel_size);
 
 /*
  * sys_txt_topbar - put a program's text in the USER part (the middle) of a screen's top bar
@@ -782,7 +778,7 @@ extern SYSTEMCALL void sys_txt_get_sizes(short screen, p_extent text_size, p_ext
  * Output: how many characters fit in the USER part (0 if the screen is too narrow for one),
  *         or a negative number for a screen that does not exist
  */
-extern SYSTEMCALL short sys_txt_topbar(short screen, const char * text);
+extern short sys_txt_topbar(short screen, const char * text);
 
 /*
  * sys_txt_set_border - the size of a screen's border
@@ -790,7 +786,7 @@ extern SYSTEMCALL short sys_txt_topbar(short screen, const char * text);
  *         width, height = the size of one side of the border, 0 - 32 pixels each
  * Output: none
  */
-extern SYSTEMCALL void sys_txt_set_border(short screen, short width, short height);
+extern void sys_txt_set_border(short screen, short width, short height);
 
 /*
  * sys_txt_set_border_color - the colour of a screen's border
@@ -798,6 +794,6 @@ extern SYSTEMCALL void sys_txt_set_border(short screen, short width, short heigh
  *         red, green, blue = the colour (0 - 255 each)
  * Output: none
  */
-extern SYSTEMCALL void sys_txt_set_border_color(short screen, unsigned char red, unsigned char green, unsigned char blue);
+extern void sys_txt_set_border_color(short screen, unsigned char red, unsigned char green, unsigned char blue);
 
 #endif

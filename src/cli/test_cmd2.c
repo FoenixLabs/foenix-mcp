@@ -13,6 +13,7 @@
 #include "cli/vge_test.h"
 #include "dev/block.h"
 #include "dev/channel.h"
+#include "dev/console.h"
 #include "dev/fdc.h"
 #include "dev/fsys.h"
 #include "dev/lpt.h"
@@ -57,20 +58,21 @@ typedef struct s_cli_test_feature {
  * feature on, so argv[0] is the feature name. They are listed in cli_test_features at the end.
  */
 
-#if MODEL == MODEL_FOENIX_A2560K
-
 /*
- * kbd_break - has BREAK (CTRL-C) been pressed on the console (channel 0)?
- * Input:  none
- * Output: non-zero when it was
- *
- * Nothing calls it.
+ * test_quit - should a test that loops until a key stop now?
+ * Input:  channel = the console channel the test prints to
+ *         scancode = the last scan code read (0 if none)
+ * Output: non-zero for ESC (pressed, on either keyboard) or BREAK (CTRL-C on the A2560K's
+ *         built-in keyboard, which the console reports; the other keyboards have no BREAK)
  */
-short kbd_break() {
-    /* Channel 0, CON_IOCTRL_BREAK */
-    return sys_chan_ioctrl(0, 5, 0, 0);
+static short test_quit(short channel, unsigned short scancode) {
+    if ((scancode & 0x00ff) == 0x01) {
+        /* The scan code's low byte is the key (bit 7 set when it goes up), the high byte the
+           modifiers: 0x01 is ESC going down */
+        return 1;
+    }
+    return sys_chan_ioctrl(channel, CON_IOCTRL_BREAK, 0, 0);
 }
-#endif
 
 /*
  * netpool_check_fill - does every byte of a block still hold its fill value?
@@ -199,33 +201,28 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * cli_test_ps2 - TEST PS2: show the scan codes of a PS/2 keyboard, until CTRL-C
+ * cli_test_ps2 - TEST PS2: show the scan codes of a PS/2 keyboard, until ESC (or CTRL-C on the
+ * A2560K's built-in keyboard)
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
  * Output: 0
  *
- * NOTE: on the A2560K it only waits for CTRL-C and shows no scan codes; on the other machines
- * the loop never ends.
+ * Reads the PS/2 driver's queue directly, so the codes shown are the PS/2 keyboard's only, also
+ * on the A2560K where the console reads the built-in keyboard. Each code is the MCP scan code
+ * (low byte, bit 7 set when the key goes up) with the modifiers in the high byte.
  */
 short cli_test_ps2(short channel, int argc, const char * argv[]) {
-    const char help[] = "Press keys on a PS/2 keyboard... CTRL-C to quit.\n";
-    unsigned short scancode = 0;
+    unsigned short scancode;
 
-    print(channel, help);
+    print(channel, "Press keys on a PS/2 keyboard... ESC to quit.\n");
 
     do {
+        scancode = kbd_get_scancode();
         if (scancode != 0) {
-            char message[160];
+            char message[40];
             sprintf(message, "Scan code: %04x\n", scancode);
             print(channel, message);
         }
-    } while (
-#if MODEL == MODEL_FOENIX_A2560K
-        // Not totally sure what this is supposed to test. Doesn't seem related to PS/2 anyway.
-        sys_chan_ioctrl(channel, 0x05, 0, 0) == 0
-#else
-        (scancode = kbd_get_scancode()) || 1
-#endif
-    );
+    } while (!test_quit(channel, scancode));
 
     return 0;
 }
@@ -235,8 +232,8 @@ short cli_test_ps2(short channel, int argc, const char * argv[]) {
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
  * Output: 0
  *
- * The A2560U reads the ports directly and stops on ESC; the others read the GABE joystick
- * register in Atari mode and stop on CTRL-C (the message says ESC).
+ * The A2560U reads the ports directly; the others read the GABE joystick register in Atari mode.
+ * Both stop on ESC (or CTRL-C on the A2560K's built-in keyboard).
  */
 short cli_test_joystick(short channel, int argc, const char * argv[]) {
 #if MODEL == MODEL_FOENIX_A2560U
@@ -291,7 +288,6 @@ short cli_test_joystick(short channel, int argc, const char * argv[]) {
     volatile unsigned int * joystick_port = (volatile unsigned int *)0xFEC00500;
     volatile unsigned int * game_ctrl_port = (volatile unsigned int *)0xFEC00504;
     unsigned int joy_state = 0, old_joy_state = 0xffffffff;
-    unsigned short scancode = 0;
 
     sprintf(message, "Plug a joystick into either port 0 or port 1... ESC to quit.\n");
     print(channel, message);
@@ -306,9 +302,7 @@ short cli_test_joystick(short channel, int argc, const char * argv[]) {
             sprintf(message, "Joystick: %08X\n", joy_state);
             print(channel, message);
         }
-
-        scancode = sys_kbd_scancode();
-    } while (sys_chan_ioctrl(channel, 5, 0, 0) == 0);
+    } while (!test_quit(channel, sys_kbd_scancode()));
 #endif
     return 0;
 }
@@ -427,15 +421,7 @@ short memtext_enable_test(short channel, int argc, const char * argv[]) {
     unsigned int * VKYII_LGCY_CFG       = (void *) 0xFEC80000;   // Base Address
     unsigned int * VKYIII_MEMTXT_CTRL   = (void *) 0xFEC98000;   // Base Address For Memtext Control
     unsigned int * VKYIII_MEMTXT_LUT    = (void *) 0xFEC99000;   // Base Address For Memtext Lookup Table
-    unsigned int * VKYIII_MEMTXT_FONT   = (void *) 0xFEC9A000;   // Base Address For Memtext FONT
-    unsigned int * VKYIII_SDMA_CTRL     = (void *) 0xFEC9C000;   // Base Address For SDMA
-
-    unsigned short * Memtext_Chr_Ptr = (void * ) 0x00400000;
-    unsigned short * Memtext_Clr_Ptr = (void * ) 0x0040A000;
-
-    unsigned int x;
     unsigned int y;
-    unsigned int a = 0;
 
     *VKYII_LGCY_CFG = 0x00004003;   // Text Mode Enable but it ids
     VKYIII_MEMTXT_CTRL[0] = 0x00004103;   // Enable Block 8x8 FONT
@@ -444,7 +430,7 @@ short memtext_enable_test(short channel, int argc, const char * argv[]) {
     VKYIII_MEMTXT_CTRL[3] = 0x0040A000;   // Color Starting Address
     VKYIII_MEMTXT_CTRL[4] = 0xFF404040;   // Cursor X:Y
 
-    // Init the LUT wityh grey scale
+    // Init the LUT with grey scale
     for (y = 0; y < 256; y++) {
         VKYIII_MEMTXT_LUT[y] = 0xFF000000 | ( y << 16)  | (y << 8 ) | (y);
     }
@@ -746,15 +732,14 @@ short cli_test_seek(short screen, int argc, const char * argv[]) {
  * Output: 0, or the error
  *
  * DSKCHG prints the disk-change register before and after a recalibrate and a seek. Otherwise
- * the sector (default 0) is read and dumped; with WRITE it is first filled with <data> and
- * written.
+ * the sector (default 0) is read and dumped; with WRITE it is first filled with <data> (default
+ * $AA) and written.
  */
 short cli_test_fdc(short screen, int argc, const char * argv[]) {
     unsigned char buffer[512];
     char message[160];
     unsigned long lba = 0;
     short i;
-    short scancode;
     short n = 0;
     short result;
     short is_write = 0;
@@ -767,9 +752,15 @@ short cli_test_fdc(short screen, int argc, const char * argv[]) {
         } else {
             lba = (unsigned long)cli_eval_number(argv[1]);
             if (argc > 2) {
+                if ((strcmp(argv[2], "WRITE") != 0) && (strcmp(argv[2], "write") != 0)) {
+                    print(screen, "USAGE: TEST FDC DSKCHG | [<lba> [WRITE <data>]]\n");
+                    return -1;
+                }
                 print(screen, "Will attempt to write before reading...\n");
                 is_write = 1;
-                data = (unsigned long)cli_eval_number(argv[3]);
+                if (argc > 3) {
+                    data = (unsigned char)cli_eval_number(argv[3]);
+                }
             }
         }
     }
@@ -794,6 +785,7 @@ short cli_test_fdc(short screen, int argc, const char * argv[]) {
         if (result != 0) {
             sprintf((char *)buffer, "Could not initialize FDC: %s\n", sys_err_message(result));
             print(screen, (char *)buffer);
+            bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_OFF, 0, 0);
             return result;
         }
 
@@ -842,29 +834,15 @@ short cli_test_fdc(short screen, int argc, const char * argv[]) {
  */
 short cli_test_ide(short screen, int argc, const char * argv[]) {
     unsigned char buffer[512];
-    short i;
-    short scancode;
-    short n = 0;
+    short n = bdev_read(BDEV_HDC, 0, buffer, 512);
 
-    for (;;) {
-        n = bdev_read(BDEV_HDC, 0, buffer, 512);
-        if (n <= 0) {
-            err_print(screen, "Unable to read MBR", n);
-            return n;
-        }
-
-        dump_buffer(screen, buffer, 512, 1);
-
-        print(screen, "\n\n");
-
-        return 0;
-
-        scancode = sys_kbd_scancode();
-        if (scancode == 0x01) {
-            break;
-        }
+    if (n <= 0) {
+        err_print(screen, "Unable to read MBR", n);
+        return n;
     }
 
+    dump_buffer(screen, buffer, 512, 1);
+    print(screen, "\n\n");
     return 0;
 }
 
@@ -1350,10 +1328,6 @@ static void lan_arp(unsigned char * f, short op, const unsigned char * tha, cons
     f[20] = 0x00; f[21] = (unsigned char)op;
     for (i = 0; i < 4; i++) { f[28 + i] = my_ip[i]; f[38 + i] = tpa[i]; }
 }
-
-extern short cli_test_dac(short channel, int argc, const char * argv[]);
-extern short cli_test_gdma(short channel, int argc, const char * argv[]);
-extern short cli_test_blit(short channel, int argc, const char * argv[]);
 
 /*
  * cli_test_lannet - TEST LANNET [seconds] [ip] [peer]: the LAN9221 on a real network (see above)
@@ -1849,13 +1823,12 @@ short cmd_test_ansi(short screen, int argc, const char * argv[]) {
  */
 static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
     int i;
-    char c;
+    char c = 'A';
     char *scr;
-    short *swrw;
     char *dst;
 
     if (argc != 2) {
-        printf("Copy size missing!");
+        print(screen, "USAGE: TEST TEXTSCROLL byte | word\n");
         return 0;
     }
 
@@ -1874,6 +1847,9 @@ static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
     }
 #elif MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS
     scr = (char*)ScreenText_A;
+#else
+    print(screen, "TEXTSCROLL: not on this machine\n");
+    return 0;
 #endif
 
     // Fill screen byte by byte
@@ -1883,7 +1859,7 @@ static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
 
     if (strcmp("word", argv[1]) == 0) {
         short *dstw;
-        char w[2];
+        char w[2] = { 'A', 'B' };
 
         // Fill using words
         for (i=0, dstw=(short*)scr; i<full_screen_size/2; i++) {
@@ -1922,7 +1898,7 @@ static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
         }
     }
     else
-        print(screen, "Unrecognized option!");
+        print(screen, "Unrecognized option!\n");
 
     return 0;
 }
@@ -2106,13 +2082,13 @@ short cli_test_sdram(short screen, int argc, const char * argv[]) {
 
 const t_cli_test_feature cli_test_features[] = {
     {"ANSI", "ANSI: test the ANSI escape codes", cmd_test_ansi},
-    {"BACKGROUND", "BACKGROUND <0xaarrggbb>: set the background color to the give RGB color", cli_test_background},
+    {"BACKGROUND", "BACKGROUND <0xaarrggbb>: set the background color to the given RGB color", cli_test_background},
     {"BITMAP", "BITMAP: test the bitmap screen", cli_test_bitmap},
     {"CREATE", "CREATE <path>: test creating a file", cli_test_create},
     {"BLIT", "BLIT [mode] [secs]: GUI blitter test (0 random blits + lists, checked; 4 diag; speed 1-22)", cli_test_blit},
     {"DAC", "DAC [0|2|3] [secs]: DAC player (0 the 19 checks, 2 test tone, 3 scales + chord)", cli_test_dac},
     {"FILECMP", "FILECMP <a> [<b>]: read files (time, KB/s) and compare them", cli_test_filecmp},
-    {"LAN", "LAN [frames] [16|32] [maxlen]: LAN9221 FIFO test in PHY loopback (unplug the cable)", cli_test_lan},
+    {"LAN", "LAN [frames] [16|32] [maxlen]: LAN9221 FIFO test in PHY loopback (the cable may stay in)", cli_test_lan},
     {"LANNET", "LANNET [secs] [ip] [peer]: LAN9221 on the network - link, ARP, answers ping (cable in)", cli_test_lannet},
     {"LANBUS", "LANBUS [count]: LAN9221 bus integrity - BYTE_TEST reads, FIFO_INT write/read-back", cli_test_lanbus},
     {"IDE", "IDE: test reading the MBR of the IDE drive", cli_test_ide},
@@ -2205,8 +2181,7 @@ short cmd_test(short screen, int argc, const char * argv[]) {
            strcmp). */
         for (f = (p_cli_test_feature)cli_test_features; f->handler != 0; f++) {
             if (strcmp(f->name, feature_upcase) == 0) {
-                f->handler(screen, argc - 1, &argv[1]);
-                return 0;
+                return f->handler(screen, argc - 1, &argv[1]);
             }
         }
 

@@ -6,6 +6,7 @@
  */
 
 #ifndef __VARIABLES_H
+#define __VARIABLES_H
 
 /*
  * var_init - start with no variables (at boot)

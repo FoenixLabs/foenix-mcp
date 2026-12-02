@@ -103,7 +103,7 @@ const unsigned short kbd_colors[] = {0x000F, 0x0FF, 0x00F0, 0x0FF0, 0x0F70, 0x0F
  *         min_ticks = the jiffy count at which the wait began
  * Output: none
  */
-void boot_animate_keyboard(unsigned long max_ticks, unsigned long ticks, unsigned long min_ticks) {
+static void boot_animate_keyboard(unsigned long max_ticks, unsigned long ticks, unsigned long min_ticks) {
 #if MODEL == MODEL_FOENIX_A2560K
     const int animation_steps = 7;
     int current_step = (int)(((ticks - min_ticks) * animation_steps) / (max_ticks - min_ticks));
@@ -121,7 +121,7 @@ void boot_animate_keyboard(unsigned long max_ticks, unsigned long ticks, unsigne
  *         device = the block device it came from (the floppy has its code at another place)
  * Output: true or false
  */
-bool is_bootable(unsigned char * sector, short device) {
+static bool is_bootable(unsigned char * sector, short device) {
     switch(device) {
         case BDEV_FDC:
             if ((sector[BOOT_CPUID_VBR_OFF] == CPU_M68000) ||
@@ -156,7 +156,7 @@ bool is_bootable(unsigned char * sector, short device) {
  * Input:  device = the block device the sector came from (where its code starts)
  * Output: none; normally the boot code does not come back
  */
-void boot_sector_run(short device) {
+static void boot_sector_run(short device) {
     FUNC_V_2_V boot_sector = 0;
 
     /* 2.0.29: the sector was read into memory with data writes; empty the instruction cache so the CPU
@@ -185,7 +185,7 @@ void boot_sector_run(short device) {
  * Input:  original = the key's name
  * Output: buffer = the text to show (room for the name and its 0)
  */
-void make_key_name(const char * original, char * buffer) {
+static void make_key_name(const char * original, char * buffer) {
     int x;
     for (x = 0; x < strlen(original); x++) {
         /* A copy: other fonts showed key names inverted (bit 7 set); the 8x16 font has no inverted characters */
@@ -201,7 +201,7 @@ void make_key_name(const char * original, char * buffer) {
  *         data_len = bytes of packed data
  * Output: destination = where the unpacked words go (the bitmap memory)
  */
-void decompress_rle_16bit(const uint8_t *source, uint16_t *destination, int32_t data_len) {
+static void decompress_rle_16bit(const uint8_t *source, uint16_t *destination, int32_t data_len) {
     const uint8_t *src_end = source + data_len;
 
     while (source < src_end) {
@@ -555,7 +555,6 @@ void boot_from_bdev(short device) {
                     break;
             }
         }
-    INFO("REACHED  cli_start_repl(cli_screen, initial_path) <<<<<<<<<<<<<<<<<<<<<");
         // Start up the command shell
         cli_start_repl(cli_screen, initial_path);
     }

@@ -133,7 +133,7 @@ short pata_wait_data_request() {
     }
 }
 
-char g_buffer[512];             /* The IDENTIFY answer */
+static unsigned char g_buffer[512];     /* The IDENTIFY answer */
 
 /*
  * pata_identity - ask the drive who it is (ATA IDENTIFY)
@@ -141,11 +141,7 @@ char g_buffer[512];             /* The IDENTIFY answer */
  * Output: 0, or DEV_TIMEOUT
  */
 short pata_identity(p_drive_info drive_info) {
-    char * buffer = 0;
-    unsigned short *wptr;
-    char * cptr;
     short i;
-    short count;
     TRACE("pata_identity");
 
     *PATA_HEAD = 0xe0;          // Drive 0, lBA enabled, Head 0
@@ -168,7 +164,6 @@ short pata_identity(p_drive_info drive_info) {
 
     TRACE("copying data");
 
-    wptr = (unsigned short *)g_buffer;
     for (i = 0; i < 512; ) {
         unsigned short data = *PATA_DATA_16;
         g_buffer[i++] = data & 0xff;
@@ -177,8 +172,10 @@ short pata_identity(p_drive_info drive_info) {
 
     TRACE("data copied");
 
-    drive_info->flags = g_buffer[1] << 16 | g_buffer[0];
-    drive_info->lba_enabled = g_buffer[99] << 16 | g_buffer[98];
+    /* 2.2.0: words are low byte first; the high byte was shifted by 16 (lost), and the bytes were
+       signed chars */
+    drive_info->flags = g_buffer[1] << 8 | g_buffer[0];
+    drive_info->lba_enabled = g_buffer[99] << 8 | g_buffer[98];
     drive_info->l.lbaw.lba_default_lo = g_buffer[121] << 8 | g_buffer[120];
     drive_info->l.lbaw.lba_default_hi = g_buffer[123] << 8 | g_buffer[122];
 
@@ -343,61 +340,6 @@ short pata_read(long lba, unsigned char * buffer, short size) {
     return i;
 }
 
-/*
- * pata_flush_cache - make the drive write its own cache to the disk (ATA FLUSH CACHE). Not used
- * at the moment: pata_flush does nothing.
- * Input:  none
- * Output: 0, DEV_TIMEOUT, or -1 (the drive reported a fault or an error)
- */
-short pata_flush_cache() {
-    long target_ticks;
-    short i;
-    unsigned short *wptr;
-    unsigned char status;
-    TRACE("pata_write");
-
-    if (pata_wait_ready_not_busy()) {
-        return DEV_TIMEOUT;
-    }
-
-    *PATA_HEAD = 0xe0;                          // Drive 0
-
-    if (pata_wait_ready_not_busy()) {
-        return DEV_TIMEOUT;
-    }
-
-    *PATA_SECT_SRT = 0;
-    *PATA_CLDR_LO = 0;
-    *PATA_CLDR_HI = 0;
-
-    if (pata_wait_ready_not_busy()) {
-        return DEV_TIMEOUT;
-    }
-
-    *PATA_CMD_STAT = 0xE7;                          /* ATA FLUSH CACHE */
-
-    /* A flush can take a while: give the drive 1/6 s before polling */
-    target_ticks = rtc_get_jiffies() + PATA_WAIT_JF;
-    while (target_ticks > rtc_get_jiffies()) ;
-
-    if (pata_wait_ready_not_busy()) {
-        return DEV_TIMEOUT;
-    }
-
-    status = *PATA_CMD_STAT;
-    if ((status & PATA_STAT_DF) != 0){
-        logmsg(LOG_ERROR, "pata_flush_cache: device fault");
-        return -1;
-    }
-
-    if ((status & PATA_STAT_ERR) != 0) {
-        logmsg(LOG_ERROR, "pata_flush_cache: error");
-        return -1;
-    }
-
-    return 0;
-}
-
 short pata_write(long lba, const unsigned char * buffer, short size) {
     long target_ticks;
     short i;
@@ -553,7 +495,7 @@ short pata_install() {
     TRACE("pata_install");
 
     g_pata_error = 0;
-    g_pata_status = PATA_STAT_NOINIT;
+    g_pata_status = PATA_STAT_NOINIT;   /* pata_init (FatFS calls it on first use) finds the drive */
 
         bdev.number = BDEV_HDC;
         bdev.name = "HDD";
@@ -563,8 +505,6 @@ short pata_install() {
         bdev.status = pata_status;
         bdev.flush = pata_flush;
         bdev.ioctrl = pata_ioctrl;
-
-        g_pata_status = PATA_STAT_PRESENT & PATA_STAT_NOINIT;
 
         return bdev_register(&bdev);
 }

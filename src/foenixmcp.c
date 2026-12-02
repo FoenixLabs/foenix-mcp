@@ -116,11 +116,9 @@ int main(int argc, char * argv[]) {
 #if MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_A2560K
     // Make sure the command path is set to the default before we get started
     cli_command_set("");
-    INFO("Calling boot_screen() <<<<<<<<<<<<<<<<<<<<<");
     // Display the splash screen and wait for user input
     short boot_dev = boot_screen();
-    INFO("RETURNED from boot_screen() <<<<<<<<<<<<<<<<<<<<<");
-TRACE1("Booting from device %d",boot_dev);
+    TRACE1("Booting from device %d", boot_dev);
     // Start the boot process
     boot_from_bdev(boot_dev);
 
