@@ -29,7 +29,8 @@ extern short chan_in_use(void);
 
 /* The fixed channel device numbers */
 #define CDEV_CONSOLE 0      /* The console on the main screen */
-#define CDEV_EVID 1         /* The console on the second screen (named after the C256's EVID card) */
+#define CDEV_CONSOLE_2 1    /* The console on the second screen (2.2.0) */
+#define CDEV_EVID 1         /* CDEV_CONSOLE_2's old name (after the C256's EVID card), kept for old code */
 #define CDEV_COM1 2
 #define CDEV_COM2 3
 #define CDEV_LPT 4

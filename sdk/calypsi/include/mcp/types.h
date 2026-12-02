@@ -78,7 +78,8 @@ typedef short (*FUNC_LB_2_S)(long, short);
 
 /* Channel device numbers (for sys_chan_open) */
 #define CDEV_CONSOLE        0
-#define CDEV_EVID           1
+#define CDEV_CONSOLE_2      1       /* The console on the second screen (2.2.0 name) */
+#define CDEV_EVID           1       /* The old name of CDEV_CONSOLE_2 */
 #define CDEV_COM1           2
 #define CDEV_COM2           3
 #define CDEV_LPT            4
@@ -128,6 +129,23 @@ typedef struct s_dev_chan {
     FUNC_CLS_2_S seek;
     FUNC_CSBS_2_S ioctrl;
 } t_dev_chan, *p_dev_chan;
+
+/*=========================================
+ * Keyboard (src/include/constants.h)
+ *========================================*/
+
+/*
+ * sys_kbd_scancode gives the key in the low byte (bit 7 set when the key goes up) and these flags
+ * in the high byte. MCP 2.2.0 and later: the same bits for the A2560K's keyboard and a PS/2 one.
+ */
+#define KBD_LOCK_SCROLL     0x01    /* Scroll Lock is on */
+#define KBD_LOCK_NUM        0x02    /* Num Lock is on */
+#define KBD_LOCK_CAPS       0x04    /* Caps Lock is on */
+#define KBD_MOD_SHIFT       0x08    /* A Shift key is down */
+#define KBD_MOD_ALT         0x10    /* An Alt key is down */
+#define KBD_MOD_CTRL        0x20    /* A Ctrl key is down */
+#define KBD_MOD_OS          0x40    /* A Foenix (OS) key is down */
+#define KBD_MOD_MENU        0x80    /* The Menu key is down */
 
 /*=========================================
  * Block devices (src/dev/block.h)

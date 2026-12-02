@@ -9,6 +9,7 @@
 #include <string.h>
 #include "errors.h"
 #include "sys_general.h"
+#include "constants.h"
 #include "log_level.h"
 #include "log.h"
 #include "types.h"
@@ -24,19 +25,6 @@
 #define PS2_TIMEOUT_JF          10          /* Timeout in jiffies: 1/60 second units */
 #define PS2_RESEND_MAX          50          /* Number of times we'll repeat a command on receiving a 0xFE reply */
 #define KBD_XLATE_TABLE_SIZE    128*8       /* Number of characters in the keyboard layout tables */
-
-/*
- * Modifier bit flags
- */
-
-#define KBD_LOCK_SCROLL     0x01
-#define KBD_LOCK_NUM        0x02
-#define KBD_LOCK_CAPS       0x04
-#define KBD_MOD_SHIFT       0x08
-#define KBD_MOD_CTRL        0x10
-#define KBD_MOD_ALT         0x20
-#define KBD_MOD_OS          0x40
-#define KBD_MOD_MENU        0x80
 
 /*
  * Special scan codes

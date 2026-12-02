@@ -6,6 +6,7 @@
 
 #include <ctype.h>
 #include "sys_general.h"
+#include "constants.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
 
@@ -23,17 +24,6 @@
 #define KBD_A2560K_EMPTY        0x8000                                  /* Status flag that will be set if the keyboard buffer is empty */
 #define KBD_A2560K_FULL         0x4000                                  /* Status flag that will be set if the keyboard buffer is full */
 
-/* Modifier flags (the high byte of a queued scan code). Note: ALT and CTRL are the other way
- * round than in ps2.c. */
-
-#define KBD_LOCK_SCROLL     0x01
-#define KBD_LOCK_NUM        0x02
-#define KBD_LOCK_CAPS       0x04
-#define KBD_MOD_SHIFT       0x08
-#define KBD_MOD_ALT         0x10
-#define KBD_MOD_CTRL        0x20
-#define KBD_MOD_OS          0x40
-#define KBD_MOD_MENU        0x80
 
 #define KBD_STAT_BREAK      0x80        /* BREAK has been pressed recently */
 

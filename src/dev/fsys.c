@@ -770,20 +770,32 @@ short fsys_setlabel(short drive, const char * label) {
     }
 }
 
-unsigned char workspace[FF_MAX_SS * 4];
+static unsigned char workspace[FF_MAX_SS * 4];  /* f_mkfs's work area */
 
-short fsys_mkfs(short drive, char * label) {
+short fsys_mkfs(short drive, const char * label) {
+    /* 2.2.0: a floppy gets the layout a PC gives a 1.44 MB disk: no partition table (FM_SFD),
+     * FAT12, two FATs, 224 entries in the root folder, one sector per cluster. Other drives get
+     * FatFS's choice (a partition table, FAT16 or FAT32 by size). */
+    static const MKFS_PARM floppy = { FM_FAT | FM_SFD, 2, 0, 224, 512 };
     char buffer[160];
     FRESULT fres;
 
+    if (drive == BDEV_FDC) {
+        sys_bdev_ioctrl(BDEV_FDC, FDC_CTRL_CHECK_CHANGE, 0, 0);
+    }
+
     sprintf(buffer, "%d:", drive);
-    fres = f_mkfs(buffer, 0, workspace, FF_MAX_SS * 4);
+    fres = f_mkfs(buffer, (drive == BDEV_FDC) ? &floppy : 0, workspace, sizeof(workspace));
     if (fres != FR_OK) {
         log_num(LOG_ERROR, "fsys_mkfs: ", fres);
         return fatfs_to_foenix(fres);
-    } else {
-        return 0;
     }
+
+    /* 2.2.0: the label was ignored */
+    if ((label != 0) && (label[0] != 0)) {
+        return fsys_setlabel(drive, label);
+    }
+    return 0;
 }
 
 

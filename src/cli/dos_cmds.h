@@ -75,8 +75,7 @@ extern short cmd_diskfill(short screen, int argc, const char * argv[]);
 /* cmd_label - LABEL <drive #> <label>: set a drive's label */
 extern short cmd_label(short screen, int argc, const char * argv[]);
 
-/* cmd_format - FORMAT <drive #>: format a drive (FAT). Not in the command table: there is no
- * FORMAT command. */
+/* cmd_format - FORMAT /sd | /fd | /hd [label]: put a new FAT file system on a drive (asks YES) */
 extern short cmd_format(short screen, int argc, const char * argv[]);
 
 /*

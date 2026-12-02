@@ -133,12 +133,12 @@ extern short fsys_getlabel(char * path, char * label);
 extern short fsys_setlabel(short drive, const char * label);
 
 /*
- * fsys_mkfs - format a drive (FORMAT)
+ * fsys_mkfs - put a new, empty FAT file system on a drive (FORMAT). Everything on it is lost.
  * Input:  drive = the drive (BDEV_xxx)
- *         label = the label to give it
+ *         label = the label to give it ("" or 0 for none)
  * Output: 0, or a negative error
  */
-extern short fsys_mkfs(short drive, char * label);
+extern short fsys_mkfs(short drive, const char * label);
 
 /*
  * fsys_mkdir - make a folder (sys_fsys_mkdir)

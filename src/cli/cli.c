@@ -173,6 +173,7 @@ const t_cli_command g_cli_commands[] = {
     { "DUMP", "DUMP <addr> [<count>] : print a memory dump", mem_cmd_dump},
     { "ECHO", "ECHO <text> : print the text (e.g. a message from mcp.init)", cmd_echo },
     { "FPU", "FPU [TEST] : the Floating Math Block at $FEC04000 (K25 FPGA build 1109+)", cmd_fpu },
+    { "FORMAT", "FORMAT /sd | /fd | /hd [label] : put a new, empty file system on a drive (asks YES first)", cmd_format },
     { "GETJIFFIES", "GETJIFFIES : print the number of jiffies since bootup", cmd_getjiffies },
     { "GETTICKS", "GETTICKS : print number of ticks since reset", cmd_get_ticks },
     { "LABEL", "LABEL <drive#> <label> : set the label of a drive", cmd_label },
@@ -800,18 +801,20 @@ short cli_translate_numeric(short modifiers, short code) {
         // Function keys 1 - 5
         key_code |= CLI_FLAG_FUNC | (code - 10);
 
-    } else if ((code >= 17) && (code < 21)) {   //21 is taken for the PS2 - CTX Switch
-        // Function keys 6 - 10
+    } else if ((code >= 17) && (code <= 19)) {
+        // Function keys 6 - 8
         key_code |= CLI_FLAG_FUNC | (code - 11);
 
-    } else if (code == 30)  {
-        // MONITOR key
+    /* 2.2.0: a PS/2 keyboard has no MONITOR, CTX SWITCH and MENU/HELP keys, so at the command
+     * line its F9, F10 and F11 (20, 21 and 23) act as those keys. Programs still get F9 - F11. */
+    } else if ((code == 30) || (code == 20)) {
+        // MONITOR key (PS/2: F9)
         key_code |= CLI_KEY_MONITOR;
-    } else if (code == 31) {    /* the A2560K keyboard's CTX key (F10 of a PS/2 keyboard, 21, no longer counts) */
-        // CTX SWITCH key
+    } else if ((code == 31) || (code == 21)) {
+        // CTX SWITCH key (PS/2: F10)
         key_code |= CLI_KEY_CTX;
-    } else if (code == 32 ) {   /* the A2560K keyboard's HELP key (F11 of a PS/2 keyboard, 23, no longer counts) */
-        // MENU HELP key
+    } else if ((code == 32) || (code == 23)) {
+        // MENU HELP key (PS/2: F11)
         key_code |= CLI_KEY_HELP;
 
     } else if (code == 3) {
@@ -950,9 +953,7 @@ char line[256];
 
 /* cmd_credits - the CREDITS command */
 short cmd_credits(short channel, int argc, const char * argv[]) {
-    short scan_code = 0;
-
-    print(channel, "\x1b[2J\x1b[1;2H");
+    print(channel, "\x1b[2J\x1b[2;1H");
     print_banner(channel, cli_sys_info.model);
 
     print(channel, "\n");
@@ -966,32 +967,49 @@ short cmd_credits(short channel, int argc, const char * argv[]) {
     print_box(channel, "{-------------------------------------------------------------------}\n");
     print_box(channel, "| Foenix/MCP - A simple OS for Foenix Retro Systems computers       |\n");
     print_box(channel, ">---------------!---------------------------------------------------<\n");
+    /* 2.2.0: brought up to date (hardware, maintainer, network, the code and fonts included,
+     * compilers, source) */
     print_box(channel, line);
     print_box(channel, ">---------------#---------------------------------------------------<\n");
     print_box(channel, "| License       | BSD-3-Clause                                      |\n");
     print_box(channel, ">---------------#---------------------------------------------------<\n");
-    print_box(channel, "| Creators      | Foenix Retro Systems - Stefany Allaire            |\n");
-    print_box(channel, "|               >---------------------------------------------------<\n");
-    print_box(channel, "|               | Foenix/MCP - Peter Weingartner                    |\n");
+    print_box(channel, "| Hardware      | Foenix Retro Systems - Stefany Allaire            |\n");
     print_box(channel, ">---------------#---------------------------------------------------<\n");
-    print_box(channel, "| License       | BSD-3-Clause                                      |\n");
+    print_box(channel, "| Creator       | Foenix/MCP - Peter Weingartner                    |\n");
     print_box(channel, ">---------------#---------------------------------------------------<\n");
-    print_box(channel, "| Creators      | Foenix Retro Systems - Stefany Allaire            |\n");
-    print_box(channel, "|               >---------------------------------------------------<\n");
-    print_box(channel, "|               | Foenix/MCP - Peter Weingartner                    |\n");
+    print_box(channel, "| Maintainer    | Ren\x82 Kint (since MCP 2.0.28)                      |\n");
     print_box(channel, ">---------------#---------------------------------------------------<\n");
     print_box(channel, "| Contributors  | H\x86kan Th\x94rngren, Jesus Garcia, Vincent B.         |\n");
     print_box(channel, ">---------------#---------------------------------------------------<\n");
+    print_box(channel, "| Network       | FELINC (TCP/IP, DHCP, DNS, TFTP) - Ren\x82 Kint      |\n");
+    print_box(channel, ">---------------#---------------------------------------------------<\n");
     print_box(channel, "| Included Code | FatFS - http://elm-chan.org/fsw/ff/00index_e.html |\n");
+    print_box(channel, "|               >---------------------------------------------------<\n");
+    print_box(channel, "|               | SD card driver - based on ChaN's MMC/SD code      |\n");
+    print_box(channel, ">---------------#---------------------------------------------------<\n");
+    print_box(channel, "| Fonts         | IBM Model 3 8x16 (Bm437), MSX CP437 8x8           |\n");
+    print_box(channel, ">---------------#---------------------------------------------------<\n");
+    print_box(channel, "| Compilers     | Calypsi (default), VBCC                           |\n");
+    print_box(channel, ">---------------#---------------------------------------------------<\n");
+    print_box(channel, "| Source        | https://github.com/FoenixLabs/foenix-mcp          |\n");
     print_box(channel, "[---------------@---------------------------------------------------]\n");
 
     print(channel, "\n\x1b[1mMake the machine yours!\x1b[0m\n");
 
     print(channel, "\n\x1b[91m//END-OF-LINE\n\x1b[37m");
 
-    do {
-        scan_code = sys_kbd_scancode();
-    } while (scan_code != 0x01);
+    /* 2.2.0: any key goes back to the command line. It waited for a scan code of exactly $01,
+     * ESC without a modifier or lock in the high byte, and said nothing: with Caps Lock or Num
+     * Lock on (or any other key) the machine seemed to hang. The key is read from the console,
+     * and the rest of a key's ESC sequence is thrown away, so nothing ends up on the command line. */
+    print(channel, "\nPress a key to go back.\n");
+    sys_chan_read_b(channel);
+    while (sys_chan_status(channel) & CDEV_STAT_READABLE) {
+        sys_chan_read_b(channel);
+    }
+    while (sys_kbd_scancode() != 0) {
+        /* Empty the scan code queue too: the keys pressed here are not for a later program */
+    }
 
     print(channel,"\x1b[2J\x1b[H");
     return 0;
@@ -1565,9 +1583,13 @@ void cli_draw_window(short channel, const char * status, short is_active) {
     topbar_set_app(dev, status, 0);
     topbar_draw(dev, is_active);
 
-    // Set cursor visibility based on if the screen is active
-    for (i = 0; i < cli_sys_info.screens; i++) {
-        sys_chan_ioctrl(i, i == channel ? CON_IOCTRL_CURS_ON : CON_IOCTRL_CURS_OFF, 0, 0);
+    // Set cursor visibility based on if the screen is active.
+    // 2.2.0: only when drawing the active screen. Drawing the other one turned the cursor of the
+    // active screen off (SET FONT on the other screen left no cursor).
+    if (is_active) {
+        for (i = 0; i < cli_sys_info.screens; i++) {
+            sys_chan_ioctrl(i, i == channel ? CON_IOCTRL_CURS_ON : CON_IOCTRL_CURS_OFF, 0, 0);
+        }
     }
 }
 
@@ -1611,7 +1633,7 @@ void cli_setup_screen(short channel, const char * path, short is_active) {
     // Draw the window
     cli_draw_window(channel, path, is_active);
 
-    print(channel, "\x1b[2J\x1b[1;2H");
+    print(channel, "\x1b[2J\x1b[2;1H");
     print_banner(channel, cli_sys_info.model);
 
 
@@ -1646,7 +1668,7 @@ short cli_repl(short channel) {
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
                 if (g_channels_swapped) {
                     // If channel has changed, deactivate old channel
-                    cli_draw_window(CDEV_EVID, cwd_buffer, 0);
+                    cli_draw_window(CDEV_CONSOLE_2, cwd_buffer, 0);
                     old_channel = g_current_channel;
                     g_channels_swapped = 0;
                 }

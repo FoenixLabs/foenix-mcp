@@ -1731,13 +1731,17 @@ short cmd_test_print(short screen, int argc, const char * argv[]) {
 short cmd_test_ansi(short screen, int argc, const char * argv[]) {
     t_rect old_region, region;
     char buffer[255];
+    unsigned char old_foreground, old_background;
+
+    /* 2.2.0: the test changes the colours; they are put back at the end */
+    txt_get_color(screen, &old_foreground, &old_background);
 
     // Clear the screen and home the cursor
     print(screen, "\x1b[2J\x1b[H0_________1_________2_________3_________\n");
     print(screen, "0123456789012345678901234567890123456789\n");
 
     // Test some positioning
-    print(screen, "\x1b[21;3H20\x1b[50;1H\x1b[31m\x03\x1b[B\x1b[30m\x05\x1b[3D\x06\x1b[1B\x1b[31m\x04\n");
+    print(screen, "\x1b[3;21H20\x1b[1;50H\x1b[31m\x03\x1b[B\x1b[30m\x05\x1b[3D\x06\x1b[1B\x1b[31m\x04\n");
 
     // Test color bars
     for (int i = 0; i < 8; i++) {
@@ -1761,13 +1765,13 @@ short cmd_test_ansi(short screen, int argc, const char * argv[]) {
         print(screen, buffer);
     }
 
-    print(screen, "\x1b[1;13H0123456789ABCDEF\x1b[6;13H\x1b[2@^^\x1b[20;13H<--2 characters inserted");
-    print(screen, "\x1b[1;14H0123456789ABCDEF\x1b[6;14H\x1b[2P\x1b[20;14H<--2 characters deleted");
-    print(screen, "\x1b[1;15H0123456789ABCDEF\x1b[8;15H\x1b[0K\x1b[20;15H<--2nd half of line deleted");
-    print(screen, "\x1b[1;16H0123456789ABCDEF\x1b[8;16H\x1b[1K\x1b[20;16H<--1st half of line deleted");
-    print(screen, "\x1b[1;17H0123456789ABCDEF\x1b[8;17H\x1b[2K\x1b[20;17H<-- Whole line deleted...\n");
+    print(screen, "\x1b[13;1H0123456789ABCDEF\x1b[13;6H\x1b[2@^^\x1b[13;20H<--2 characters inserted");
+    print(screen, "\x1b[14;1H0123456789ABCDEF\x1b[14;6H\x1b[2P\x1b[14;20H<--2 characters deleted");
+    print(screen, "\x1b[15;1H0123456789ABCDEF\x1b[15;8H\x1b[0K\x1b[15;20H<--2nd half of line deleted");
+    print(screen, "\x1b[16;1H0123456789ABCDEF\x1b[16;8H\x1b[1K\x1b[16;20H<--1st half of line deleted");
+    print(screen, "\x1b[17;1H0123456789ABCDEF\x1b[17;8H\x1b[2K\x1b[17;20H<-- Whole line deleted...\n");
 
-    print(screen, "\x1b[1;20HDelete 2nd Half\x1b[22;20HDelete 1st Half\x1b[43;20HDelete All");
+    print(screen, "\x1b[20;1HDelete 2nd Half\x1b[20;22HDelete 1st Half\x1b[20;43HDelete All");
 
     txt_get_region(screen, &old_region);
 
@@ -1782,7 +1786,7 @@ short cmd_test_ansi(short screen, int argc, const char * argv[]) {
     region.size.width = 18;
     region.size.height = 8;
     txt_set_region(screen, &region);
-    print(screen, "\x1b[10;4H\x1b[0J");
+    print(screen, "\x1b[4;10H\x1b[0J");
 
     region.origin.x = 21;
     region.origin.y = 20;
@@ -1795,7 +1799,7 @@ short cmd_test_ansi(short screen, int argc, const char * argv[]) {
     region.size.width = 18;
     region.size.height = 8;
     txt_set_region(screen, &region);
-    print(screen, "\x1b[10;4H\x1b[1J");
+    print(screen, "\x1b[4;10H\x1b[1J");
 
     region.origin.x = 42;
     region.origin.y = 20;
@@ -1808,10 +1812,12 @@ short cmd_test_ansi(short screen, int argc, const char * argv[]) {
     region.size.width = 18;
     region.size.height = 8;
     txt_set_region(screen, &region);
-    print(screen, "\x1b[1;4H\x1b[2J");
+    print(screen, "\x1b[4;1H\x1b[2J");
 
     txt_set_region(screen, &old_region);
-    print(screen, "\x1b[1;35H\x1b[0;44;37mDone!\n");
+    print(screen, "\x1b[35;1H\x1b[0;44;37mDone!");
+    txt_set_color(screen, old_foreground, old_background);
+    print(screen, "\n");
 
     return 0;
 }

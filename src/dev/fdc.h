@@ -25,9 +25,15 @@
 #define FDC_STAT_PROTECTED      0x04        /* FD is write-protected */
 #define FDC_STAT_MOTOR_ON       0x08        /* FDC spindle motor is on */
 
-#define FDC_CTRL_MOTOR_ON       0x0001      /* fdc_ioctrl: start the motor */
-#define FDC_CTRL_MOTOR_OFF      0x0002      /* fdc_ioctrl: stop the motor */
-#define FDC_CTRL_CHECK_CHANGE   0x0003      /* fdc_ioctrl: was the disk changed? (1 = yes) */
+/* fdc_ioctrl's commands. 1 - 3 are FatFS's own (dev/sdc.h, the same as PATA_GET_xxx): FORMAT
+ * (f_mkfs) asks the drive's size with them. 2.2.0: the floppy's own commands moved to $10 - $12;
+ * at 1 - 3 they made FatFS's GET_SECTOR_COUNT start the motor and leave the size unset. */
+#define FDC_GET_SECTOR_COUNT    0x0001      /* fdc_ioctrl: buffer = a long, the number of sectors */
+#define FDC_GET_SECTOR_SIZE     0x0002      /* fdc_ioctrl: buffer = an unsigned short, always 512 */
+#define FDC_GET_BLOCK_SIZE      0x0003      /* fdc_ioctrl: buffer = a long, the erase block: 1 */
+#define FDC_CTRL_MOTOR_ON       0x0010      /* fdc_ioctrl: start the motor */
+#define FDC_CTRL_MOTOR_OFF      0x0011      /* fdc_ioctrl: stop the motor */
+#define FDC_CTRL_CHECK_CHANGE   0x0012      /* fdc_ioctrl: was the disk changed? (1 = yes) */
 
 /* One command to the controller: its parameter bytes, the data to move and the result bytes */
 typedef struct s_fdc_trans {
@@ -104,9 +110,9 @@ extern short fdc_error();
 extern short fdc_flush();
 
 /*
- * fdc_ioctrl - the driver's commands (bdev_ioctrl): FDC_CTRL_xxx
- * Input:  command = FDC_CTRL_xxx
- *         buffer, size = not used
+ * fdc_ioctrl - the driver's commands (bdev_ioctrl): FDC_GET_xxx and FDC_CTRL_xxx
+ * Input:  command = FDC_GET_xxx or FDC_CTRL_xxx
+ *         buffer = where FDC_GET_xxx puts its answer (not used by FDC_CTRL_xxx); size = not used
  * Output: 0, or a negative error; FDC_CTRL_CHECK_CHANGE: 1 if the disk was changed
  */
 extern short fdc_ioctrl(short command, unsigned char * buffer, short size);

@@ -106,6 +106,33 @@ almost black (0x202020) on the A2560K: a test meant for the A2560X only was
 always true. It is now the dark grey 0x555555. The 8-pixel purple border stays
 as it was, so programs keep the same screen size.
 
+**Console escape codes follow ANSI.** `ESC[row;columnH` now takes the row
+first, as ANSI terminals do (it took the column first). Without a number,
+`ESC[@` inserts one space (was two), and `ESC[J` and `ESC[K` erase from the
+cursor to the end (they erased everything). A program that sends `ESC[x;yH`
+with the column first, or relies on the old defaults, must be changed.
+
+**The same modifier bits for both keyboards.** In the high byte of a scan code
+from `sys_kbd_scancode`, a PS/2 keyboard had Ctrl and Alt the other way round
+from the A2560K's own keyboard. Both now give Shift $08, Alt $10, Ctrl $20,
+Foenix $40 (`KBD_MOD_xxx` in the SDK's `types.h`).
+
+**PS/2 F9, F10 and F11** act at the command line as the A2560K keys a PS/2
+keyboard lacks: MONITOR, CTX SWITCH (swap the screens) and MENU/HELP.
+Programs still get them as F9 - F11.
+
+**New commands.** `FORMAT /sd | /fd | /hd [label]` puts a new, empty file
+system on a drive; it shows the drive and its size and asks you to type YES
+first. `SET VOLUME 0-255` (and `GET VOLUME`) sets the sound's master volume.
+
+**SET FONT** reads the file into the MCP's own buffer (it was loaded into
+program memory) and takes only 2048-byte (8x8) and 4096-byte (8x16) fonts, and
+only a size the screen can show: on the A2560K, screen 0 shows 8x16 only and
+screen 1 both (an 8x8 font used to garble screen 0). `SET HELP` says which.
+
+**The second screen's console** is now called `CDEV_CONSOLE_2`; the old name
+`CDEV_EVID` still works.
+
 Released together with lvboot 1.5, which has the same SD and IDE fixes (see
 [lvboot/README.md](lvboot/README.md)).
 

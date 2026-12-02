@@ -1089,6 +1089,18 @@ short fdc_flush() {
 
 short fdc_ioctrl(short command, unsigned char * buffer, short size) {
     switch (command) {
+        case FDC_GET_SECTOR_COUNT:
+            *((long *)buffer) = (long)fdc_cylinders * fdc_heads_per_cylinder * fdc_sectors_per_track;
+            return 0;
+
+        case FDC_GET_SECTOR_SIZE:
+            *((unsigned short *)buffer) = (unsigned short)fdc_bytes_per_sector;
+            return 0;
+
+        case FDC_GET_BLOCK_SIZE:
+            *((long *)buffer) = 1;
+            return 0;
+
         case FDC_CTRL_MOTOR_ON:
             return fdc_motor_on();
 
