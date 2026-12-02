@@ -1,6 +1,9 @@
 
 /**
- * Definitions of major constants
+ * @file constants.h
+ *
+ * Constants the whole MCP shares: the sector size and path length, character codes, and the
+ * modes for opening a file (FSYS_xxx, the same bits as FatFS's FA_xxx).
  */
 
 #ifndef __CONSTANTS_H
@@ -18,7 +21,7 @@
  */
 
 #define CHAR_ESC    '\x1B'  /* Escape character */
-#define CHAR_TAB    '\t'    /* Vertical tab */
+#define CHAR_TAB    '\t'    /* Tab */
 #define CHAR_CR     '\x0D'  /* Carriage return */
 #define CHAR_NL     '\x0A'  /* Linefeed */
 #define CHAR_BS     '\b'    /* Backspace */

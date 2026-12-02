@@ -1,3 +1,9 @@
+/**
+ * @file timers.c
+ *
+ * The jiffy count: see timers.h.
+ */
+
 #include "interrupt.h"
 #include "timers.h"
 #include "gabe_reg.h"
@@ -6,17 +12,15 @@
 long jiffy_count;
 
 /*
- * Interrupt handler for the Channel A SOF interrupt... just counts jiffies
- *
- * NOTE: in time, this should be handled by the RTC or another timer.
+ * sof_a_handler - count a jiffy at each start of frame of channel A. Not registered: the jiffies
+ * come from timer 3 now (timers_jiffies).
+ * Input:  none
+ * Output: none
  */
 void sof_a_handler() {
     jiffy_count++;
 }
 
-/*
- * Initialize the timers and their interrupts
- */
 void timers_init() {
     jiffy_count = 0;
 
@@ -34,9 +38,6 @@ void timers_init() {
     *TIMER_TCR1 = TCR_ENABLE_3 | TCR_CNTUP_3;
 }
 
-/*
- * Return the number of jiffies (1/60 of a second) since last reset time
- */
 long timers_jiffies() {
     return *TIMER_VALUE_3;
 }

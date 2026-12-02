@@ -1,5 +1,7 @@
-/*
- * Definitions for the OPN2
+/**
+ * @file opn2.h
+ *
+ * The registers of the OPN2 (YM2612).
  */
 
 #ifndef __OPN2_H

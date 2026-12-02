@@ -1,5 +1,8 @@
-/*
- * Definitions of types used by the kernel
+/**
+ * @file types.h
+ *
+ * The small types the whole MCP shares: points, extents and rectangles of the text screens,
+ * and the function pointer types of the device drivers (FUNC_<inputs>_2_<result>).
  */
 
 #ifndef __TYPES_H

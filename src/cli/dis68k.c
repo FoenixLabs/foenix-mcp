@@ -1,11 +1,16 @@
-/*  DIS68K by wrm
-    Submitted to public domain 10/08/93 (V1.2)
-    Current version 1.22, adds "raw" disasm output, ie ready to re-assemble
-
-    1999-11-04: Add 68030 instructions,
-                Add labels.
-    2019-03-10: Remove conio dependency, fix modern C build errors.
-    onward:     see Git history. */
+/**
+ * @file dis68k.c
+ *
+ * The 68000 disassembler behind DASM: see dis68k.h. It reads the instructions straight from
+ * memory (the original read stdin).
+ *
+ *  DIS68K by wrm
+ *  Submitted to public domain 10/08/93 (V1.2)
+ *  Current version 1.22, adds "raw" disasm output, ie ready to re-assemble
+ *  1999-11-04: Add 68030 instructions, Add labels.
+ *  2019-03-10: Remove conio dependency, fix modern C build errors.
+ *  onward:     see Git history.
+ */
 
 
 #include "dis68k.h"
@@ -89,12 +94,11 @@ static const char size_arr[3] = {'B','W','L'};
 
 static char line_buf[160];
 
-
-/*!
-    Gets and echoes the next byte from stdin and increments the global @c address;
-    if stdin is exhausted, prints an error and causes the program to exit with
-    code EXIT_FAILURE.
-*/
+/*
+ * getbyte - the byte at the disassembly address, which then moves on one byte
+ * Input:  none (the address is the global address)
+ * Output: the byte
+ */
 static unsigned int getbyte() {
     uint8_t * ptr =  (uint8_t *) address;
     const int byte = *ptr;
@@ -102,23 +106,25 @@ static unsigned int getbyte() {
     return byte;
 }
 
-/*!
-    Gets and echoes the next word from stdin and increments the global @c address twice;
-    if stdin is exhausted, prints an error and causes the program to exit with
-    code EXIT_FAILURE.
-*/
+/*
+ * getword - the big-endian word at the disassembly address, which then moves on two bytes
+ * Input:  none
+ * Output: the word
+ */
 static int getword() {
     int word = getbyte() << 8;
     word |= getbyte();
     return word;
 }
 
-/*!
-    Prints the addressing mode @c mode, using @c reg and @c size, to @c out_s.
-
-    @param mode 0 to 12, indicating addressing mode.
-    @param size 0 = byte, 1 = word, 2 = long.
-*/
+/*
+ * sprintmode - write an addressing mode as assembler text (reads extension words when the mode
+ * has them)
+ * Input:  mode = 0 - 12, as getmode gives it
+ *         reg = the register number
+ *         size = 0 byte, 1 word, 2 long (for an immediate value)
+ * Output: out_s = the text
+ */
 static void sprintmode(unsigned int mode, unsigned int reg, unsigned int size, char *out_s) {
     const char ir[2] = {'W','L'}; /* for mode 6 */
 
@@ -197,12 +203,11 @@ static void sprintmode(unsigned int mode, unsigned int reg, unsigned int size, c
     }
 }
 
-/*!
-    Decodes the addressing mode from @c instruction.
-
-    @returns A mode in the range 0 to 11, if a valid addressing mode could be
-        determined; 12 otherwise.
-*/
+/*
+ * getmode - the addressing mode of an instruction's effective address field
+ * Input:  instruction = the instruction word (its low six bits are the field)
+ * Output: 0 - 11 for a valid addressing mode, 12 if it is not one
+ */
 static int getmode(int instruction) {
     const int mode = (instruction & 0x0038) >> 3;
     const int reg = instruction & 0x0007;

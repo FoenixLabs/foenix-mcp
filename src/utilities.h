@@ -1,43 +1,41 @@
 /**
  * @file utilities.h
  *
- * Define some handy macros and utility functions
+ * Small helpers the MCP needs in several places: min / max and a few string functions.
  */
 
 #ifndef __UTILITIES_H
 #define __UTILITIES_H
 
-/** Return the minimum value of x or y */
+/* The smaller / larger of two values (each argument may be evaluated twice) */
 #define min(x, y)   ((x < y) ? x : y)
-
-/** Return the maximum value of x or y */
 #define max(x, y)   ((x < y) ? y : x)
 
-/**
- * Re-entrant version of strtok_r, because VBCC does not provide it. Not the standard strtok_r:
- * it ignores source and goes on from *saveptr (see utilities.c; renamed in 2.1.0 so it no
- * longer replaces the C library's strtok_r)
+/*
+ * mcp_strtok_r - the next word of a string, as strtok_r but always going on from *saveptr
+ * (source is not used: the caller sets *saveptr to the string before the first call)
+ * Input:  source = not used
+ *         delimiter = the characters that separate words
+ *         saveptr = where the tokenizer keeps its place
+ * Output: the next word (ended by a 0 written into the string), or 0 when there is none
  *
- * @param source the string to tokenize
- * @param delimiter the string containing the delimiter
- * @param saveptr a pointer to the character pointer to use to save the state of the tokenizer
- * @return the pointer to the next token, 0 if none
+ * VBCC has no strtok_r. 2.1.0: renamed from strtok_r: under that name it replaced the C library's
+ * own, so the library's strtok (which FELINC uses to read MAC and IP addresses) started from
+ * stale state and FELINC got a garbage MAC address.
  */
 extern char * mcp_strtok_r(char * source, const char * delimiter, char ** saveptr);
 
-/**
- * Perform a case-insensitive string comparison
- *
- * @param str1 the first string
- * @param str2 the second string
- * @return 0 if str1 = str2, -1 if str1 < str2, 1 if str1 > str2
+/*
+ * strcicmp - compare two strings, not case sensitive
+ * Input:  str1, str2 = the strings
+ * Output: 0 if they are equal, negative if str1 comes first, positive if str2 does
  */
 extern short strcicmp(char const *str1, char const *str2);
 
-/**
- * End the string at the first \r or \n
- *
- * @param text the string to alter
+/*
+ * strtrimnl - end a string at its first CR or LF
+ * Input:  text = the string (changed in place)
+ * Output: none
  */
 extern void strtrimnl(char * text);
 

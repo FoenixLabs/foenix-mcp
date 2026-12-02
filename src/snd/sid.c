@@ -1,5 +1,7 @@
-/*
- * Implementation of the SID code
+/**
+ * @file sid.c
+ *
+ * The SID chips: see sid.h.
  */
 
 #include "log_level.h"
@@ -14,13 +16,10 @@
 #include "dev/rtc.h"
 
 /*
- * Return the base address of the given SID chip
- *
- * Inputs:
- * sid = number of the SID to initialize (0 = Gideon mono, 1 = Gideon Left, 2 = Gideon Right, 3 = External Left, 4 = External Right)
- *
- * Returns:
- * address of the first SID register, 0 if the SID number is not valid
+ * sid_get_base - return the base address of the given SID chip
+ * Input:  sid = number of the SID to initialize (0 = Gideon mono, 1 = Gideon Left, 2 = Gideon
+ *         Right, 3 = External Left, 4 = External Right)
+ * Output: address of the first SID register, 0 if the SID number is not valid
  */
 volatile unsigned char * sid_get_base(short sid) {
     switch (sid) {
@@ -43,12 +42,6 @@ volatile unsigned char * sid_get_base(short sid) {
     }
 }
 
-/*
- * Reset all SID registers on the given SID chip
- *
- * Inputs:
- * sid = number of the SID to initialize (0 = Gideon mono, 1 = Gideon Left, 2 = Gideon Right, 3 = External Left, 4 = External Right)
- */
 void sid_init(short sid) {
     volatile unsigned char *sid_base = sid_get_base(sid);
     if (sid_base) {
@@ -59,9 +52,6 @@ void sid_init(short sid) {
     }
 }
 
-/*
- * Initialize all the SID chips
- */
 void sid_init_all() {
     int sid;
 #if HAS_EXTERNAL_SIDS
@@ -75,9 +65,6 @@ void sid_init_all() {
 
 }
 
-/*
- * Test the internal SID implementation
- */
 void sid_test_internal() {
     unsigned char i;
     unsigned int j;

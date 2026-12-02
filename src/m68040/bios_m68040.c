@@ -1,7 +1,11 @@
 /**
- * Implementation of 68000 specific syscall routines.
+ * @file bios_m68040.c
  *
- * NOTE: these routines are not called directly but are instead called through TRAP#13
+ * The system call dispatcher: a program's TRAP #15 (syscall, include/syscalls.h) arrives in the
+ * start-up code's trap handler, which calls syscall_dispatch here with the function number (D0)
+ * and the arguments (D1 - D6). The dispatcher calls the kernel function and returns its result,
+ * which the trap handler hands back to the program in D0. The function numbers are KFN_xxx;
+ * the group of a number (its upper nibble) picks the part of the switch.
  */
 
 #include "log.h"
@@ -26,7 +30,10 @@
 #include "dev/ps2.h"        /* 2.2.0: also on the A2560K, for KFN_KBD_SCANCODE's PS/2 keys */
 
 /*
- * Determine the correct system function implementation and call it.
+ * syscall_dispatch - carry out one system call
+ * Input:  function = the KFN_xxx number
+ *         param0 ... param5 = the call's arguments (what each means depends on the call)
+ * Output: the kernel function's result (0 for a function that has none)
  */
 ASMCALL unsigned long syscall_dispatch(int32_t function, int32_t param0, int32_t param1, int32_t param2, int32_t param3, int32_t param4, int32_t param5) {
     switch (function & 0x00f0) {

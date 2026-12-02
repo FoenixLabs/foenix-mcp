@@ -1,13 +1,13 @@
+/**
+ * @file sys_general.c
+ *
+ * What machine the MCP runs on, and the reboot: see sys_general.h.
+ */
+
 #include "sys_general.h"
 #include "gabe_reg.h"
 #include "interrupt.h"
 
-/*
- * Fill out a s_MODEL_info structure with the information about the current system
- *
- * Inputs:
- * info = pointer to a s_MODEL_info structure to fill out
- */
 void sys_get_information(p_sys_info info) {
     unsigned long gabe_id = 0;
     unsigned short gabe_id_Genx = 0;    // Needs to be a 16bits for access to the CPLD registers. (0xFEC005xx Region)
@@ -275,44 +275,24 @@ localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
 #if MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
 static short genx_leds = 0;
 
-/*
- * Set the color of the LED for the floppy drive
- *
- * Inputs:
- * colors = color specification, three bits: 0x_____RGB
- */
 void genx_set_fdc_led(short colors) {
     genx_leds = (genx_leds & 0xFFF8) | (colors & 0x07);
     *GABE_GENX_STAT_LEDS = genx_leds;
 }
 
-/*
- * Set the color of the LED for the SD card slot
- *
- * Inputs:
- * colors = color specification, three bits: 0x_____RGB
- */
 void genx_set_sdc_led(short colors) {
     genx_leds = (genx_leds & 0xFFC7) | ((colors & 0x07) << 3);
     *GABE_GENX_STAT_LEDS = genx_leds;
 }
 
-/*
- * Set the color of the LED for the IDE hard drive
- *
- * Inputs:
- * colors = color specification, three bits: 0x_____RGB
- */
 void genx_set_hdc_led(short colors)  {
     genx_leds = (genx_leds & 0xFE3F) | ((colors & 0x07) << 6);
     *GABE_GENX_STAT_LEDS = genx_leds;
 }
 #endif
 
-/**
- * Restart the machine, as the reset button does (2.1.0: REBOOT and Ctrl+Alt+Del).
- *
- * GAVIN's soft reset: a long write of $DEADxxxx with bit 15 (MANUAL_RESET) set to its control
+/*
+ * sys_reboot (2.1.0: REBOOT and Ctrl+Alt+Del): GAVIN's soft reset: a long write of $DEADxxxx with bit 15 (MANUAL_RESET) set to its control
  * register ($FEC0_0000) gives the same cold reset as the reset button (K25 hardware reference,
  * resets). The "DEAD" in the upper half guards against a stray write. The other bits are written
  * as they were (the power and SD LEDs), so nothing changes in the 10 ms before the reset.

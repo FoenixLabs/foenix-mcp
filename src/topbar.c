@@ -49,11 +49,11 @@ typedef struct {
 
 static t_topbar topbar[TOPBAR_SCREENS];
 
-/**
- * Work out where the parts of the bar are on a screen.
- *
- * @param screen the text screen
- * @param layout filled in
+/*
+ * topbar_layout - work out where the parts of the bar are on a screen
+ * Input:  screen = the text screen
+ *         layout = filled in
+ * Output: none
  */
 static void topbar_layout(short screen, t_layout * layout) {
     t_extent size;
@@ -76,9 +76,6 @@ static void topbar_layout(short screen, t_layout * layout) {
     }
 }
 
-/**
- * Where the text of the USER part goes on a screen. See topbar.h.
- */
 void topbar_user_columns(short screen, short * start, short * width) {
     t_layout layout;
 
@@ -92,12 +89,12 @@ void topbar_user_columns(short screen, short * start, short * width) {
     }
 }
 
-/**
- * Get ready to write in row 0: save the screen's region, cursor and colours, then switch to the
- * whole screen in the bar's colours.
- *
- * @param screen the text screen
- * @param saved filled in, for topbar_end
+/*
+ * topbar_begin - get ready to write in row 0: save the screen's region, cursor and colours,
+ * then switch to the whole screen in the bar's colours
+ * Input:  screen = the text screen
+ *         saved = filled in, for topbar_end
+ * Output: none
  */
 static void topbar_begin(short screen, t_saved * saved) {
     t_rect full;
@@ -114,11 +111,11 @@ static void topbar_begin(short screen, t_saved * saved) {
     txt_set_color(screen, topbar[screen].fg, topbar[screen].bg);
 }
 
-/**
- * Put back what topbar_begin saved.
- *
- * @param screen the text screen
- * @param saved what topbar_begin saved
+/*
+ * topbar_end - put back what topbar_begin saved
+ * Input:  screen = the text screen
+ *         saved = what topbar_begin saved
+ * Output: none
  */
 static void topbar_end(short screen, t_saved * saved) {
     txt_set_color(screen, saved->fg, saved->bg);
@@ -126,17 +123,17 @@ static void topbar_end(short screen, t_saved * saved) {
     txt_set_xy(screen, saved->cursor.x, saved->cursor.y);
 }
 
-/**
- * Write text into row 0, padded with the fill character to an exact width (between topbar_begin
- * and topbar_end).
+/*
+ * topbar_write - write text into row 0, padded with the fill character to an exact width
+ * (between topbar_begin and topbar_end)
+ * Input:  screen = the text screen
+ *         column = the first column
+ *         width = how many columns to write; text beyond that is left out
+ *         text = the text (0 = only the fill)
+ * Output: none
  *
- * Control characters are written as spaces: txt_put would act on them (a newline would leave the
- * bar).
- *
- * @param screen the text screen
- * @param column the first column
- * @param width how many columns to write; text beyond that is left out
- * @param text the text (0 = only the fill)
+ * Control characters are written as spaces: txt_put would act on them (a newline would leave
+ * the bar).
  */
 static void topbar_write(short screen, short column, short width, const char * text) {
     short i = 0;
@@ -153,15 +150,15 @@ static void topbar_write(short screen, short column, short width, const char * t
     }
 }
 
-/**
- * Shorten a path to fit a number of columns: cut it on the left at a folder boundary and put ".."
- * in front, so the end of the path (the folder or the program name) stays visible.
- *   /sd/projects/irc/test/felinc_irc  ->  ../irc/test/felinc_irc
- * A single name that is too long keeps its last characters.
- *
- * @param path the path
- * @param room the number of columns
- * @param shown the result, at least room + 1 characters
+/*
+ * topbar_shorten - shorten a path to fit a number of columns: cut it on the left at a folder
+ * boundary and put ".." in front, so the end of the path (the folder or the program name) stays
+ * visible: /sd/projects/irc/test/felinc_irc becomes ../irc/test/felinc_irc. A single name that is
+ * too long keeps its last characters.
+ * Input:  path = the path
+ *         room = the number of columns
+ *         shown = the result, at least room + 1 characters
+ * Output: none
  */
 static void topbar_shorten(const char * path, short room, char * shown) {
     short len = (short)strlen(path);
@@ -190,11 +187,11 @@ static void topbar_shorten(const char * path, short room, char * shown) {
     strcpy(shown + 2, path + i);
 }
 
-/**
- * Draw the APP part (between topbar_begin and topbar_end).
- *
- * @param screen the text screen
- * @param layout where the parts are
+/*
+ * topbar_draw_app - draw the APP part (between topbar_begin and topbar_end)
+ * Input:  screen = the text screen
+ *         layout = where the parts are
+ * Output: none
  */
 static void topbar_draw_app(short screen, const t_layout * layout) {
     char shown[TOPBAR_APP_WIDTH + 1];
@@ -209,11 +206,11 @@ static void topbar_draw_app(short screen, const t_layout * layout) {
     topbar_write(screen, 1 + room, 1, 0);
 }
 
-/**
- * Draw the USER part (between topbar_begin and topbar_end).
- *
- * @param screen the text screen
- * @param layout where the parts are
+/*
+ * topbar_draw_user - draw the USER part (between topbar_begin and topbar_end)
+ * Input:  screen = the text screen
+ *         layout = where the parts are
+ * Output: none
  */
 static void topbar_draw_user(short screen, const t_layout * layout) {
     if (layout->user_width < 3) {
@@ -224,9 +221,6 @@ static void topbar_draw_user(short screen, const t_layout * layout) {
     topbar_write(screen, layout->user_start + layout->user_width - 1, 1, 0);
 }
 
-/**
- * Draw the whole bar of a screen. See topbar.h.
- */
 void topbar_draw(short screen, short is_active) {
     t_topbar * bar;
     t_layout layout;
@@ -269,9 +263,6 @@ void topbar_draw(short screen, short is_active) {
     topbar_end(screen, &saved);
 }
 
-/**
- * Set the text of the APP part and show it. See topbar.h.
- */
 void topbar_set_app(short screen, const char * text, short is_program) {
     t_topbar * bar;
     char * dot;
@@ -305,9 +296,6 @@ void topbar_set_app(short screen, const char * text, short is_program) {
     }
 }
 
-/**
- * Copy the text of the APP part. See topbar.h.
- */
 void topbar_get_app(short screen, char * buffer) {
     if ((screen < 0) || (screen >= TOPBAR_SCREENS)) {
         buffer[0] = 0;
@@ -316,9 +304,6 @@ void topbar_get_app(short screen, char * buffer) {
     strcpy(buffer, topbar[screen].app);
 }
 
-/**
- * Set the text of the USER part and show it. See topbar.h.
- */
 short topbar_set_user(short screen, const char * text) {
     t_topbar * bar;
     t_layout layout;
@@ -343,12 +328,6 @@ short topbar_set_user(short screen, const char * text) {
     return (layout.user_width >= 3) ? (short)(layout.user_width - 2) : 0;
 }
 
-/**
- * txt_set_region for programs: their row 0 is the screen's row 1. See topbar.h.
- *
- * The region is also kept inside the rows below the bar, so a program cannot make the screen
- * scroll the bar away.
- */
 short topbar_prog_set_region(short screen, p_rect region) {
     t_extent size;
     t_rect r;
@@ -382,9 +361,6 @@ short topbar_prog_set_region(short screen, p_rect region) {
     return txt_set_region(screen, &r);
 }
 
-/**
- * txt_get_region for programs: their row 0 is the screen's row 1. See topbar.h.
- */
 short topbar_prog_get_region(short screen, p_rect region) {
     short result = txt_get_region(screen, region);
     if (result == 0) {
@@ -398,9 +374,6 @@ short topbar_prog_get_region(short screen, p_rect region) {
     return result;
 }
 
-/**
- * txt_get_sizes for programs: the screen is one row shorter. See topbar.h.
- */
 void topbar_prog_get_sizes(short screen, p_extent text_size, p_extent pixel_size) {
     txt_get_sizes(screen, text_size, pixel_size);
     if ((text_size != 0) && (text_size->height > 0)) {

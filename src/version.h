@@ -1,5 +1,8 @@
-/*
- * Version numbers for the kernel
+/**
+ * @file version.h
+ *
+ * The MCP's version, shown on the boot screen and by SYSINFO, and given to programs by
+ * sys_get_info. The Makefile reads it too, to name the flash block ("MCP 2.2.0").
  */
 
 #ifndef __VERSION_H

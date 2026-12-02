@@ -261,7 +261,6 @@ void mmu_restore(void) {
 
 #else
 
-/* Not an MMU build (a 68000 or VBCC build, or MMU=0): the MMU stays off, as before 2.2.0 */
 short mmu_init(void) {
     return ERR_NOT_SUPPORTED;
 }

@@ -58,22 +58,10 @@ static void close_level(uint8_t level) {
     net_unlock();
 }
 
-/*
- * net_program_start - a program is about to run (proc_run)
- *
- * Input:  none
- * Output: none
- */
 void net_program_start(void) {
     program_level++;
 }
 
-/*
- * net_program_end - a program has ended: close the sockets it left open
- *
- * Input:  none
- * Output: none
- */
 void net_program_end(void) {
     if (program_level > 0) {
         if (net_state() == NET_STATE_ON) {
@@ -92,13 +80,6 @@ void net_program_end(void) {
     }
 }
 
-/*
- * net_program_reset - the command line was restarted (after a crash): no program runs any more
- *
- * Input:  none
- * Output: none. Closes the sockets of all programs: their normal end (net_program_end) was
- *         skipped.
- */
 void net_program_reset(void) {
     while (program_level > 0) {
         net_program_end();

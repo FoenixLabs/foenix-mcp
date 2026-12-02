@@ -1,10 +1,9 @@
-/*
- * System independent routines for controlling the built in indicator LEDs
+/**
+ * @file indicators.h
  *
- * Indicators on most of the A2560 lines of computers will be built in to
- * the board and contolled by GABE. They will usually be simple off-on indicators.
- *
- * On the A2560K, the indicators are RGB LEDs on the keyboard or build into the machine.
+ * The indicator LEDs (power, SD card, hard drive, floppy), the same calls on every machine: the
+ * A2560K has RGB LEDs on its keyboard, the GenX / A2560X LEDs driven by GAVIN; the colours for
+ * "on" and "error" differ per machine (indicators.c).
  */
 
 #ifndef __INDICATORS_H
@@ -20,18 +19,17 @@
 #define IND_FDC             0x03        /* Number for the flopy drive LED */
 
 /*
- * Initialize the indicators
- *
- * Generally, this means the indicators will all be turned off
+ * ind_init - switch every indicator off (at boot)
+ * Input:  none
+ * Output: none
  */
 extern void ind_init();
 
 /*
- * Set an indicator to the given state
- *
- * Inputs:
- * ind_number = the number of the indicator to change
- * state = the state the indicator should take (on, off, error)
+ * ind_set - switch an indicator on, off, or to its error colour
+ * Input:  ind_number = IND_POWER, IND_SDC, IND_HDC or IND_FDC
+ *         state = IND_OFF, IND_ON or IND_ERROR
+ * Output: none
  */
 extern void ind_set(short ind_number, short state);
 

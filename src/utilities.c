@@ -1,27 +1,12 @@
 /**
  * @file utilities.c
  *
- * Define some handy macros and utility functions
+ * Small helpers: see utilities.h.
  */
 
 #include <ctype.h>
 #include "utilities.h"
 
-
-/**
- * Re-entrant version of strtok_r, because VBCC does not provide it.
- *
- * 2.1.0: renamed from strtok_r. It is NOT the standard strtok_r: it ignores source and always
- * goes on from *saveptr (the callers set *saveptr to the string first, and some pass the same
- * string again for the next token). Under the old name it replaced the C library's strtok_r, so
- * the library's strtok (which FELINC uses to read MAC and IP addresses) started from stale state
- * and FELINC got a garbage MAC address.
- *
- * @param source the string to tokenize
- * @param delimiter the string containing the delimiter
- * @param saveptr a pointer to the character pointer to use to save the state of the tokenizer
- * @return the pointer to the next token, 0 if none
- */
 char * mcp_strtok_r(char * source, const char * delimiter, char ** saveptr) {
     char * x = *saveptr;
     char * y;
@@ -52,13 +37,6 @@ char * mcp_strtok_r(char * source, const char * delimiter, char ** saveptr) {
     return x;
 }
 
-/**
- * Perform a case-insensitive string comparison
- *
- * @param str1 the first string
- * @param str2 the second string
- * @return 0 if str1 = str2, -1 if str1 < str2, 1 if str1 > str2
- */
 short strcicmp(char const *str1, char const *str2) {
     for (;; str1++, str2++) {
         short diff = tolower((unsigned char)*str1) - tolower((unsigned char)*str2);
@@ -68,11 +46,6 @@ short strcicmp(char const *str1, char const *str2) {
     }
 }
 
-/**
- * End the string at the first \r or \n
- *
- * @param text the string to alter
- */
 void strtrimnl(char * text) {
     char * x;
     for (x = text; *x; x++) {

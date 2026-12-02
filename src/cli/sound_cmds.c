@@ -1,5 +1,7 @@
-/*
- * Commands to work with the sound devices
+/**
+ * @file sound_cmds.c
+ *
+ * The sound and MIDI tests of TEST: see sound_cmds.h.
  */
 
 #include <stdio.h>
@@ -23,10 +25,6 @@
 #include "include/A2560K/sound_a2560k.h"
 #endif
 
-/*
- * Play a sound on the PSG
- * TEST PGS [EXT|INTL|INTR|INTS]
- */
 short psg_test(short channel, int argc, const char * argv[]) {
     int i;
     long target_time;
@@ -70,9 +68,6 @@ short psg_test(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Play a sound on the SID
- */
 short sid_test(short channel, int argc, const char * argv[]) {
 #if HAS_EXTERNAL_SIDS
     if (argc >= 2) {
@@ -487,9 +482,6 @@ const unsigned char opm_tone_off[] = {
     0x00, 0x00              /* END */
 };
 
-/*
- * Play a sound on the OPM
- */
 short opm_test(short channel, int argc, const char * argv[]) {
     short i;
     unsigned char reg;
@@ -574,9 +566,6 @@ const unsigned char opn_tone_off[] = {
     0x00, 0x00              /* END */
 };
 
-/*
- * Play a sound on the OPN
- */
 short opn_test(short channel, int argc, const char * argv[]) {
     short i;
     unsigned char reg;
@@ -640,9 +629,6 @@ const uint8_t opl3_tone_off[] = {
     0xff
 };
 
-/*
- * Play a sound on the OPL3
- */
 short opl3_test(short channel, int argc, const char * argv[]) {
     short i;
     unsigned short reg;
@@ -691,9 +677,7 @@ short opl3_test(short channel, int argc, const char * argv[]) {
 }
 
 #if HAS_MIDI_PORTS
-/*
- * Perform a transmit test on the MIDI ports
- */
+
 short midi_tx_test(short channel, int argc, const char * argv[]) {
     const char note_on[] = { 0x90, 0x3c, 0x3f };
     const char note_off[] = { 0x80, 0x3c, 0x00 };
@@ -739,10 +723,6 @@ short midi_tx_test(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-
-/*
- * Perform a receive test on the MIDI ports
- */
 short midi_rx_test(short channel, int argc, const char * argv[]) {
     char message[160];
     unsigned short scancode = 0;
@@ -789,9 +769,6 @@ short midi_rx_test(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Perform a loopback test on the MIDI ports
- */
 short midi_loop_test(short channel, int argc, const char * argv[]) {
     char message[160];
     unsigned short scancode = 0;

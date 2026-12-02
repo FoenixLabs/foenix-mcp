@@ -1,5 +1,7 @@
-/*
- * vge_test.c - Gen1 VGE tests for the MCP (2026-11-05): TEST VGE (the board checks of host/vgetest, stages V1 - V5)
+/**
+ * @file vge_test.c
+ *
+ * Gen1 VGE tests for the MCP (2026-11-05): TEST VGE (the board checks of host/vgetest, stages V1 - V5)
  * and TEST VGEDEMO (256 bouncing sprites with collision until a key is pressed).
  *
  * The VGE registers are at $FD00_0000 (see the K25 hardware reference, VGE chapter). The tests use VRAM A
@@ -52,8 +54,10 @@ static short vt_chan;
 static int vt_fail;
 static char vt_msg[96];
 
+/* vt_out - print a string on the test's channel */
 static void vt_out(const char *s) { sys_chan_write(vt_chan, (unsigned char *)s, strlen(s)); }
 
+/* vt_check - print one check (number, name, value, ok / FAIL) and count a failure */
 static void vt_check(int k, const char *name, u32 got, u32 want)
 {
     sprintf(vt_msg, "%2d %-44s %08lX %s\n", k, name, got, (got == want) ? "ok" : "FAIL");
@@ -61,8 +65,10 @@ static void vt_check(int k, const char *name, u32 got, u32 want)
     vt_out(vt_msg);
 }
 
+/* vt_frame - the VGE's frame counter (16 bits) */
 static u32 vt_frame(void) { return V(FRAME) & 0xFFFF; }
 
+/* vt_wait - wait n frames; 1, or 0 if the frame counter does not move */
 static int vt_wait(u32 n)
 {
     u32 f0 = vt_frame(), k;
@@ -72,9 +78,11 @@ static int vt_wait(u32 n)
 }
 
 static u32 vt_rnd_s = 12345;
+/* vt_rnd - a pseudo-random number (a fixed sequence, so the demo is the same every time) */
 static u32 vt_rnd(void) { vt_rnd_s = vt_rnd_s * 1103515245UL + 12345UL; return vt_rnd_s >> 8; }
 
-/* the test picture: colour bars, a grid every 32 pixels, a grey ramp, a 1-pixel frame */
+/* vt_picture - draw the test picture into a bitmap: colour bars, a grid every 32 pixels, a grey
+ * ramp, a 1-pixel frame */
 static void vt_picture(volatile u8 *a, int w, int h)
 {
     int x, y;
@@ -88,6 +96,7 @@ static void vt_picture(volatile u8 *a, int w, int h)
     }
 }
 
+/* vt_palette - fill palette p for the test picture: the bars' colours, then a grey ramp */
 static void vt_palette(int p)
 {
     static const u32 bars[9] = { 0, 0xFFFF0000UL, 0xFF00FF00UL, 0xFF0000FFUL, 0xFFFFFF00UL, 0xFF00FFFFUL, 0xFFFF00FFUL,
@@ -104,12 +113,14 @@ static void vt_palette(int p)
     }
 }
 
+/* vt_gamma_identity - gamma tables that change nothing */
 static void vt_gamma_identity(void)
 {
     int i;
     for (i = 0; i < 256; i++) { V(GAM_R + 4 * i) = i; V(GAM_G + 4 * i) = i; V(GAM_B + 4 * i) = i; }
 }
 
+/* vt_bm - set up and switch on bitmap layer n: address, stride, size, scroll, palette */
 static void vt_bm(int n, u32 base, u32 stride, u32 w, u32 h, u32 sx, u32 sy, int pal)
 {
     V(BM(n) + 0x04) = base;
@@ -119,7 +130,8 @@ static void vt_bm(int n, u32 base, u32 stride, u32 w, u32 h, u32 sx, u32 sy, int
     V(BM(n) + 0x00) = 1 | (pal << 1);
 }
 
-/* STATUS.LATE after n frames with the CPU reading / writing both banks */
+/* vt_late - STATUS.LATE after n frames with the CPU reading / writing both VRAM banks (does the
+ * VGE still get its data in time?) */
 static u32 vt_late(u32 n)
 {
     volatile u32 *a = (volatile u32 *)0x00700000UL, *b = (volatile u32 *)0x00B00000UL;
@@ -134,7 +146,8 @@ static u32 vt_late(u32 n)
     return (V(STATUS) & 4) | (v & 0);
 }
 
-/* a ball of size z (8 / 16 / 32): colour c inside, 2 on the rim, 0 outside */
+/* vt_ball - draw a ball of size z (8 / 16 / 32) for a sprite: colour c inside, 2 on the rim, 0
+ * outside */
 static void vt_ball(volatile u8 *a, int z, u8 c)
 {
     int x, y;
@@ -144,6 +157,8 @@ static void vt_ball(volatile u8 *a, int z, u8 c)
     }
 }
 
+/* vt_all_off - switch every VGE layer, sprite and collision off, and set the layer order and
+ * opacity back */
 static void vt_all_off(void)
 {
     int i;
@@ -157,9 +172,6 @@ static void vt_all_off(void)
     for (i = 0; i < 10; i++) V(OPAC + 4 * i) = 255;
 }
 
-/*
- * TEST VGE: the VGE board checks (V1 - V5). Takes about 15 s; the screen shows the VGE pictures meanwhile.
- */
 short cli_test_vge(short channel, int argc, const char * argv[])
 {
     u32 v, bad;
@@ -379,11 +391,6 @@ short cli_test_vge(short channel, int argc, const char * argv[])
     return vt_fail ? -1 : 0;
 }
 
-/*
- * TEST VGEDEMO: 256 balls (groups 0-1 16 px, group 2 8 px, group 3 32 px; images in VRAM A and B) bouncing on the
- * VGE screen; a ball that touched another one last frame is drawn with its second palette (grey / white).
- * Any key (keyboard or the serial console) stops it.
- */
 short cli_test_vgedemo(short channel, int argc, const char * argv[])
 {
     static short bx[256], by[256], vx[256], vy[256];

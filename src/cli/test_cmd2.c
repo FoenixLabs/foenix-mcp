@@ -53,12 +53,18 @@ typedef struct s_cli_test_feature {
 } t_cli_test_feature, * p_cli_test_feature;
 
 /*
- * Tests...
+ * The tests. Each is a cli_cmd_handler (cli.h) called by cmd_test with the command line from the
+ * feature on, so argv[0] is the feature name. They are listed in cli_test_features at the end.
  */
 
 #if MODEL == MODEL_FOENIX_A2560K
+
 /*
- * Return true if the BREAK key has been pressed
+ * kbd_break - has BREAK (CTRL-C) been pressed on the console (channel 0)?
+ * Input:  none
+ * Output: non-zero when it was
+ *
+ * Nothing calls it.
  */
 short kbd_break() {
     /* Channel 0, CON_IOCTRL_BREAK */
@@ -67,14 +73,10 @@ short kbd_break() {
 #endif
 
 /*
- * cli_test_netpool - check the network pool allocator (2.1.0, see netpool.h)
- *
- * Takes blocks of different sizes, fills each with its own pattern, gives them back in a mixed
- * order and checks that the pool joins the free blocks again, until it is one free block.
- * Run it while the network is off: it needs the whole pool.
- *
- * Input:  channel = where to print; no arguments
- * Output: 0 if every check passed, -1 if one failed
+ * netpool_check_fill - does every byte of a block still hold its fill value?
+ * Input:  block, size = the block
+ *         value = the fill value
+ * Output: 0 if so, -1 if a byte changed
  */
 static short netpool_check_fill(uint8_t * block, size_t size, uint8_t value) {
     size_t i;
@@ -86,6 +88,15 @@ static short netpool_check_fill(uint8_t * block, size_t size, uint8_t value) {
     return 0;
 }
 
+/*
+ * cli_test_netpool - TEST NETPOOL: check the network pool allocator (2.1.0, see netpool.h)
+ * Input:  channel = where to print; no arguments
+ * Output: 0 if every check passed, -1 if one failed
+ *
+ * Takes blocks of different sizes, fills each with its own pattern, gives them back in a mixed
+ * order and checks that the pool joins the free blocks again, until it is one free block.
+ * Run it while the network is off: it needs the whole pool.
+ */
 short cli_test_netpool(short channel, int argc, const char * argv[]) {
     static const size_t sizes[6] = {100, 1472, 8192, 8192, 3, 16000};
     uint8_t * blocks[6];
@@ -188,7 +199,12 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * Test the PS/2 keyboard
+ * cli_test_ps2 - TEST PS2: show the scan codes of a PS/2 keyboard, until CTRL-C
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
+ *
+ * NOTE: on the A2560K it only waits for CTRL-C and shows no scan codes; on the other machines
+ * the loop never ends.
  */
 short cli_test_ps2(short channel, int argc, const char * argv[]) {
     const char help[] = "Press keys on a PS/2 keyboard... CTRL-C to quit.\n";
@@ -215,7 +231,12 @@ short cli_test_ps2(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * Test the joystick ports
+ * cli_test_joystick - TEST JOY: show the state of the joystick ports whenever it changes
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
+ *
+ * The A2560U reads the ports directly and stops on ESC; the others read the GABE joystick
+ * register in Atari mode and stop on CTRL-C (the message says ESC).
  */
 short cli_test_joystick(short channel, int argc, const char * argv[]) {
 #if MODEL == MODEL_FOENIX_A2560U
@@ -293,7 +314,9 @@ short cli_test_joystick(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * Test SNES gamepads
+ * cli_test_gamepad - TEST GAMEPAD [0 | 1]: show the state of the SNES gamepads on a port, until ESC
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
  */
 short cli_test_gamepad(short channel, int argc, const char * argv[]) {
     char message[160];
@@ -361,7 +384,13 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-//assign Mstr_Ctrl_TOS_Graph_Enable_o               =  VICKY_MASTER_REG[0][20] & !VICKY_MASTER_REG[0][14];
+/*
+ * tosgraph_enable_test - TEST TOSGRAPH: switch to the 1280x1024 TOS-style 1-bit graphics mode and fill video buffer B ($0080_0000) with stripes
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0; the screen stays in that mode
+ *
+ * The enable bit in the FPGA: Mstr_Ctrl_TOS_Graph_Enable_o = VICKY_MASTER_REG[0][20] & !VICKY_MASTER_REG[0][14]
+ */
 short tosgraph_enable_test(short channel, int argc, const char * argv[]) {
     unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;   // Base Address
     unsigned int * VKYIII_TOSGRAPH_CTRL     = (void *) 0xFEC97000;   // Base Address For Atari Style Bitmap Control
@@ -386,7 +415,13 @@ short tosgraph_enable_test(short channel, int argc, const char * argv[]) {
     return(0);
 }
 
-//
+/*
+ * memtext_enable_test - TEST MEMTEXT: switch on the MemText mode (8x8 font, characters at $0040_0000, colours at $0040_A000, a grey colour table)
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0; the text memory is not filled, the screen stays in that mode
+ *
+ * The MemText registers moved from GAVIN's memory region to VICKY III's channel B.
+ */
 short memtext_enable_test(short channel, int argc, const char * argv[]) {
     // New Memory Address for the Memtext system, moved from GAVIN's memory region to VICKY III's Channel B
     unsigned int * VKYII_LGCY_CFG       = (void *) 0xFEC80000;   // Base Address
@@ -414,19 +449,14 @@ short memtext_enable_test(short channel, int argc, const char * argv[]) {
         VKYIII_MEMTXT_LUT[y] = 0xFF000000 | ( y << 16)  | (y << 8 ) | (y);
     }
 
-/*
-    for (y = 0; y < 60; y++) {
-        a = y * 160;
-        for (x = 0; x < 160; x++) {
-            Memtext_Chr_Ptr[x+a] = (x & 0xFFFF) | 0x0200;   // Set 8x16 FONT Set
-            Memtext_Clr_Ptr[x+a] = 0x047F;
-        }
-    }
-*/
     return(0);
 }
 
-
+/*
+ * cli_test_bitmap - TEST BITMAP: show a grey ramp on bitmap 0 of screen 0 until ESC, then go back to text
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
+ */
 short cli_test_bitmap(short channel, int argc, const char * argv[]) {
     int i,m,p;
     unsigned char j;
@@ -461,10 +491,13 @@ short cli_test_bitmap(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/**
- * Test for the serial ports
+/*
+ * cli_test_uart - TEST UART [1 | 2]: loopback test of a serial port at 9600 8N1
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 (also when the port could not be opened)
  *
- * TEST UART [1 | 2]
+ * Sends the printable characters over and over and prints what comes back, until ESC: with a
+ * loopback plug the text sent shows up on the screen.
  */
 short cli_test_uart(short channel, int argc, const char * argv[]) {
     char c, c_out;
@@ -519,8 +552,10 @@ short cli_test_uart(short channel, int argc, const char * argv[]) {
     return 0;
 }
 
-/**
- * Do a simple test of a kernel panic using division by zero
+/*
+ * cli_test_panic - TEST PANIC: divide by zero to see the kernel panic screen
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: does not return: the panic handler takes over
  */
 short cli_test_panic(short channel, int argc, const char * argv[]) {
     volatile int x = 0;
@@ -528,7 +563,9 @@ short cli_test_panic(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * Try using the RTC periodic interrupt in polled mode
+ * cli_test_rtc - TEST RTC: switch on the RTC periodic interrupt (250 ms) and print a line each time the jiffy count changes, until ESC
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0; the RTC interrupt stays on
  */
 short cli_test_rtc(short channel, int argc, const char * argv[]) {
     char buffer[160];
@@ -560,8 +597,10 @@ short cli_test_rtc(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * Test the memory
- * MEM [SYS|MERA]
+ * mem_test_run - TEST MEM: write $55, $AA and $00 to every byte and read each back
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name); SYS (default):
+ *         $0001_0000 up to the top of RAM; MERA: the SDRAM, $0200_0000 - $05FF_FFFF
+ * Output: 0, or ERR_GENERAL at the first byte that read back wrong
  */
 static short mem_test_run(short channel, int argc, const char * argv[]) {
     volatile unsigned char * memory = 0x00000000;
@@ -619,9 +658,12 @@ static short mem_test_run(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * TEST MEM [SYS|MERA]: 2.2.0: MERA writes all of the SDRAM, so it takes all of it from the allocator
- * first; it does not run while any SDRAM block is in use (MEM shows them)
- * Input:  channel, argc, argv as for every TEST   Output: 0, or ERR_GENERAL
+ * cli_mem_test - TEST MEM [SYS | MERA]: run the memory test
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0, or ERR_GENERAL
+ *
+ * 2.2.0: MERA writes all of the SDRAM, so it takes all of it from the allocator first; it does
+ * not run while any SDRAM block is in use (MEM shows them).
  */
 short cli_mem_test(short channel, int argc, const char * argv[]) {
     t_mem_sdram_info sdram;
@@ -640,6 +682,12 @@ short cli_mem_test(short channel, int argc, const char * argv[]) {
 }
 
 #if HAS_FLOPPY
+
+/*
+ * cli_test_recalibrate - TEST RECALIBRATE: move the floppy head to track 0 and say whether that worked
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
+ */
 short cli_test_recalibrate(short screen, int argc, const char * argv[]) {
     char buffer[80];                /* 2.2.0: messages only (was unsigned char [512]) */
     short i;
@@ -662,6 +710,11 @@ short cli_test_recalibrate(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
+/*
+ * cli_test_seek - TEST SEEK <track>: move the floppy head to a track and say whether that worked
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
+ */
 short cli_test_seek(short screen, int argc, const char * argv[]) {
     char buffer[80];                /* 2.2.0: messages only (was unsigned char [512]) */
     short i;
@@ -688,9 +741,13 @@ short cli_test_seek(short screen, int argc, const char * argv[]) {
 }
 
 /*
- * Test the FDC interface by reading the MBR
+ * cli_test_fdc - TEST FDC DSKCHG | [<lba> [WRITE <data>]]: test the floppy drive
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0, or the error
  *
- * TEST FDC DSKCHG | [<lba> [WRITE <data>]]
+ * DSKCHG prints the disk-change register before and after a recalibrate and a seek. Otherwise
+ * the sector (default 0) is read and dumped; with WRITE it is first filled with <data> and
+ * written.
  */
 short cli_test_fdc(short screen, int argc, const char * argv[]) {
     unsigned char buffer[512];
@@ -779,7 +836,9 @@ short cli_test_fdc(short screen, int argc, const char * argv[]) {
 #endif
 
 /*
- * Test the IDE interface by reading the MBR
+ * cli_test_ide - TEST IDE: read sector 0 (the MBR) of the IDE drive and dump it
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0, or the error
  */
 short cli_test_ide(short screen, int argc, const char * argv[]) {
     unsigned char buffer[512];
@@ -809,13 +868,10 @@ short cli_test_ide(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
-/*
- * Test file creation
- */
 /* 2.0.16 (2026-11-05): LAN9221 tests ported from the A2560Me MCP (same GAVIN byte order: BYTE_TEST long = $21436587) */
 #define sys_scale_loops(n) (n)
 /*
- * LAN [frames] [16|32]: LAN9221 FIFO test in MAC internal loopback (no cable or network needed).
+ * LAN [frames] [16|32] [maxlen]: LAN9221 FIFO test in PHY loopback (no cable or network needed).
  * Sends frames of random length (64..1514 bytes, broadcast) through the TX data FIFO and reads them back from
  * the RX FIFOs, checking every byte. 32 = longword accesses (FPGA build 25+, the FIFO-pop fix is build 29+),
  * 16 = word accesses (low half first). Default: 200 frames, both widths.
@@ -838,34 +894,78 @@ short cli_test_ide(short screen, int argc, const char * argv[]) {
 #define LAN_MAC_CMD     0xA4
 #define LAN_MAC_DATA    0xA8
 
+/*
+ * lan_bswap32 - reverse the byte order of a longword
+ * Input:  v = the longword
+ * Output: v with its bytes reversed
+ */
 static unsigned long lan_bswap32(unsigned long v) {
     return (v >> 24) | ((v >> 8) & 0xFF00UL) | ((v << 8) & 0xFF0000UL) | (v << 24);
 }
-/* numeric register access (longword: the FPGA does the low half, then the high half) */
+/*
+ * lan_rd, lan_wr - read or write a register as a number (byte-swapped; for a longword the FPGA
+ * does the low half, then the high half)
+ * Input:  off = the register's offset; v = the value to write
+ * Output: lan_rd: the value
+ */
 static unsigned long lan_rd(unsigned short off) { return lan_bswap32(LAN_L(off)); }
 static void lan_wr(unsigned short off, unsigned long v) { LAN_L(off) = lan_bswap32(v); }
-/* FIFO data in memory order, at the selected width */
+
+/*
+ * lan_fifo_rd - read a FIFO longword, its bytes in memory order (no byte swap)
+ * Input:  off = the FIFO's offset
+ *         w32 = 1: one longword access; 0: two word accesses, high word first
+ * Output: the data
+ */
 static unsigned long lan_fifo_rd(unsigned short off, short w32) {
     unsigned long hi, lo;
     if (w32) return LAN_L(off);
     hi = LAN_W(off); lo = LAN_W(off + 2);
     return (hi << 16) | lo;
 }
+
+/*
+ * lan_fifo_wr - write a FIFO longword, its bytes in memory order (no byte swap)
+ * Input:  off = the FIFO's offset
+ *         v = the data
+ *         w32 = 1: one longword access; 0: two word accesses, high word first
+ * Output: none
+ */
 static void lan_fifo_wr(unsigned short off, unsigned long v, short w32) {
     if (w32) { LAN_L(off) = v; return; }
     LAN_W(off) = (unsigned short)(v >> 16); LAN_W(off + 2) = (unsigned short)v;
 }
+
+/*
+ * lan_mac_wait - wait until the MAC CSR interface is no longer busy
+ * Input:  none
+ * Output: 0, or -1 on a time-out
+ */
 static short lan_mac_wait(void) {
     long t;
     for (t = 0; t < 100000; t++) if (!(lan_rd(LAN_MAC_CMD) & 0x80000000UL)) return 0;
     return -1;
 }
+
+/*
+ * lan_mac_wr - write a MAC CSR register
+ * Input:  idx = the register number
+ *         v = the value
+ * Output: 0, or -1 on a time-out
+ */
 static short lan_mac_wr(unsigned char idx, unsigned long v) {
     if (lan_mac_wait()) return -1;
     lan_wr(LAN_MAC_DATA, v);
     lan_wr(LAN_MAC_CMD, 0x80000000UL | idx);
     return lan_mac_wait();
 }
+
+/*
+ * lan_mac_rd - read a MAC CSR register
+ * Input:  idx = the register number
+ *         v = where the value goes
+ * Output: 0, or -1 on a time-out
+ */
 static short lan_mac_rd(unsigned char idx, unsigned long *v) {
     if (lan_mac_wait()) return -1;
     lan_wr(LAN_MAC_CMD, 0xC0000000UL | idx);
@@ -873,19 +973,40 @@ static short lan_mac_rd(unsigned char idx, unsigned long *v) {
     *v = lan_rd(LAN_MAC_DATA);
     return 0;
 }
-/* internal PHY (address 1) through MII_ACC (MAC CSR 6) / MII_DATA (MAC CSR 7) */
+
+/*
+ * lan_phy_wait - wait until the MII interface (MAC CSR 6, MII_ACC) is no longer busy
+ * Input:  none
+ * Output: 0, or -1 on a time-out
+ *
+ * The internal PHY (address 1) is reached through MII_ACC (MAC CSR 6) and MII_DATA (MAC CSR 7).
+ */
 static short lan_phy_wait(void) {
     long t;
     unsigned long v;
     for (t = 0; t < 10000; t++) { if (lan_mac_rd(6, &v)) return -1; if (!(v & 1)) return 0; }
     return -1;
 }
+
+/*
+ * lan_phy_wr - write a register of the internal PHY
+ * Input:  reg = the register number
+ *         val = the value
+ * Output: 0, or -1 on a time-out
+ */
 static short lan_phy_wr(unsigned char reg, unsigned short val) {
     if (lan_phy_wait()) return -1;
     if (lan_mac_wr(7, val)) return -1;
     if (lan_mac_wr(6, (1UL << 11) | ((unsigned long)reg << 6) | 2UL | 1UL)) return -1;
     return lan_phy_wait();
 }
+
+/*
+ * lan_phy_rd - read a register of the internal PHY
+ * Input:  reg = the register number
+ *         val = where the value goes
+ * Output: 0, or -1 on a time-out
+ */
 static short lan_phy_rd(unsigned char reg, unsigned short *val) {
     unsigned long v;
     if (lan_phy_wait()) return -1;
@@ -895,6 +1016,12 @@ static short lan_phy_rd(unsigned char reg, unsigned short *val) {
     *val = (unsigned short)v;
     return 0;
 }
+/*
+ * lan_rand8 - the next pseudo-random byte; the same lan_seed gives the same bytes, so a run can be
+ * repeated
+ * Input:  none
+ * Output: the byte
+ */
 static unsigned long lan_seed = 1;
 static unsigned char lan_rand8(void) { lan_seed = lan_seed * 1103515245UL + 12345UL; return (unsigned char)(lan_seed >> 16); }
 
@@ -902,6 +1029,16 @@ static unsigned char lan_tx_buf[1520];
 
 static short lan_maxlen = 1514;
 static unsigned long lan_bitbad[8];   /* bad bytes per wrong bit (data bit of the byte) */
+
+/*
+ * lan_run - send frames of random length (64 - lan_maxlen bytes) in loopback, read each back and
+ * compare it byte by byte
+ * Input:  channel = where to print the first errors
+ *         w32 = 1 for longword FIFO accesses, 0 for word accesses
+ *         frames = how many
+ * Output: the number of frames with a bad RX status, or -1 when a FIFO hung;
+ *         *bad_bytes = the number of wrong bytes (lan_bitbad counts them per bit)
+ */
 static long lan_run(short channel, short w32, short frames, long *bad_bytes) {
     char message[160];      /* MCP 134: was 100 - the TX status line is longer and overwrote the stack (MCP hang) */
     short f, i, len, words, errs = 0, tx_errs = 0;
@@ -983,11 +1120,15 @@ static long lan_run(short channel, short w32, short frames, long *bad_bytes) {
 }
 
 /*
- * LANBUS [count]: LAN9221 local-bus data integrity, separating read errors from write errors.
- *  1. reads of BYTE_TEST (0x87654321; GAVIN longword = 0x21436587) - read path only;
- *  2. random patterns written to FIFO_INT (interrupt levels: plain read / write) and read back twice - a wrong value seen
- *     twice is a write error, a wrong first read followed by a correct second read is a read error.
- * Reports wrong bits per CPU data bit (D31..D0 of the GAVIN longword).
+ * cli_test_lanbus - TEST LANBUS [count]: LAN9221 local-bus data integrity, read errors apart from write errors
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0, or -1 when an access went wrong
+ *
+ * 1. reads of BYTE_TEST (0x87654321; GAVIN longword = 0x21436587) - the read path only;
+ * 2. random patterns written to FIFO_INT (interrupt levels: plain read / write) and read back
+ *    twice - a wrong value seen twice is a write error, a wrong first read followed by a
+ *    correct second read is a read error.
+ * Reports the wrong bits per CPU data bit (D31..D0 of the GAVIN longword).
  */
 short cli_test_lanbus(short channel, int argc, const char * argv[]) {
     char message[160];
@@ -1034,6 +1175,11 @@ short cli_test_lanbus(short channel, int argc, const char * argv[]) {
     return (rd_err + wr_err + rb_err) ? -1 : 0;
 }
 
+/*
+ * cli_test_lan - TEST LAN [frames] [16 | 32] [maxlen]: the LAN9221 FIFO test (see above)
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 when every frame came back right, else -1
+ */
 short cli_test_lan(short channel, int argc, const char * argv[]) {
     char message[160];
     unsigned short bmsr = 0;
@@ -1118,6 +1264,12 @@ short cli_test_lan(short channel, int argc, const char * argv[]) {
 static unsigned char lan_rx_buf[1536];
 static const unsigned char lan_my_mac[6] = { 0x02, 0x46, 0x4E, 0x58, 0x4B, 0x25 };
 
+/*
+ * lan_parse_ip - read an IP address "a.b.c.d"
+ * Input:  s = the text
+ *         ip = where the 4 bytes go
+ * Output: 0, or -1 when s is not an IP address
+ */
 static short lan_parse_ip(const char * s, unsigned char * ip) {
     short i, n;
     for (i = 0; i < 4; i++) {
@@ -1133,7 +1285,14 @@ static short lan_parse_ip(const char * s, unsigned char * ip) {
 
 static long lan_tx_bad = 0;
 static unsigned long lan_tx_last_bad = 0;
-/* send one frame from buf (len bytes, padded to 60), 32-bit FIFO accesses; returns 0, or -1 when the TX FIFO stays full */
+
+/*
+ * lan_send - send one frame, with 32-bit FIFO accesses
+ * Input:  buf, len = the frame (padded to 60 bytes)
+ * Output: 0, or -1 when the TX FIFO stays full
+ *
+ * TX status words of earlier frames are read first; a bad one is counted in lan_tx_bad.
+ */
 static short lan_send(const unsigned char * buf, short len) {
     unsigned long t, v;
     short i, words;
@@ -1155,6 +1314,11 @@ static short lan_send(const unsigned char * buf, short len) {
     return 0;
 }
 
+/*
+ * lan_csum - the Internet checksum (one's complement sum of 16-bit words)
+ * Input:  p, n = the bytes
+ * Output: the checksum, to store as it is
+ */
 static unsigned short lan_csum(const unsigned char * p, short n) {
     unsigned long s = 0;
     short i;
@@ -1164,6 +1328,15 @@ static unsigned short lan_csum(const unsigned char * p, short n) {
     return (unsigned short)~s;
 }
 
+/*
+ * lan_arp - build an ARP frame (60 bytes) from the test's MAC address
+ * Input:  f = where the frame goes
+ *         op = 1 for a request (broadcast), 2 for a reply
+ *         tha = the MAC address to answer (not used for a request)
+ *         my_ip = the sender's IP address
+ *         tpa = the IP address asked for or answered
+ * Output: none
+ */
 static void lan_arp(unsigned char * f, short op, const unsigned char * tha, const unsigned char * my_ip, const unsigned char * tpa) {
     short i;
     for (i = 0; i < 60; i++) f[i] = 0;
@@ -1182,6 +1355,11 @@ extern short cli_test_dac(short channel, int argc, const char * argv[]);
 extern short cli_test_gdma(short channel, int argc, const char * argv[]);
 extern short cli_test_blit(short channel, int argc, const char * argv[]);
 
+/*
+ * cli_test_lannet - TEST LANNET [seconds] [ip] [peer]: the LAN9221 on a real network (see above)
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 when the peer answered and no frame went wrong, else -1
+ */
 short cli_test_lannet(short channel, int argc, const char * argv[]) {
     char message[160];
     unsigned char my_ip[4], peer[4];
@@ -1333,9 +1511,16 @@ short cli_test_lannet(short channel, int argc, const char * argv[]) {
     return (n_bad || !have_peer || n_tx_err || lan_tx_bad) ? -1 : 0;
 }
 
-/* 2.0.14 (2026-11-05): TEST FILECMP <a> [<b>] - read whole files into SDRAM (a at $0300_0000, b at $0380_0000,
- * up to 8 MB each) in 16 KB chunks (chan_read size is a short), print the time + KB/s of each read (file-system speed of /sd and /hd), then
- * compare a with b byte by byte. */
+/*
+ * filecmp_read - read a whole file (up to 8 MB) into memory and print how fast that went
+ * Input:  screen = where to print
+ *         path = the file
+ *         dst = where it goes
+ * Output: the number of bytes read, or -1 when the file would not open;
+ *         *jf = the time it took in jiffies
+ *
+ * Read in 16 KB pieces: the size of chan_read is a short.
+ */
 static long filecmp_read(short screen, const char * path, unsigned char * dst, long * jf) {
     char message[100];
     long total = 0, t0, t1;
@@ -1355,6 +1540,11 @@ static long filecmp_read(short screen, const char * path, unsigned char * dst, l
     return total;
 }
 
+/*
+ * filecmp_run - read file a to $0300_0000 and file b to $0380_0000, then compare them byte by byte
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 (also when the files differ), or ERR_GENERAL without a file
+ */
 static short filecmp_run(short screen, int argc, const char * argv[]) {
     char message[100];
     unsigned char * a = (unsigned char *)0x03000000;
@@ -1378,8 +1568,12 @@ static short filecmp_run(short screen, int argc, const char * argv[]) {
 }
 
 /*
- * TEST FILECMP: 2.2.0: takes its 16 MB of SDRAM ($0300_0000 - $03FF_FFFF) from the allocator first
- * Input:  screen, argc, argv as for every TEST   Output: 0, or ERR_GENERAL (also when the area is in use)
+ * cli_test_filecmp - TEST FILECMP <a> [<b>]: read files (time, KB/s) and compare them (2.0.14)
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0, or ERR_GENERAL (also when the SDRAM area is in use)
+ *
+ * Shows the speed of the file systems on /sd and /hd. 2.2.0: takes its 16 MB of SDRAM
+ * ($0300_0000 - $03FF_FFFF) from the allocator first.
  */
 short cli_test_filecmp(short screen, int argc, const char * argv[]) {
     short result;
@@ -1393,6 +1587,11 @@ short cli_test_filecmp(short screen, int argc, const char * argv[]) {
     return result;
 }
 
+/*
+ * cli_test_create - TEST CREATE <path>: make a new file holding "Hello, world!"
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0, or ERR_GENERAL (also when the file already exists)
+ */
 short cli_test_create(short screen, int argc, const char * argv[]) {
     short n;
 
@@ -1420,6 +1619,12 @@ short cli_test_create(short screen, int argc, const char * argv[]) {
 }
 
 #if HAS_PARALLEL_PORT
+
+/*
+ * cli_test_lpt - TEST LPT: set the parallel port's lines with the function keys, until ESC
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
+ */
 short cli_test_lpt(short screen, int argc, const char * argv[]) {
     char message[160];
     unsigned char scancode;
@@ -1502,6 +1707,11 @@ short cli_test_lpt(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
+/*
+ * cmd_test_print - TEST PRINT: send test lines to the printer, until ESC or an error
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
+ */
 short cmd_test_print(short screen, int argc, const char * argv[]) {
     const char * test_pattern = "0123456789ABCDEFGHIJKLMNOPQRTSUVWZXYZ\r\n";
 
@@ -1539,8 +1749,10 @@ short cmd_test_print(short screen, int argc, const char * argv[]) {
 }
 #endif
 
-/**
- * Test the ANSI escape codes
+/*
+ * cmd_test_ansi - TEST ANSI: show the ANSI escape codes at work (cursor moves, colours, insert, delete, erase, regions)
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
  */
 short cmd_test_ansi(short screen, int argc, const char * argv[]) {
     t_rect old_region, region;
@@ -1630,6 +1842,11 @@ short cmd_test_ansi(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
+/*
+ * cli_test_textscroll - TEST TEXTSCROLL byte | word: fill the text memory with letters, wait 3 s, then move it all one character left with byte or word copies
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
+ */
 static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
     int i;
     char c;
@@ -1710,7 +1927,11 @@ static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
     return 0;
 }
 
-
+/*
+ * cli_test_background - TEST BACKGROUND <0xaarrggbb>: show a colour as the background of screen A for 3 s
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0
+ */
 static short cli_test_background (short screen, int argc, const char * argv[]) {
     if (argc != 2) {
         print (screen, "AARRGGBB color code missing.");
@@ -1736,10 +1957,10 @@ static short cli_test_background (short screen, int argc, const char * argv[]) {
 }
 
 /*
- * 2.2.0: TEST SDRAM - check the SDRAM block allocator (memory.c) on the machine itself.
- *
- * sdram_check - print one check and count it
- * Input:  screen = where to print; ok = whether the check passed; what = what was checked;
+ * sdram_check - print one check of TEST SDRAM and count it
+ * Input:  screen = where to print
+ *         ok = whether the check passed
+ *         what = what was checked
  *         passed, total = the counters
  * Output: none
  */
@@ -1754,12 +1975,13 @@ static void sdram_check(short screen, short ok, const char * what, short * passe
 }
 
 /*
- * cli_test_sdram - TEST SDRAM: allocate, free and claim blocks with the test owner, check every
- * answer, and give everything back at the end
- * Input:  screen, argc, argv as for every TEST   Output: 0 if every check passed, else ERR_GENERAL
+ * cli_test_sdram - TEST SDRAM: check the SDRAM block allocator (memory.c) on the machine itself (2.2.0)
+ * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 if every check passed, else ERR_GENERAL
  *
- * Blocks already in use (the network pool at $0500_0000) stay; the address checks start at the
- * first free page and need the 16 MB after it free.
+ * Allocates, frees and claims blocks with the test owner, checks every answer, and gives
+ * everything back at the end. Blocks already in use (the network pool at $0500_0000) stay; the
+ * address checks start at the first free page and need the 16 MB after it free.
  */
 short cli_test_sdram(short screen, int argc, const char * argv[]) {
     char message[100];
@@ -1943,6 +2165,11 @@ const t_cli_test_feature cli_test_features[] = {
     {"END", "END", 0}
 };
 
+/*
+ * test_help - print the list of TEST features
+ * Input:  screen = where to print
+ * Output: none
+ */
 void test_help(short screen) {
     p_cli_test_feature f;
     int i;
@@ -1959,9 +2186,6 @@ void test_help(short screen) {
     }
 }
 
-/*
- * Test command
- */
 short cmd_test(short screen, int argc, const char * argv[]) {
     short i;
     p_cli_test_feature f;
@@ -1996,8 +2220,6 @@ short cmd_test(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
-// This is meant as a buffer so because of one byte missing in the transfer might get the whole command Test to fail.
-// Don't use this routine.
 short cmd_Dummy (short screen, int argc, const char * argv[])
 {
     argc = argc + 1;

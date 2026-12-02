@@ -1,5 +1,9 @@
-/*
- * Startup file for the Foenix/MCP
+/**
+ * @file foenixmcp.c
+ *
+ * The MCP's start: main() runs after the start-up code (startup_m68040.s) has set up the CPU and
+ * the C run-time. It sets up the hardware and the drivers, the command line and the caches, shows
+ * the splash screen and boots from the chosen device (boot.c), which ends in the command line.
  */
 
 #include "log_level.h"
@@ -68,19 +72,25 @@ extern char __memory_start[];
 #include "cache.h"
 #include "rsrc/font/MSX_CP437_8x8.h"
 
-/* Performs all hardware initializations */
 static void hw_initialize(void);
-
-/* Install OS drivers */
 static void os_devices_initialize(void);
 
-
+/*
+ * mcp_init - set up the hardware, then install the drivers
+ * Input:  none
+ * Output: none
+ */
 void mcp_init(void) {
     hw_initialize();
     os_devices_initialize();
 }
 
 
+/*
+ * main - the MCP: set everything up, show the splash screen and boot
+ * Input:  argc, argv = not used
+ * Output: does not return (the command line or a boot sector takes over)
+ */
 int main(int argc, char * argv[]) {
     short result;
     short i;
@@ -88,8 +98,7 @@ int main(int argc, char * argv[]) {
     mcp_init();
     buzzer_off();
 
-    // At this point, we should be able to call into to console to print to the screens
-    /* Play the SID test bong on the Gideon SID implementation */
+    /* The start-up sound: a note on the FPGA's SID (also a sign the sound works) */
     sid_test_internal();
     TRACE("Internal SID tested");
 
@@ -118,18 +127,23 @@ TRACE1("Booting from device %d",boot_dev);
     INFO("Stopping.");
 #endif
 
-    /* Infinite loop... TODO: we could STOP the processor. */
+    /* Only reached on a machine without a boot screen above */
     while (1) {
     };
 }
 
 
+/* FatFS's drive names: drive 0 is /sd, 1 /fd, 2 /hd (the BDEV_xxx numbers, block.h) */
 const char* VolumeStr[FF_VOLUMES] = { "sd", "fd", "hd" };
 
 t_sys_info info;
 
 /*
- * Initialize the hardware.
+ * hw_initialize - set the hardware and the memory up: the LPC bus and SuperIO, the log, the top
+ * of RAM and the SDRAM, the network pool, the MMU, indicators, interrupts, timers, the real-time
+ * clock, the sound chips (muted), the keyboards and the text screens; then interrupts on
+ * Input:  none
+ * Output: none
  */
 static void hw_initialize(void) {
     int i;
@@ -241,7 +255,13 @@ static void hw_initialize(void) {
 }
 
 
-/* Install OS devices */
+/*
+ * os_devices_initialize - install the drivers: printer, MIDI and serial ports, the variables,
+ * the text screens, the channel and block device tables, the consoles, the drives and the file
+ * system
+ * Input:  none
+ * Output: none
+ */
 static void os_devices_initialize(void) {
     short res;
 

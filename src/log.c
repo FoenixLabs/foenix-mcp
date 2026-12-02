@@ -1,5 +1,7 @@
-/*
- * A logging utility
+/**
+ * @file log.c
+ *
+ * The debug log, the error texts, the panic screen and program faults: see log.h.
  */
 
 #include <stdarg.h>
@@ -25,9 +27,7 @@
 #include "A2560K/vky_chan_b.h"
 #endif
 
-/* Channel to which the logging output should go.
- * See log.h
- */
+/* Where the log goes (LOG_CHANNEL_xxx, log.h) */
 static short log_channel;
 
 
@@ -35,7 +35,7 @@ short log_level;
 #if DEFAULT_LOG_LEVEL >= 0
 char logbuf[LOGBUF_SIZE]; // Should hopefully be long enough ! It's here so we don't require more stack space
 #endif
-// do_log either points to log_to_uart or log_to_screen.
+/* The function that writes a log line for the chosen channel (log_init sets it) */
 void (*do_log)(const char* message);
 
 static void log_to_uart(const char* message);
@@ -49,7 +49,6 @@ static short uart; // UART id to use with the uart_xxx functions
 #define UART_COM1 0
 #define UART_COM2 1
 
-/* Can use the buzzer as sound clues */
 void buzzer_on(void) {
     *(GABE_CTRL_REG) |= BUZZER_CONTROL;
 }
@@ -138,9 +137,6 @@ const char * err_messages[] = {
     "memory used by the MCP"
 };
 
-/*
- * Return human readable message for an error number
- */
 const char * err_message(short err_number) {
     short index = 0 - err_number;
 
@@ -151,14 +147,6 @@ const char * err_message(short err_number) {
     }
 }
 
-/*
- * Print an error message
- *
- * Inputs:
- * channel = the number of the channel to print to
- * message = a message string to print before the error
- * err_number = the number of the error
- */
 void err_print(short channel, const char * message, short err_number) {
     char buffer[160];
 
@@ -175,6 +163,8 @@ void err_print(short channel, const char * message, short err_number) {
 /*
  * panic_box - the panic screen before 2.1.0: a red screen with a box (machines other than the
  * A2560K / A2560X / GenX); waits for ever
+ * Input:  none
+ * Output: does not return
  */
 static void panic_box(void) {
     char buffer[160];
@@ -272,7 +262,6 @@ TRACE("PANIC------------------------------------------");
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
 /*
  * panic_name - the name of the exception in panic_number
- *
  * Input:  address_expected = set to 1 if panic_address means something for it
  * Output: the name
  */
@@ -295,13 +284,12 @@ static const char * panic_name(short * address_expected) {
 /*
  * panic_bar - write the error in white on red into the USER part of the top bar of a screen,
  * straight into its text memory
- *
- * The APP part keeps the path of the program that went wrong, the CLOCK part the time. The hint
- * is added only where it fits (wide screens).
- *
  * Input:  text, color = the text and colour memory of the screen; screen = its number;
  *         message = the error; hint = added after it if there is room
  * Output: none
+ *
+ * The APP part keeps the path of the program that went wrong, the CLOCK part the time. The hint
+ * is added only where it fits (wide screens).
  */
 static void panic_bar(volatile unsigned char * text, volatile unsigned char * color, short screen,
                       const char * message, const char * hint) {
@@ -322,10 +310,7 @@ static void panic_bar(volatile unsigned char * text, volatile unsigned char * co
     }
 }
 
-/*
- * Display a panic: an exception the MCP cannot handle (bus error, illegal instruction, ...).
- *
- * 2.1.0: the screen is left as it is, so the last text of the program that went wrong stays
+/* panic: 2.1.0: the screen is left as it is, so the last text of the program that went wrong stays
  * visible; the error is shown in white on red in the USER part of the top bar (row 0 belongs to
  * the MCP) of both screens, so the APP part still shows the program's path; also sent to the log
  * (COM1). After a key the start-up code goes back to the command
@@ -374,8 +359,7 @@ extern ASMCALL void proc_return(int result);
 extern void * proc_return_point;
 
 /*
- * program_fault - 2.2.0: an exception in a program (user mode) ends only that program
- *
+ * program_fault - an exception in a program (user mode) ends only that program (2.2.0)
  * Input:  none (panic_number, panic_pc, panic_address, panic_ssw are set by the start-up code)
  * Output: does not return for a program fault: the program ends as through sys_exit (its SDRAM
  *         blocks freed, its sockets closed, the MCP's caches and MMU set up again) and the command
@@ -432,18 +416,10 @@ void panic(void) {
 }
 #endif
 
-/*
- * Set the maximum level of verbosity in logging.
- * To be printed, a message must have a level lower or equal to this level.
- *
- * Input:
- * level = the maximum level of verbosity to log
- */
 void log_setlevel(short level) {
     log_level = level;
 }
 
-/* See do in the .h file */
 void set_log_channel(short channel) {
     if (log_channel != channel) {
         log_channel = channel;
@@ -451,6 +427,12 @@ void set_log_channel(short channel) {
     }
 }
 
+/*
+ * log_to_uart, log_to_screen, log_to_channel_A_low_level - write one log line to the serial port,
+ * to a screen, or straight into channel A's text memory (do_log points to one of them)
+ * Input:  message = the line
+ * Output: none
+ */
 static void log_to_uart(const char *message) {
     char *c = (char*)message;
     while (*c) {
@@ -474,16 +456,6 @@ static void log_to_channel_A_low_level(const char *message) {
 }
 #endif
 
-/*
- * Log a message to the console.
- *
- * Inputs:
- * level = the severity of the message... the logging level will filter messages displayed
- * message/args = like printf.
- *
- * Caveat:
- * The total length should not exceed 512 chars.
- */
 void logmsg(short level, const char * message, ...) {
     if (level > log_level)
         return;
@@ -496,14 +468,6 @@ void logmsg(short level, const char * message, ...) {
     do_log(logbuf);
 }
 
-/*
- * Log a message to the console
- *
- * Inputs:
- * level = the severity of the message... the logging level will filter messages displayed
- * message1 = the first part of the message to log
- * message2 = the second part of the message to log
- */
 void log2(short level, const char * message1, const char * message2) {
     if (level <= log_level) {
         char line[160];
@@ -512,15 +476,6 @@ void log2(short level, const char * message1, const char * message2) {
     }
 }
 
-/*
- * Log a message to the console
- *
- * Inputs:
- * level = the severity of the message... the logging level will filter messages displayed
- * message1 = the first part of the message to log
- * message2 = the second part of the message to log
- * message3 = the third part of the message to log
- */
 void log3(short level, const char * message1, const char * message2, const char * message3) {
     if (level <= log_level) {
         char line[160];
@@ -529,14 +484,6 @@ void log3(short level, const char * message1, const char * message2, const char 
     }
 }
 
-/*
- * Log a message with a number
- *
- * Inputs:
- * level = the severity of the message... the logging level will filter messages displayed
- * message1 = the first part of the message to log
- * n = the number to log
- */
 void log_num(short level, char * message, int n) {
     char line[160];
 
@@ -546,9 +493,6 @@ void log_num(short level, char * message, int n) {
     }
 }
 
-/*
- * Send a single character to the debugging channel
- */
 void log_c(short level, char c) {
     char line[2];
     line[0] = c;

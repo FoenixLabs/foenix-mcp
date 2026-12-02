@@ -24,37 +24,33 @@
 
 #define NET_VALUE_MAX       18      /* longest value: "00:0D:80:61:94:AB" + 0 */
 
-/**
- * Find a network setting by name (DHCP, IP, MASK, GATEWAY, MAC; any case).
- *
- * @param name the name
- * @return NET_SET_DHCP ... NET_SET_MAC, or -1 for an unknown name
+/*
+ * net_setting_index - find a network setting by name (DHCP, IP, MASK, GATEWAY, MAC; any case)
+ * Input:  name = the name
+ * Output: NET_SET_DHCP ... NET_SET_MAC, or -1 for an unknown name
  */
 extern short net_setting_index(const char * name);
 
-/**
- * The name of a network setting, as SET NET and GET NET use it.
- *
- * @param index NET_SET_DHCP ... NET_SET_MAC
- * @return the name
+/*
+ * net_setting_name - the name of a network setting, as SET NET and GET NET use it
+ * Input:  index = NET_SET_DHCP ... NET_SET_MAC
+ * Output: the name
  */
 extern const char * net_setting_name(short index);
 
-/**
- * Change a network setting. The value is checked; "" (or DEFAULT) makes it the default again.
- * A change is used at the next NET ON.
- *
- * @param index NET_SET_DHCP ... NET_SET_MAC
- * @param value the new value
- * @return 0, or ERR_BAD_ARGUMENT if the value is not valid for this setting
+/*
+ * net_setting_set - change a network setting. The value is checked; "" (or DEFAULT) makes it
+ * the default again. A change is used at the next NET ON
+ * Input:  index = NET_SET_DHCP ... NET_SET_MAC
+ *         value = the new value
+ * Output: 0, or ERR_BAD_ARGUMENT if the value is not valid for this setting
  */
 extern short net_setting_set(short index, const char * value);
 
-/**
- * The value of a network setting.
- *
- * @param index NET_SET_DHCP ... NET_SET_MAC
- * @return the value; "" means the default (FELINC's own)
+/*
+ * net_setting_get - the value of a network setting
+ * Input:  index = NET_SET_DHCP ... NET_SET_MAC
+ * Output: the value; "" means the default (FELINC's own)
  */
 extern const char * net_setting_get(short index);
 
@@ -62,39 +58,43 @@ extern const char * net_setting_get(short index);
 #define NET_STATE_OFF       0       /* not started (or stopped with NET OFF) */
 #define NET_STATE_ON        1       /* FELINC runs */
 
-/**
- * Start the network with the current settings (NET ON).
- *
- * @param channel where to print what happens (the console of the NET ON command)
- * @return 0 if the network runs, or a negative error
+/*
+ * net_start - start the network with the current settings (NET ON)
+ * Input:  channel = where to print what happens (the console of the NET ON command)
+ * Output: 0 if the network runs, or a negative error
  */
 extern short net_start(short channel);
 
-/**
- * Stop the network (NET OFF).
- *
- * @param channel where to print what happens
+/*
+ * net_stop - stop the network (NET OFF)
+ * Input:  channel = where to print what happens
+ * Output: none
  */
 extern void net_stop(short channel);
 
-/**
- * Let the network do its work (received frames, timers, DHCP). Call it often while the network
- * is on; it does nothing when the network is off. Stops the network after an error inside FELINC.
+/*
+ * net_poll - let the network do its work (received frames, timers, DHCP). Call it often while
+ * the network is on; it does nothing when the network is off. Stops the network after an error
+ * inside FELINC
+ * Input:  none
+ * Output: none
  */
 extern void net_poll(void);
 
-/**
- * Take / give back the lock around work inside FELINC (FELINC is not reentrant; the background
- * tick skips its turn while the lock is taken). Used by net.c and net_sys.c.
+/*
+ * net_lock - take / give back the lock around work inside FELINC (FELINC is not reentrant; the
+ * background tick skips its turn while the lock is taken). Used by net.c and net_sys.c
+ * Input:  none
+ * Output: none
  */
 extern void net_lock(void);
 extern void net_unlock(void);
 
-/**
- * The network's turn in the background: called by the RTC interrupt every 15 ms. Polls FELINC
- * when nobody else is inside it.
- *
- * @return the character for the top bar: ' ' off, 0xFA no address yet, 0x12 on with an address,
+/*
+ * net_tick - the network's turn in the background: called by the RTC interrupt every 15 ms.
+ * Polls FELINC when nobody else is inside it
+ * Input:  none
+ * Output: the character for the top bar: ' ' off, 0xFA no address yet, 0x12 on with an address,
  *         0x13 stopped after an error
  */
 extern char net_tick(void);
@@ -105,55 +105,58 @@ extern char net_tick(void);
 #define NET_LIST_ARP        2       /* the ARP table */
 #define NET_LIST_DNS        3       /* the DNS cache */
 
-/**
- * Show the network's address and one of FELINC's lists (only while the network is on).
- *
- * @param channel the screen of the NET command that asks for it
- * @param list NET_LIST_STATUS, NET_LIST_TCP, NET_LIST_ARP or NET_LIST_DNS
+/*
+ * net_print_status - show the network's address and one of FELINC's lists (only while the
+ * network is on)
+ * Input:  channel = the screen of the NET command that asks for it
+ *         list = NET_LIST_STATUS, NET_LIST_TCP, NET_LIST_ARP or NET_LIST_DNS
+ * Output: none
  */
 extern void net_print_status(short channel, short list);
 
-/**
- * Look up a name through DNS and print its address (the NSLOOKUP command). Waits up to 10 s.
- *
- * @param channel where to print
- * @param name the name, like "gitlab.com"
- * @return 0 if found, a negative error if not (or the network is off)
+/*
+ * net_resolve - look up a name through DNS and print its address (the NSLOOKUP command). Waits
+ * up to 10 s
+ * Input:  channel = where to print
+ *         name = the name, like "gitlab.com"
+ * Output: 0 if found, a negative error if not (or the network is off)
  */
 extern short net_resolve(short channel, const char * name);
 
-/**
- * Print an IPv4 address as a.b.c.d.
- *
- * @param channel where to print
- * @param ip the address (a in the top byte)
+/*
+ * net_print_ip - print an IPv4 address as a.b.c.d
+ * Input:  channel = where to print
+ *         ip = the address (a in the top byte)
+ * Output: none
  */
 extern void net_print_ip(short channel, uint32_t ip);
 
-/**
- * The state of the network.
- *
- * @return NET_STATE_OFF or NET_STATE_ON
+/*
+ * net_state - the state of the network
+ * Input:  none
+ * Output: NET_STATE_OFF or NET_STATE_ON
  */
 extern short net_state(void);
 
-/**
- * Add a line to the network log, with the time in front. Never prints to the screen.
- * Also the output hook for FELINC's background messages.
- *
- * @param text the message; a newline at its end is not needed (one is added)
+/*
+ * net_log - add a line to the network log, with the time in front. Never prints to the screen.
+ * Also the output hook for FELINC's background messages
+ * Input:  text = the message; a newline at its end is not needed (one is added)
+ * Output: none
  */
 extern void net_log(const char * text);
 
-/**
- * Print the network log, oldest line first.
- *
- * @param channel where to print
+/*
+ * net_log_print - print the network log, oldest line first
+ * Input:  channel = where to print
+ * Output: none
  */
 extern void net_log_print(short channel);
 
-/**
- * Empty the network log.
+/*
+ * net_log_clear - empty the network log
+ * Input:  none
+ * Output: none
  */
 extern void net_log_clear(void);
 

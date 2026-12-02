@@ -1,29 +1,31 @@
-/** @file: variables.h
+/**
+ * @file variables.h
  *
- * Define routines to manage system variables
+ * System variables: names with a text value (the SHELL setting, and sys_var_set / sys_var_get for
+ * programs), kept in a list in the MCP's memory. Names are not case sensitive.
  */
 
 #ifndef __VARIABLES_H
 
-/**
- * Initialize the system variables
+/*
+ * var_init - start with no variables (at boot)
+ * Input:  none
+ * Output: none
  */
 extern void var_init();
 
-/**
- * Set the value of a variable
- *
- * @param name the name of the variable to set
- * @param value the value the variable should have
- * @return 0 on success, negative number on error
+/*
+ * var_set - set a variable, making it if it does not exist (sys_var_set)
+ * Input:  name = the variable
+ *         value = its value (copied; 0 counts as "")
+ * Output: 0, or ERR_OUT_OF_MEMORY
  */
 extern short var_set(const char *name, const char *value);
 
-/**
- * Get the value of a variable
- *
- * @param name the name of the variable to set
- * @return pointer to the string on success, 0 if not found
+/*
+ * var_get - a variable's value (sys_var_get)
+ * Input:  name = the variable
+ * Output: its value, or 0 if there is no such variable
  */
 extern const char * var_get(const char *name);
 

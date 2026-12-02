@@ -1,5 +1,7 @@
-/*
- * Definitions of functions to support the CODEC
+/**
+ * @file codec.c
+ *
+ * The audio CODEC: see codec.h.
  */
 
 #include "snd/codec.h"
@@ -7,7 +9,9 @@
 static unsigned char volume = 0xff;
 
 /*
- * Wait for the CODEC to be ready to receive more data.
+ * codec_wait - wait for the CODEC to be ready to receive more data
+ * Input:  none
+ * Output: none
  */
 void codec_wait() {
     while (*CODEC == 0x8000);
@@ -33,12 +37,6 @@ void init_codec() {
     codec_set_volume(0xff);
 }
 
-/*
- * Set the master digital volume
- *
- * Inputs:
- * vol = level of attenuation (0xff = full volume, 0x00 = mute)
- */
 void codec_set_volume(unsigned char vol) {
     volume = vol;
 
@@ -49,9 +47,6 @@ void codec_set_volume(unsigned char vol) {
     *CODEC = 0x0400 | (vol >> 1);
 }
 
-/*
- * Return the current volume
- */
 unsigned char codec_get_volume() {
     return volume;
 }
