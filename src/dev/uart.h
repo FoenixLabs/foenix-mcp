@@ -33,11 +33,30 @@ extern void uart_setbps(short uart, unsigned short bps_code);
 extern void uart_setlcr(short uart, unsigned char lcr_bits);
 
 /*
- * uart_init - set a UART up: 115200 bps, 8 data bits, 1 stop bit, no parity, FIFOs on
+ * uart_init - set a UART up with its setting (uart_configure; 115200 bps, 8 data bits, 1 stop bit,
+ * no parity until it is changed), FIFOs on
  * Input:  uart = 0 for COM1, 1 for COM2
  * Output: none
  */
 extern void uart_init(short uart);
+
+/*
+ * uart_configure - change a port's setting (SET COM1 / COM2, 2.2.0) and set the port up with it.
+ * Every later set-up of the port (an open channel, the log) uses it.
+ * Input:  uart = 0 for COM1, 1 for COM2
+ *         spec = "<bps>,<data bits>,<stop bits>,<parity>", for example "9600,8,1,NONE"; fields
+ *         may be left off at the end and keep their values
+ * Output: 0, or ERR_BAD_ARGUMENT (the setting is then unchanged)
+ */
+extern short uart_configure(short uart, const char * spec);
+
+/*
+ * uart_get_config - a port's setting as text (GET COM1 / COM2)
+ * Input:  uart = 0 for COM1, 1 for COM2
+ *         size = the size of text
+ * Output: text = for example "115200,8,1,NONE"
+ */
+extern void uart_get_config(short uart, char * text, short size);
 
 /*
  * uart_has_bytes - is there a byte to read?

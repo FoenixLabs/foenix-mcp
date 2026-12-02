@@ -130,6 +130,14 @@ program memory) and takes only 2048-byte (8x8) and 4096-byte (8x16) fonts, and
 only a size the screen can show: on the A2560K, screen 0 shows 8x16 only and
 screen 1 both (an 8x8 font used to garble screen 0). `SET HELP` says which.
 
+**SET COM1 / SET COM2** set up a serial port: `SET COM1 9600,8,1,NONE` (bits
+per second, data bits, stop bits, parity; fields left off at the end keep their
+values; parity may also be N, O, E, M or S). `GET COM1` shows it. The setting is
+used every time the port is set up: when a program opens it, for the log and for
+`SET CONSOLE`. Before, every open reset the port to 115200 bps. A program that
+opens a port with an empty description now gets the port's setting (it was an
+error).
+
 **The second screen's console** is now called `CDEV_CONSOLE_2`; the old name
 `CDEV_EVID` still works.
 

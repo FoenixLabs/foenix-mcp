@@ -31,6 +31,7 @@
 #include "dev/kbd_a2560k.h"
 #include "dev/console.h"
 #endif
+#include "dev/uart.h"
 
 #define MAX_SETTING_NAME    64
 #define MAX_SETTING_HELP    128     /* 2.1.2: longest help line; was 80, the CLOCK line is longer */
@@ -827,6 +828,47 @@ short cli_console_get(short channel, char * value, short size) {
 
 #endif
 
+/*
+ * 2.2.0: SET COM1 / SET COM2 <bps>[,<data bits>[,<stop bits>[,<parity>]]] - the setting of a serial
+ * port, for example 9600,8,1,NONE. It is used every time the port is set up: when a program opens
+ * the port, for the log and for SET CONSOLE. Fields left off at the end keep their values.
+ */
+
+/*
+ * cli_com_set - set a serial port's line (uart_configure)
+ * Input:  channel = the console, for the usage text; uart = 0 for COM1, 1 for COM2; value = as typed
+ * Output: 0, or ERR_BAD_ARGUMENT
+ */
+static short cli_com_set(short channel, short uart, const char * value) {
+    short result = uart_configure(uart, value);
+    if (result != 0) {
+        print(channel, "USAGE: SET COM1|COM2 <bps>[,<data bits>[,<stop bits>[,<parity>]]], for example 9600,8,1,NONE\n"
+                       "  bps 300 - 115200, data bits 5 - 8, stop bits 1 or 2, parity NONE|ODD|EVEN|MARK|SPACE\n");
+    }
+    return result;
+}
+
+/* cli_com1_set / cli_com1_get, cli_com2_set / cli_com2_get - SET / GET COM1 and COM2 */
+static short cli_com1_set(short channel, const char * value) {
+    return cli_com_set(channel, 0, value);
+}
+
+static short cli_com1_get(short channel, char * value, short size) {
+    uart_get_config(0, value, size);
+    return 0;
+}
+
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+static short cli_com2_set(short channel, const char * value) {
+    return cli_com_set(channel, 1, value);
+}
+
+static short cli_com2_get(short channel, char * value, short size) {
+    uart_get_config(1, value, size);
+    return 0;
+}
+#endif
+
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
 
 /*
@@ -1094,6 +1136,10 @@ void cli_set_init() {
     cli_set_register("CLOCK", "CLOCK ON|OFF|12|24 -- the same as the CLOCK command (kept for old mcp.init files)", cli_clock_set, 0);
 #if MODEL == MODEL_FOENIX_A2560K
     cli_set_register("CONSOLE", "CONSOLE OFF|COM1|COM2 -- copy console output to a serial port (OFF by default)", cli_console_set, cli_console_get);
+#endif
+    cli_set_register("COM1", "COM1 <bps>,<data>,<stop>,<parity> -- serial port 1, e.g. 9600,8,1,NONE (115200,8,1,NONE at start)", cli_com1_set, cli_com1_get);
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+    cli_set_register("COM2", "COM2 <bps>,<data>,<stop>,<parity> -- serial port 2, the same as COM1", cli_com2_set, cli_com2_get);
 #endif
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
     cli_set_register("BG", "BG <name>|RGBrrrgggbbb -- background colour (see SET HELP)", cli_bg_set, cli_bg_get);
