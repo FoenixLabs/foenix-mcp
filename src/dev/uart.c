@@ -4,6 +4,8 @@
  * The serial ports COM1 and COM2: see uart.h.
  */
 
+#include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -59,19 +61,150 @@ void uart_setlcr(short uart, unsigned char lcr_bits) {
     }
 }
 
+/* 2.2.0: the setting of each port (SET COM1 / SET COM2), used every time a port is set up again:
+   the speed as the divisor code and the line control bits. 115200 bps, 8 data bits, 1 stop bit, no
+   parity until it is changed. */
+static unsigned short uart_cfg_bps[2] = { UART_115200, UART_115200 };
+static unsigned char uart_cfg_lcr[2] = { LCR_PARITY_NONE | LCR_STOPBIT_1 | LCR_DATABITS_8,
+                                         LCR_PARITY_NONE | LCR_STOPBIT_1 | LCR_DATABITS_8 };
+
+/* The speeds a port can run at, with their divisor codes (uart_reg.h) */
+static const struct {
+    long bps;
+    unsigned short code;
+} uart_speeds[] = {
+    { 300, UART_300 }, { 1200, UART_1200 }, { 2400, UART_2400 }, { 4800, UART_4800 },
+    { 9600, UART_9600 }, { 19200, UART_19200 }, { 38400, UART_38400 }, { 57600, UART_57600 },
+    { 115200, UART_115200 }, { 0, 0 }
+};
+
+/* The parities, as typed (a word or its first letter) and as LCR bits */
+static const struct {
+    const char * name;
+    unsigned char bits;
+} uart_parities[] = {
+    { "NONE", LCR_PARITY_NONE }, { "ODD", LCR_PARITY_ODD }, { "EVEN", LCR_PARITY_EVEN },
+    { "MARK", LCR_PARITY_MARK }, { "SPACE", LCR_PARITY_SPACE }, { 0, 0 }
+};
+
 void uart_init(short uart) {
     volatile unsigned char * uart_base = uart_get_base(uart);
 
     if (uart_base) {
-        /* Default: 115200 bps */
-        uart_setbps(uart, UART_115200);
-
-        /* Set: no parity, 1 stop bit, 8 data bits */
-        uart_setlcr(uart,  LCR_PARITY_NONE | LCR_STOPBIT_1 | LCR_DATABITS_8);
+        /* 2.2.0: the port's setting (SET COM1 / COM2), 115200 bps 8 data bits, 1 stop bit and no
+           parity unless it was changed. It always set 115200, so every open of a channel and the
+           log's set-up threw a changed speed away. */
+        uart_setbps(uart, uart_cfg_bps[uart & 1]);
+        uart_setlcr(uart, uart_cfg_lcr[uart & 1]);
 
         /* Enable FIFO, set for 56 byte trigger level */
-       uart_base[UART_FCR] = 0xC1;
+        uart_base[UART_FCR] = 0xC1;
     }
+}
+
+/*
+ * uart_parse - read a description of the line: "<bps>,<data bits>,<stop bits>,<parity>"
+ * Input:  spec = the text; fields may be left off at the end (they keep the values in bps / lcr)
+ *         bps, lcr = the values to start from
+ * Output: 0, or ERR_BAD_ARGUMENT for a value that is not allowed; bps, lcr = the new values
+ */
+static short uart_parse(const char * spec, unsigned short * bps, unsigned char * lcr) {
+    char copy[80];
+    char * saveptr;
+    char * token;
+    unsigned short new_bps = *bps;
+    unsigned char new_lcr = *lcr;
+    short field;
+    long value;
+    short i;
+
+    strncpy(copy, spec, sizeof(copy) - 1);
+    copy[sizeof(copy) - 1] = 0;
+    saveptr = copy;
+
+    for (field = 0; (token = mcp_strtok_r(copy, ",", &saveptr)) != 0; field++) {
+        while (*token == ' ') {
+            token++;
+        }
+        value = atol(token);
+        switch (field) {
+            case 0:     /* bits per second */
+                for (i = 0; (uart_speeds[i].bps != 0) && (uart_speeds[i].bps != value); i++) {
+                }
+                if (uart_speeds[i].bps == 0) {
+                    return ERR_BAD_ARGUMENT;
+                }
+                new_bps = uart_speeds[i].code;
+                break;
+
+            case 1:     /* data bits: 5 - 8 (LCR bits 1-0 = data bits - 5) */
+                if ((value < 5) || (value > 8)) {
+                    return ERR_BAD_ARGUMENT;
+                }
+                new_lcr = (new_lcr & ~0x03) | (unsigned char)(value - 5);
+                break;
+
+            case 2:     /* stop bits: 1 or 2 */
+                if ((value != 1) && (value != 2)) {
+                    return ERR_BAD_ARGUMENT;
+                }
+                new_lcr = (new_lcr & ~LCR_STOPBIT_2) | ((value == 2) ? LCR_STOPBIT_2 : LCR_STOPBIT_1);
+                break;
+
+            case 3:     /* parity: NONE, ODD, EVEN, MARK or SPACE, or its first letter, any case */
+                for (i = 0; uart_parities[i].name != 0; i++) {
+                    if ((strcicmp(token, uart_parities[i].name) == 0) ||
+                        ((token[1] == 0) && (toupper((unsigned char)token[0]) == uart_parities[i].name[0]))) {
+                        break;
+                    }
+                }
+                if (uart_parities[i].name == 0) {
+                    return ERR_BAD_ARGUMENT;
+                }
+                new_lcr = (new_lcr & ~LCR_PARITY_SPACE) | uart_parities[i].bits;
+                break;
+
+            default:
+                return ERR_BAD_ARGUMENT;    /* more than four fields */
+        }
+    }
+
+    *bps = new_bps;
+    *lcr = new_lcr;
+    return 0;
+}
+
+short uart_configure(short uart, const char * spec) {
+    unsigned short bps = uart_cfg_bps[uart & 1];
+    unsigned char lcr = uart_cfg_lcr[uart & 1];
+    short result = uart_parse(spec, &bps, &lcr);
+
+    if (result == 0) {
+        uart_cfg_bps[uart & 1] = bps;
+        uart_cfg_lcr[uart & 1] = lcr;
+        uart_init(uart);
+    }
+    return result;
+}
+
+void uart_get_config(short uart, char * text, short size) {
+    unsigned short bps = uart_cfg_bps[uart & 1];
+    unsigned char lcr = uart_cfg_lcr[uart & 1];
+    char buffer[40];
+    long speed = 0;
+    short i;
+
+    for (i = 0; uart_speeds[i].bps != 0; i++) {
+        if (uart_speeds[i].code == bps) {
+            speed = uart_speeds[i].bps;
+        }
+    }
+    for (i = 0; (uart_parities[i].name != 0) && (uart_parities[i].bits != (lcr & LCR_PARITY_SPACE)); i++) {
+    }
+    sprintf(buffer, "%ld,%d,%d,%s", speed, (lcr & 0x03) + 5, (lcr & LCR_STOPBIT_2) ? 2 : 1,
+            uart_parities[i].name ? uart_parities[i].name : "NONE");
+    strncpy(text, buffer, size - 1);
+    text[size - 1] = 0;
 }
 
 bool uart_has_bytes(short uart) {
@@ -168,158 +301,35 @@ short uart_status(p_channel chan) {
 }
 
 /*
- * uart_open - open a serial channel with a description of the line: four values separated by
- * commas, "<bps>,<data bits>,<stop bits>,<parity>":
+ * uart_open - open a serial channel. The port is set up with its setting (SET COM1 / COM2); a
+ * description of the line in spec changes it for this channel: "<bps>,<data bits>,<stop bits>,
+ * <parity>", for example "9600,8,1,NONE":
  *   bits per second: 300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200
  *   data bits: 5, 6, 7, 8
  *   stop bits: 1 or 2
- *   parity: NONE, ODD, EVEN, MARK or SPACE
+ *   parity: NONE, ODD, EVEN, MARK or SPACE (2.2.0: also N, O, E, M, S, any case)
+ * 2.2.0: fields may be left off at the end, and an empty spec keeps the port's setting (it was an
+ * error, after the port had been reset to 115200 bps).
  * (mode is not used)
  */
 short uart_open(p_channel chan, const uint8_t * spec, short mode) {
-    unsigned short bps = 0, lcr = 0;
-    char * saveptr;
-    char spec_copy[160];
-    char *token = 0;
-    long i = 0;                     /* 2.2.0: long, not short: 38400, 57600 and 115200 do not fit in a short */
-    short bps_code = 0;
-    short lcr_code = 0;
+    short uart = cdev_to_uart(chan->dev);
+    unsigned short bps = uart_cfg_bps[uart & 1];
+    unsigned char lcr = uart_cfg_lcr[uart & 1];
+    short result;
 
-    /* Do some basic initialization of the UART */
-    uart_init(cdev_to_uart(chan->dev));
-
-    // Make a local copy of the specification so we can tokenize it
-    strncpy(spec_copy, (const char *)spec, 80);
-
-    // Get the first token
-    saveptr = spec_copy;
-    token = mcp_strtok_r(spec_copy, ",", &saveptr);
-    if (token) {
-        // Parse the bit rate token
-        i = atoi(token);
-        switch (i) {
-            case 300:
-                bps_code = UART_300;
-                break;
-
-            case 1200:
-                bps_code = UART_1200;
-                break;
-
-            case 2400:
-                bps_code = UART_2400;
-                break;
-
-            case 4800:
-                bps_code = UART_4800;
-                break;
-
-            case 9600:
-                bps_code = UART_9600;
-                break;
-
-            case 19200:
-                bps_code = UART_19200;
-                break;
-
-            case 38400:
-                bps_code = UART_38400;
-                break;
-
-            case 57600:
-                bps_code = UART_57600;
-                break;
-
-            case 115200:
-                bps_code = UART_115200;
-                break;
-
-            default:
-                return ERR_BAD_ARGUMENT;
-        }
-        uart_setbps(cdev_to_uart(chan->dev), bps_code);
-
-        // Get the next token
-        token = mcp_strtok_r(spec_copy, ",", &saveptr);
-        if (token) {
-            // Parse the data bit count
-            i = atoi(token);
-            switch (i) {
-                case 5:
-                    lcr_code = LCR_DATABITS_5;
-                    break;
-
-                case 6:
-                    lcr_code = LCR_DATABITS_6;
-                    break;
-
-                case 7:
-                    lcr_code = LCR_DATABITS_7;
-                    break;
-
-                case 8:
-                    lcr_code = LCR_DATABITS_8;
-                    break;
-
-                default:
-                    logmsg(LOG_ERROR, "uart_open: Bad data word length");
-                    return ERR_BAD_ARGUMENT;
-            }
-
-            // Get the next token
-            token = mcp_strtok_r(spec_copy, ",", &saveptr);
-            if (token) {
-                // Parse the stop bit count (1 or 2)
-                i = atoi(token);
-                if (i == 1) {
-                    lcr_code |= LCR_STOPBIT_1;
-                } else if (i == 2) {
-                    lcr_code |= LCR_STOPBIT_2;
-                } else {
-                    logmsg(LOG_ERROR, "uart_open: Bad stop bits");
-                    return ERR_BAD_ARGUMENT;
-                }
-
-                // Get the next token
-                token = mcp_strtok_r(spec_copy, ",", &saveptr);
-                if (token) {
-                    // NONE, ODD, EVEN, MARK, or SPACE
-                    if (strcmp(token, "NONE") == 0) {
-                        lcr_code |= LCR_PARITY_NONE;
-                    } else if (strcmp(token, "ODD") == 0) {
-                        lcr_code |= LCR_PARITY_ODD;
-                    } else if (strcmp(token, "EVEN") == 0) {
-                        lcr_code |= LCR_PARITY_EVEN;
-                    } else if (strcmp(token, "MARK") == 0) {
-                        lcr_code |= LCR_PARITY_MARK;
-                    } else if (strcmp(token, "SPACE") == 0) {
-                        lcr_code |= LCR_PARITY_SPACE;
-                    } else {
-                        logmsg(LOG_ERROR, "uart_open: Bad parity");
-                        return ERR_BAD_ARGUMENT;
-                    }
-
-                    // Set word length, stop bit size, and parity
-                    uart_setlcr(cdev_to_uart(chan->dev),  lcr_code);
-                    return 0;
-
-                } else {
-                    logmsg(LOG_ERROR, "uart_open: no parity token");
-                    return ERR_BAD_ARGUMENT;
-                }
-            } else {
-                logmsg(LOG_ERROR, "uart_open: no stop bit token");
-                return ERR_BAD_ARGUMENT;
-            }
-        } else {
-            logmsg(LOG_ERROR, "uart_open: no data length token");
-            return ERR_BAD_ARGUMENT;
-        }
-    } else {
-        logmsg(LOG_ERROR, "uart_open: no BPS token");
-        return ERR_BAD_ARGUMENT;
+    uart_init(uart);
+    if ((spec == 0) || (spec[0] == 0)) {
+        return 0;
     }
 
+    result = uart_parse((const char *)spec, &bps, &lcr);
+    if (result != 0) {
+        logmsg(LOG_ERROR, "uart_open: bad line description");
+        return result;
+    }
+    uart_setbps(uart, bps);
+    uart_setlcr(uart, lcr);
     return 0;
 }
 
