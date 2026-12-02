@@ -39,4 +39,13 @@ extern short strcicmp(char const *str1, char const *str2);
  */
 extern void strtrimnl(char * text);
 
+/*
+ * path_file_name - where the file name starts in a path: after the last '/'
+ * Input:  path = a path such as "/sd/games/pinball.pgz", "../pinball" or "pinball"
+ * Output: the file name inside path ("pinball.pgz", "pinball", "pinball")
+ *
+ * 2.0.34 (in fsys.c). 2.2.0: shared; the loaders and the batch files each had their own copy.
+ */
+extern const char * path_file_name(const char * path);
+
 #endif

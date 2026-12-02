@@ -181,20 +181,6 @@ static void boot_sector_run(short device) {
 }
 
 /*
- * make_key_name - the text for a key name on the splash screen
- * Input:  original = the key's name
- * Output: buffer = the text to show (room for the name and its 0)
- */
-static void make_key_name(const char * original, char * buffer) {
-    int x;
-    for (x = 0; x < strlen(original); x++) {
-        /* A copy: other fonts showed key names inverted (bit 7 set); the 8x16 font has no inverted characters */
-        buffer[x] = original[x];
-    }
-    buffer[strlen(original)] = 0;
-}
-
-/*
  * decompress_rle_16bit - unpack the splash screen's logo (16-bit words, run-length coded)
  * Input:  source = the packed data: a signed control byte, then words (big-endian). A control
  *         n > 0 is followed by n words to copy; n < 0 by one word to repeat -n times; 0 is skipped.
@@ -228,51 +214,44 @@ static void decompress_rle_16bit(const uint8_t *source, uint16_t *destination, i
     }
 }
 
-short boot_screen(void) {
+/* The splash screen's 1 bpp bitmap ("TOS graph" overlay) and the VICKY registers it needs */
+#define VKY_LGCY_CFG        ((volatile unsigned long *)0xFEC80000)  /* VICKY II legacy control */
+#define VKY_TOSGRAPH_CTRL   ((volatile unsigned long *)0xFEC97000)  /* the 1 bpp bitmap's control */
+#define VKY_VSRAM_B         ((volatile unsigned long *)0x00800000)  /* video RAM, bank B */
+#define VKY_CFG_HIRES_DIP   0x40000000  /* the DIP switch for the high resolution is on */
+#define VKY_CFG_HIRES       0x00000100  /* use the high resolution */
+#define VKY_CFG_TOSGRAPH    0x00100003  /* the bitmap and the overlay on */
+#define SPLASH_STRIPES_LO   35840       /* where the stripes under the logo start (in longs) ... */
+#define SPLASH_STRIPES_HI   38400       /* ... at the low and at the high resolution */
+#define SPLASH_STRIPES_LEN  2560        /* 32 lines of 80 longs (1280 pixels) */
+
+/*
+ * boot_splash_show - put the splash screen up: the resolution the DIP switch chooses, the logo
+ * with its stripes as a bitmap, and an empty text screen over it
+ * Input:  screen = the screen to use
+ *         hires = 1 when the DIP switch chooses the high resolution
+ * Output: none
+ */
+static void boot_splash_show(short screen, short hires) {
     t_rect region;
-    short device = BOOT_DEFAULT;
-    short screen;
-    char buffer[256];
-    char entry[50];
-    unsigned long target_jiffies = 0;
-    unsigned long min_jiffies = 0;
-    unsigned long current_jiffies = 0;
-    int i = 0, j = 0;
-    const unsigned char * pixels;
-    volatile unsigned short * vram = (volatile unsigned short *)0x00800000;   // VSRAM BANK B
-    unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;   // Base Address
-    unsigned int * VKYIII_TOSGRAPH_CTRL     = (void *) 0xFEC97000;   // Base Address For Atari Style Bitmap Control
-    unsigned int * VSRAM_B                  = (void *) 0x00800000;   // Base Address For Atari Style Bitmap Control
-    t_sys_info info;
-    char f1[3], f2[3], f3[3];
-    char space[10], cr_text[10];
+    unsigned long start = hires ? SPLASH_STRIPES_HI : SPLASH_STRIPES_LO;
+    unsigned long j;
+    short i;
 
-    TRACE("boot_screen");
-
-    // We'll display boot information on the common screen
-    screen = 0;
-
-
-    /* Set a background color for the bitmap mode */
+    /* A background colour for the bitmap mode */
 #if HAS_DUAL_SCREEN
     *BackGroundControlReg_B = 0x00000000;    /* black, like the text background */
-    screen = 0;
 #else
     *BackGroundControlReg_A = 0x00402040;
-    screen = 0;
 #endif
 
-    if ( *VKYII_LGCY_CFG & 0x40000000 ) { // Check the HiRes-DipSwitch
-            *VKYII_LGCY_CFG = *VKYII_LGCY_CFG | 0x00000100;
-    }
-    else {
-            *VKYII_LGCY_CFG = *VKYII_LGCY_CFG & 0xFFFFFEFF;
+    if (hires) {
+        *VKY_LGCY_CFG |= VKY_CFG_HIRES;
+    } else {
+        *VKY_LGCY_CFG &= ~VKY_CFG_HIRES;
     }
 
-    /* Set the resolution */
-    txt_set_resolution(screen, 0, 0);                 // The chosen resolution is set by the dipswitch
-    /* Display the splashscreen at 640x480 without a border */
-
+    txt_set_resolution(screen, 0, 0);           /* the resolution the DIP switch chooses */
     txt_set_border(screen, 0, 0);
     txt_set_font(screen, 8, 16, BM437_IBM_Model3_Alt4);
 
@@ -282,62 +261,54 @@ short boot_screen(void) {
     region.size.height = 0;
     txt_set_region(screen, &region);
     txt_setsizes(screen);
-    VKYIII_TOSGRAPH_CTRL[4] = 0x00000000; // Color 0
-    VKYIII_TOSGRAPH_CTRL[5] = 0x00521A44; // Color 1
+    VKY_TOSGRAPH_CTRL[4] = 0x00000000;          /* colour 0 */
+    VKY_TOSGRAPH_CTRL[5] = 0x00521A44;          /* colour 1 */
 
-    // So decompress the data stored in Flash and go write it in its proper Buffer
-    decompress_rle_16bit(FNXL_Logo1bpp, (uint16_t *)VSRAM_B, FNXL_Logo1bpp_len);
+    /* The logo is stored run-length coded in the flash */
+    decompress_rle_16bit(FNXL_Logo1bpp, (uint16_t *)VKY_VSRAM_B, FNXL_Logo1bpp_len);
 
-    if ( *VKYII_LGCY_CFG & 0x40000000 ) {
-        for (j = 38400; j < 40960; ) {
-            for (i = 0; i < 80; i++) {
-                VSRAM_B[j + i ] = 0xCCCCCCCC;
-            }
-            j = j + 80;
-            for (i = 0; i < 80; i++) {
-                VSRAM_B[j + i] = 0x33333333;
-            }
-            j = j + 80;
+    /* The stripes under it: rows of alternating bit patterns */
+    for (j = start; j < start + SPLASH_STRIPES_LEN; ) {
+        for (i = 0; i < 80; i++) {
+            VKY_VSRAM_B[j + i] = 0xCCCCCCCC;
         }
-    }
-    else {
-        for (j = 35840; j < 38400; ) {
-            for (i = 0; i < 80; i++) {
-                VSRAM_B[j + i ] = 0xCCCCCCCC;
-            }
-            j = j + 80;
-            for (i = 0; i < 80; i++) {
-                VSRAM_B[j + i] = 0x33333333;
-            }
-            j = j + 80;
+        j += 80;
+        for (i = 0; i < 80; i++) {
+            VKY_VSRAM_B[j + i] = 0x33333333;
         }
+        j += 80;
     }
 
-    VKYII_LGCY_CFG[0] = VKYII_LGCY_CFG[0] | 0x00100003; // Turn on TOSGraph and Overlay
-    VKYIII_TOSGRAPH_CTRL[0] = 0x01; // 1280xXXX 1bpp
-    /* Disable the cursor, set the color, clear the text screen, and display the text message */
-    txt_set_cursor(screen, 0, 0, 0);    // Disable the cursor
-    txt_set_color(screen, 15, 0);       // White on transparent
-    txt_fill(screen, ' ');              // Clear the screen
+    *VKY_LGCY_CFG |= VKY_CFG_TOSGRAPH;          /* the bitmap and the overlay on */
+    VKY_TOSGRAPH_CTRL[0] = 0x01;                /* 1280 x ..., 1 bpp */
 
-    make_key_name("F1", f1);
-    make_key_name("F2", f2);
-    make_key_name("F3", f3);
-    make_key_name("SPACE", space);
-    make_key_name("RETURN", cr_text);
+    txt_set_cursor(screen, 0, 0, 0);            /* no cursor */
+    txt_set_color(screen, 15, 0);               /* white on transparent */
+    txt_fill(screen, ' ');
+}
 
+/*
+ * boot_splash_text - print the splash screen's text: the boot keys at the bottom, and the MCP,
+ * the machine and its CPU and FPGA top right
+ * Input:  screen = the screen to use
+ *         hires = 1 at the high resolution (the bottom row is lower)
+ * Output: none
+ */
+static void boot_splash_text(short screen, short hires) {
+    t_rect region;
+    t_sys_info info;
+    char buffer[160];
+    char entry[50];
+
+    /* 2.2.0: the key names are written out (make_key_name only copied them) */
 #if HAS_FLOPPY
-    sprintf(buffer, "BOOT: %s=SD CARD, %s=HARD DRIVE, %s=FLOPPY, %s=DEFAULT, %s=SAFE", f1, f2, f3, space, cr_text);
+    strcpy(buffer, "BOOT: F1=SD CARD, F2=HARD DRIVE, F3=FLOPPY, SPACE=DEFAULT, RETURN=SAFE");
 #else
-    sprintf(buffer, "BOOT: %s=SD CARD, %s=HARD DRIVE, %s=DEFAULT, %s=SAFE", f1, f2, space, cr_text);
+    strcpy(buffer, "BOOT: F1=SD CARD, F2=HARD DRIVE, SPACE=DEFAULT, RETURN=SAFE");
 #endif
-    if ( *VKYII_LGCY_CFG & 0x40000000 )
-        txt_set_xy(screen, (160 - strlen(buffer)) / 2, 62);
-    else
-        txt_set_xy(screen, (160 - strlen(buffer)) / 2, 58);
+    txt_set_xy(screen, (160 - strlen(buffer)) / 2, hires ? 62 : 58);
     print(screen, buffer);
 
-    // Get the information about the system
     sys_get_info(&info);
 
     region.origin.x = 129;
@@ -363,43 +334,57 @@ short boot_screen(void) {
     str_upcase(entry, entry);
     sprintf(buffer, "   CPU CACHE: %s\n", entry);
     print(screen, buffer);
+}
 
-    /* Wait until the target duration has been reached _or_ the user presses a key */
-    sprintf(buffer, "Booting from default device...\n");
-    min_jiffies = sys_time_jiffies();
+/*
+ * boot_choose_device - wait SPLASH_WAIT_SEC seconds for a boot key (the A2560K's keyboard LEDs
+ * count down meanwhile)
+ * Input:  none
+ * Output: the device to boot from (BDEV_xxx), BOOT_SAFE or BOOT_DEFAULT;
+ *         message = what to print about it (room for 60 characters)
+ */
+static short boot_choose_device(char * message) {
+    short device = BOOT_DEFAULT;
+    unsigned long min_jiffies = sys_time_jiffies();
+    unsigned long current_jiffies;
 #if MODEL == MODEL_FOENIX_A2560K
-    target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 30;
+    unsigned long target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 30;
 #else
-    target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 60;
+    unsigned long target_jiffies = min_jiffies + SPLASH_WAIT_SEC * 60;
 #endif
+
+    strcpy(message, "Booting from default device...\n");
     while (target_jiffies > (current_jiffies = sys_time_jiffies())) {
+        unsigned short scan_code;
+
         boot_animate_keyboard(target_jiffies, current_jiffies, min_jiffies);
 
-        unsigned short scan_code = sys_kbd_scancode();
-        if (scan_code == 0)
+        scan_code = sys_kbd_scancode();
+        if (scan_code == 0) {
             continue;
+        }
 
         switch (scan_code) {
             case SC_F1:
                 device = BDEV_SDC;
-                strcpy(buffer, "Booting from SD card.\n");
+                strcpy(message, "Booting from SD card.\n");
                 break;
 
             case SC_F2:
                 device = BDEV_HDC;
-                strcpy(buffer, "Booting from hard drive.\n");
+                strcpy(message, "Booting from hard drive.\n");
                 break;
 
 #if HAS_FLOPPY
             case SC_F3:
                 device = BDEV_FDC;
-                strcpy(buffer, "Booting from floppy drive.\n");
+                strcpy(message, "Booting from floppy drive.\n");
                 break;
 #endif
 
             case SC_RETURN:
                 device = BOOT_SAFE;
-                strcpy(buffer, "Booting directly to the command line.\n");
+                strcpy(message, "Booting directly to the command line.\n");
                 break;
 
             default:
@@ -408,22 +393,35 @@ short boot_screen(void) {
         }
         break;
     }
+    return device;
+}
 
-    /* Initialise all screens */
-    txt_init_screen(screen); /* This is the one used for the boot message */
-    /* No need to txt_set_resolution(screen, 0, 0) because during screen_init, the defaults are applied */
+/* boot_screen - see boot.h. 2.2.0: split into the steps above. */
+short boot_screen(void) {
+    short screen = 0;                               /* the boot information is on the main screen */
+    short hires = (*VKY_LGCY_CFG & VKY_CFG_HIRES_DIP) ? 1 : 0;
+    char message[60];
+    short device;
+
+    TRACE("boot_screen");
+
+    boot_splash_show(screen, hires);
+    boot_splash_text(screen, hires);
+    device = boot_choose_device(message);
+
+    /* Back to text: set the screens up again (the defaults, at the DIP switch's resolution) */
+    txt_init_screen(screen);
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
-    txt_set_resolution(0, 0, 0);    // Set the resolution based on the DIP switch
-    txt_set_resolution(1, 0, 0);    // Set the resolution based on the DIP switch
+    txt_set_resolution(0, 0, 0);
+    txt_set_resolution(1, 0, 0);
 #endif
-    print(screen, buffer);
+    print(screen, message);
 
 #if MODEL == MODEL_FOENIX_A2560K
-    // Turn off the keyboard LEDs
-    kbd_a2560k_set_led_matrix_fill(0);
+    kbd_a2560k_set_led_matrix_fill(0);              /* the keyboard LEDs off */
 #endif
-    VKYII_LGCY_CFG[0] = VKYII_LGCY_CFG[0] & 0xFFEFFFFF; // Turn off TOSGraph and Overlay
-    VKYIII_TOSGRAPH_CTRL[0] = 0x00; // 1280xXXX 1bpp
+    *VKY_LGCY_CFG &= ~0x00100000;                   /* the bitmap off (the overlay bits stay) */
+    VKY_TOSGRAPH_CTRL[0] = 0x00;
     return device;
 }
 

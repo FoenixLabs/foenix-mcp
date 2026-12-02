@@ -15,7 +15,7 @@
 
 static char path_folders[PATH_MAX_FOLDERS][MAX_PATH_LEN];
 static short path_folder_count = 0;
-static char path_file_name[MAX_PATH_LEN] = "/sd/system/mcp.path";
+static char path_list_file[MAX_PATH_LEN] = "/sd/system/mcp.path";
 
 /*
  * folder_exists - is this a folder that can be opened?
@@ -122,7 +122,7 @@ static short find_folder(const char * folder) {
 static short path_save(void) {
     short i, fd;
 
-    fd = fsys_open(path_file_name, FA_CREATE_ALWAYS | FA_WRITE);
+    fd = fsys_open(path_list_file, FA_CREATE_ALWAYS | FA_WRITE);
     if (fd < 0) {
         return fd;
     }
@@ -140,8 +140,8 @@ void path_boot(const char * init_file) {
         const char * slash = strrchr(init_file, '/');
         short len = slash ? (short)(slash - init_file + 1) : 0;
         if (len + 9 < MAX_PATH_LEN) {
-            memcpy(path_file_name, init_file, len);
-            strcpy(path_file_name + len, "mcp.path");
+            memcpy(path_list_file, init_file, len);
+            strcpy(path_list_file + len, "mcp.path");
         }
     }
     path_load();
@@ -152,7 +152,7 @@ short path_load(void) {
     short fd, n;
 
     path_folder_count = 0;
-    fd = fsys_open(path_file_name, FA_READ);
+    fd = fsys_open(path_list_file, FA_READ);
     if (fd < 0) {
         return fd;                  /* no file: an empty path */
     }
@@ -184,7 +184,7 @@ short path_load(void) {
 }
 
 const char * path_file(void) {
-    return path_file_name;
+    return path_list_file;
 }
 
 short path_add(const char * folder) {

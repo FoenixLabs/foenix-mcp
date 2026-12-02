@@ -85,7 +85,8 @@ extern short sdc_flush();
  * GET_SECTOR_SIZE and GET_BLOCK_SIZE (below)
  * Input:  command = the command
  *         buffer, size = where the answer goes (an unsigned long; the sector size an unsigned short)
- * Output: a FatFS DRESULT (RES_OK = 0, RES_ERROR, RES_PARERR for an unknown command)
+ * Output: 0, or a negative error (2.2.0: it returned FatFS's positive DRESULT codes, which
+ *         disk_ioctl took for success); ERR_BAD_ARGUMENT for an unknown command
  */
 extern short sdc_ioctrl(short command, unsigned char * buffer, short size);
 

@@ -760,18 +760,19 @@ short sdc_flush() {
 #define SDC_GET_BLOCK_SIZE 3
 
 short sdc_ioctrl(short command, unsigned char * buffer, short size) {
-    unsigned char res;
+    short res;
     unsigned char n, csd[16];
     unsigned long cs;
     unsigned short *p_word;
 
     TRACE1("sdc_ioctrl(%d)", (int)command);
-    res = RES_ERROR;
+    /* 2.2.0: 0 or a negative MCP error, as every block driver answers (bdev_ioctrl, disk_ioctl).
+       It returned FatFS's DRESULT codes (RES_ERROR = 1, RES_PARERR = 4), which are positive, so
+       disk_ioctl took every failure for success. */
     switch (command) {
 
         case CTRL_SYNC :        /* Wait until the card has finished writing */
-            if (SD0_select())
-            res = RES_OK;
+            res = SD0_select() ? 0 : DEV_TIMEOUT;
             break;
 
         case SDC_GET_SECTOR_COUNT : /* The number of sectors, from the card's CSD register */
@@ -785,22 +786,25 @@ short sdc_ioctrl(short command, unsigned char * buffer, short size) {
                     cs = (csd[8] >> 6) + ((unsigned short)csd[7] << 2) + ((unsigned short)(csd[6] & 3) << 10) + 1;
                     *(unsigned long*)buffer = cs << (n - 9);
                 }
-                res = RES_OK;
+                res = 0;
+            } else {
+                res = DEV_CANNOT_READ;  /* the card did not send its CSD */
             }
-        break;
+            break;
 
         case SDC_GET_SECTOR_SIZE:
             p_word = (unsigned short *)buffer;
             *p_word = SDC_SECTOR_SIZE;
-            res = RES_OK;       /* 2.2.0: it answered RES_ERROR although the size was filled in */
+            res = 0;            /* 2.2.0: it answered RES_ERROR although the size was filled in */
             break;
 
         case GET_BLOCK_SIZE :   /* The erase block size in sectors (a fixed guess: 128) */
             *(unsigned long*)buffer = 128;
-            res = RES_OK;
+            res = 0;
             break;
+
         default:
-            res = RES_PARERR;
+            res = ERR_BAD_ARGUMENT;
     }
     SD0_deselect();
 

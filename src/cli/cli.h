@@ -6,12 +6,16 @@
  * their arguments, number parsing for the commands, the pager for long output, and setting up
  * the command line's screen(s).
  *
- * The commands themselves live in the other files of cli/ (dos_cmds.c, mem_cmds.c, settings.c,
- * ...); a few small ones are in cli.c.
+ * 2.2.0: split into cli.c (the command table, running a line, the screens), cli_edit.c (reading
+ * and editing a line), cli_batch.c (batch files), cli_util.c (pager, numbers) and sys_cmds.c
+ * (the small system commands). The other commands live in the other files of cli/ (dos_cmds.c,
+ * mem_cmds.c, settings.c, ...).
  */
 
 #ifndef __CLI_H
 #define __CLI_H
+
+#include "sys_general.h"
 
 /*
  * A built-in command
@@ -20,6 +24,19 @@
  * Output: 0, or a negative error
  */
 typedef short (*cli_cmd_handler)(short screen, int argc, const char * argv[]);
+
+/* A built-in command: its name, its HELP line and its function */
+typedef struct s_cli_command {
+    char *name;
+    char *help;
+    cli_cmd_handler handler;
+} t_cli_command, *p_cli_command;
+
+/* What the machine is (sys_get_info at start-up; SYSINFO, CREDITS and the banner show it) */
+extern t_sys_info cli_sys_info;
+
+/* The built-in commands, ended by an entry with name 0 (cli.c; HELP and TAB completion use it) */
+extern const t_cli_command g_cli_commands[];
 
 /*
  * cli_command_set - choose the program that runs instead of the command line (the SHELL
@@ -71,6 +88,15 @@ extern void cli_ensure_console(short channel);
 extern void cli_pager_start(short channel);
 extern short cli_pager_write(const char * text, short len);
 extern short cli_pager_print(const char * text);
+
+/*
+ * cli_print_banner - the top of the command line's screen (2.2.0): four rows of colour bars in a
+ * diagonal, and next to them the machine's name, the MCP's version and the free SRAM, SDRAM, hard
+ * drive and SD card
+ * Input:  channel = the console channel
+ * Output: none
+ */
+extern void cli_print_banner(short channel);
 
 /*
  * cli_setup_screen - set a screen up for the command line: clear it, draw its top bar, and limit
@@ -164,6 +190,14 @@ extern void cli_txt_screen_set(short screen);
  * Output: the text screen number
  */
 extern short cli_txt_screen_get();
+
+/*
+ * cli_process_line - split a command line into words and run it (cli_exec)
+ * Input:  channel = the console channel
+ *         command_line = the line (changed: the words get 0 bytes between them)
+ * Output: what the command returns; 0 for an empty line
+ */
+extern short cli_process_line(short channel, char * command_line);
 
 /*
  * cli_flag_cwd - the current folder changed: the top bar is redrawn before the next prompt

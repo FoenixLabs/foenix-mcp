@@ -133,6 +133,26 @@ screen 1 both (an 8x8 font used to garble screen 0). `SET HELP` says which.
 **The second screen's console** is now called `CDEV_CONSOLE_2`; the old name
 `CDEV_EVID` still works.
 
+**The banner** at the top of the command line is four rows: colour bars in a
+straight diagonal, and next to them the machine's real name (A2560K25, A2560K40,
+A2560 U+, GenX32 ...), the MCP's version, and the free SRAM, SDRAM, hard drive
+and SD card. It was a hand-drawn ASCII picture per model that said "A2560K" on
+every K.
+
+**Reverse video:** the console now knows `ESC [ 7 m` (text and background
+swapped) and `ESC [ 27 m` (back; `ESC [ 0 m` too).
+
+**SET FONT** on a font of another height also sets the screen up again for the
+new number of rows (it kept the old count, so text went below the screen).
+
+**Errors on the SD card** while FatFS asks for its size are now reported as
+errors (they were taken for success).
+
+**For developers:** the system call dispatcher is one file, `src/bios.c`, for
+every CPU (it was two near copies); the program loaders moved from `fsys.c` to
+`dev/loader.c`; `cli.c` is split into `cli.c`, `cli_edit.c`, `cli_batch.c`,
+`cli_util.c` and `sys_cmds.c`.
+
 Released together with lvboot 1.5, which has the same SD and IDE fixes (see
 [lvboot/README.md](lvboot/README.md)).
 

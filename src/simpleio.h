@@ -73,12 +73,4 @@ extern void dump_buffer(short channel, const unsigned char * buffer, short size,
  */
 extern void str_upcase(const char * src, char * dst);
 
-/*
- * print_banner - print the large name of the machine at the start of the command line
- * Input:  channel = the channel
- *         model_id = the machine's model number (MODEL_FOENIX_xxx)
- * Output: none
- */
-extern void print_banner(short channel, short model_id);
-
 #endif

@@ -1,6 +1,6 @@
 asources = startup_m68k.s
 aobjects = $(subst .s,.o,$(asources))
-csources = bios_m68k.c
+csources =		# 2.2.0: the system call dispatcher is ../bios.c (one for every CPU)
 cobjects = $(subst .c,.o,$(csources))
 
 .PHONY: all
