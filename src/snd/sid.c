@@ -65,176 +65,83 @@ void sid_init_all() {
 
 }
 
-void sid_test_internal() {
+/* The registers of a SID, from its base (sid_get_base): voice v (0 - 2) at 7 x v */
+#define SID_VOICE(v)        (7 * (v))
+#define SID_FREQ_LO         0
+#define SID_FREQ_HI         1
+#define SID_CTRL            4
+#define SID_ATCK_DECY       5
+#define SID_SSTN_RLSE       6
+#define SID_MODE_VOL        0x18
+
+/* sid_wait - wait a number of jiffies */
+static void sid_wait(long count) {
+    long jiffies = rtc_get_jiffies() + count;
+    while (jiffies > rtc_get_jiffies());
+}
+
+/*
+ * sid_test_pair - play a chord on a left / right pair of SIDs, then fade it out
+ * Input:  left, right = the base addresses of the two SIDs (sid_get_base)
+ * Output: none
+ *
+ * 2.2.0: one test for both pairs; sid_test_internal and sid_test_external were the same code for
+ * different registers. It also released voice 2 twice and voice 3 never: the last release is
+ * voice 3 now.
+ */
+static void sid_test_pair(volatile unsigned char * left, volatile unsigned char * right) {
+    /* Each voice's note (frequency low, high): F-3, then two more */
+    static const unsigned char notes[3][2] = { { 96, 22 }, { 49, 8 }, { 135, 33 } };
+    static const long note_waits[3] = { 3, 3, 25 };     /* jiffies after starting each voice */
+    static const long release_waits[3] = { 3, 3, 10 };  /* jiffies after releasing each voice */
+    short v;
     unsigned char i;
-    unsigned int j;
-    long jiffies;
 
-    // Attack = 2, Decay = 9
-    *SID_INT_L_V1_ATCK_DECY = 0x29;
-    *SID_INT_L_V2_ATCK_DECY = 0x29;
-    *SID_INT_L_V3_ATCK_DECY = 0x29;
-
-    *SID_INT_R_V1_ATCK_DECY = 0x29;
-    *SID_INT_R_V2_ATCK_DECY = 0x29;
-    *SID_INT_R_V3_ATCK_DECY = 0x29;
-    // Sustain = 1, Release = 5
-    *SID_INT_L_V1_SSTN_RLSE = 0x1F;
-    *SID_INT_L_V2_SSTN_RLSE = 0x1F;
-    *SID_INT_L_V3_SSTN_RLSE = 0x1F;
-
-    *SID_INT_R_V1_SSTN_RLSE = 0x1F;
-    *SID_INT_R_V2_SSTN_RLSE = 0x1F;
-    *SID_INT_R_V3_SSTN_RLSE = 0x1F;
-
-    *SID_INT_L_MODE_VOL = 0x0F;
-    *SID_INT_R_MODE_VOL = 0x0F;
-
-    // Set Voice 1 to F-3
-    *SID_INT_L_V1_FREQ_LO = 96;
-    *SID_INT_L_V1_FREQ_HI = 22;
-    *SID_INT_R_V1_FREQ_LO = 96;
-    *SID_INT_R_V1_FREQ_HI = 22;
-
-    *SID_INT_L_V1_CTRL = 0x11;
-    *SID_INT_R_V1_CTRL = 0x11;
-
-    jiffies = rtc_get_jiffies() + 3;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_INT_L_V2_FREQ_LO = 49;
-    *SID_INT_L_V2_FREQ_HI = 8;
-    *SID_INT_R_V2_FREQ_LO = 49;
-    *SID_INT_R_V2_FREQ_HI = 8;
-
-    *SID_INT_L_V2_CTRL = 0x11;
-    *SID_INT_R_V2_CTRL = 0x11;
-
-    jiffies = rtc_get_jiffies() + 3;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_INT_L_V3_FREQ_LO = 135;
-    *SID_INT_L_V3_FREQ_HI = 33;
-    *SID_INT_R_V3_FREQ_LO = 135;
-    *SID_INT_R_V3_FREQ_HI = 33;
-
-    *SID_INT_L_V3_CTRL = 0x11;
-    *SID_INT_R_V3_CTRL = 0x11;
-
-    jiffies = rtc_get_jiffies() + 25;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_INT_L_V1_CTRL = 0x10;
-    *SID_INT_R_V1_CTRL = 0x10;
-
-    jiffies = rtc_get_jiffies() + 3;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_INT_L_V2_CTRL = 0x10;
-    *SID_INT_R_V2_CTRL = 0x10;
-
-    jiffies = rtc_get_jiffies() + 3;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_INT_L_V2_CTRL = 0x10;
-    *SID_INT_R_V2_CTRL = 0x10;
-
-    jiffies = rtc_get_jiffies() + 10;
-    while (jiffies > rtc_get_jiffies());
-
-    for (i = 0; i < 16; i++) {
-        *SID_INT_L_MODE_VOL = 15 - i;
-        *SID_INT_R_MODE_VOL = 15 - i;
+    if ((left == 0) || (right == 0)) {
+        return;                                         /* this machine does not have them */
     }
 
-    *SID_INT_L_MODE_VOL = 0;
-    *SID_INT_R_MODE_VOL = 0;
+    for (v = 0; v < 3; v++) {
+        left[SID_VOICE(v) + SID_ATCK_DECY] = 0x29;      /* attack 2, decay 9 */
+        right[SID_VOICE(v) + SID_ATCK_DECY] = 0x29;
+        left[SID_VOICE(v) + SID_SSTN_RLSE] = 0x1F;      /* sustain 1, release 15 */
+        right[SID_VOICE(v) + SID_SSTN_RLSE] = 0x1F;
+    }
+    left[SID_MODE_VOL] = 0x0F;
+    right[SID_MODE_VOL] = 0x0F;
+
+    /* Start the voices one by one (triangle wave, gate on) */
+    for (v = 0; v < 3; v++) {
+        left[SID_VOICE(v) + SID_FREQ_LO] = notes[v][0];
+        left[SID_VOICE(v) + SID_FREQ_HI] = notes[v][1];
+        right[SID_VOICE(v) + SID_FREQ_LO] = notes[v][0];
+        right[SID_VOICE(v) + SID_FREQ_HI] = notes[v][1];
+        left[SID_VOICE(v) + SID_CTRL] = 0x11;
+        right[SID_VOICE(v) + SID_CTRL] = 0x11;
+        sid_wait(note_waits[v]);
+    }
+
+    /* Release them one by one (gate off) */
+    for (v = 0; v < 3; v++) {
+        left[SID_VOICE(v) + SID_CTRL] = 0x10;
+        right[SID_VOICE(v) + SID_CTRL] = 0x10;
+        sid_wait(release_waits[v]);
+    }
+
+    for (i = 0; i < 16; i++) {
+        left[SID_MODE_VOL] = 15 - i;
+        right[SID_MODE_VOL] = 15 - i;
+    }
+    left[SID_MODE_VOL] = 0;
+    right[SID_MODE_VOL] = 0;
+}
+
+void sid_test_internal() {
+    sid_test_pair(sid_get_base(1), sid_get_base(2));
 }
 
 #if HAS_EXTERNAL_SIDS
 void sid_test_external() {
-    unsigned char i;
-    unsigned int j;
-    long jiffies;
-
-    // Attack = 2, Decay = 9
-    *SID_EXT_L_V1_ATCK_DECY = 0x29;
-    *SID_EXT_L_V2_ATCK_DECY = 0x29;
-    *SID_EXT_L_V3_ATCK_DECY = 0x29;
-
-    *SID_EXT_R_V1_ATCK_DECY = 0x29;
-    *SID_EXT_R_V2_ATCK_DECY = 0x29;
-    *SID_EXT_R_V3_ATCK_DECY = 0x29;
-    // Sustain = 1, Release = 5
-    *SID_EXT_L_V1_SSTN_RLSE = 0x1F;
-    *SID_EXT_L_V2_SSTN_RLSE = 0x1F;
-    *SID_EXT_L_V3_SSTN_RLSE = 0x1F;
-
-    *SID_EXT_R_V1_SSTN_RLSE = 0x1F;
-    *SID_EXT_R_V2_SSTN_RLSE = 0x1F;
-    *SID_EXT_R_V3_SSTN_RLSE = 0x1F;
-
-    *SID_EXT_L_MODE_VOL = 0x0F;
-    *SID_EXT_R_MODE_VOL = 0x0F;
-
-    // Set Voice 1 to F-3
-    *SID_EXT_L_V1_FREQ_LO = 96;
-    *SID_EXT_L_V1_FREQ_HI = 22;
-    *SID_EXT_R_V1_FREQ_LO = 96;
-    *SID_EXT_R_V1_FREQ_HI = 22;
-
-    *SID_EXT_L_V1_CTRL = 0x11;
-    *SID_EXT_R_V1_CTRL = 0x11;
-
-    jiffies = rtc_get_jiffies() + 3;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_EXT_L_V2_FREQ_LO = 49;
-    *SID_EXT_L_V2_FREQ_HI = 8;
-    *SID_EXT_R_V2_FREQ_LO = 49;
-    *SID_EXT_R_V2_FREQ_HI = 8;
-
-    *SID_EXT_L_V2_CTRL = 0x11;
-    *SID_EXT_R_V2_CTRL = 0x11;
-
-    jiffies = rtc_get_jiffies() + 3;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_EXT_L_V3_FREQ_LO = 135;
-    *SID_EXT_L_V3_FREQ_HI = 33;
-    *SID_EXT_R_V3_FREQ_LO = 135;
-    *SID_EXT_R_V3_FREQ_HI = 33;
-
-    *SID_EXT_L_V3_CTRL = 0x11;
-    *SID_EXT_R_V3_CTRL = 0x11;
-
-    jiffies = rtc_get_jiffies() + 25;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_EXT_L_V1_CTRL = 0x10;
-    *SID_EXT_R_V1_CTRL = 0x10;
-
-    jiffies = rtc_get_jiffies() + 3;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_EXT_L_V2_CTRL = 0x10;
-    *SID_EXT_R_V2_CTRL = 0x10;
-
-    jiffies = rtc_get_jiffies() + 3;
-    while (jiffies > rtc_get_jiffies());
-
-    *SID_EXT_L_V2_CTRL = 0x10;
-    *SID_EXT_R_V2_CTRL = 0x10;
-
-    jiffies = rtc_get_jiffies() + 10;
-    while (jiffies > rtc_get_jiffies());
-
-    for (i = 0; i < 16; i++) {
-        *SID_EXT_L_MODE_VOL = 15 - i;
-        *SID_EXT_R_MODE_VOL = 15 - i;
-    }
-
-    *SID_EXT_L_MODE_VOL = 0;
-    *SID_EXT_R_MODE_VOL = 0;
+    sid_test_pair(sid_get_base(3), sid_get_base(4));
 }
 #endif /* HAS_EXTERNAL_SIDS */

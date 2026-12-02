@@ -31,7 +31,7 @@ MCP_VERSION = "src/version.h"
 MCP_SYSCALLS = "src/include/syscalls.h"
 MCP_ERRORS = "src/include/errors.h"
 MCP_INTERRUPT = "src/interrupt.h"
-MCP_DISPATCH = "src/m68040/bios_m68040.c"
+MCP_DISPATCH = "src/bios.c"
 MCP_TYPE_FILES = ["src/include/types.h", "src/include/constants.h", "src/sys_general.h",
                   "src/dev/channel.h", "src/dev/block.h", "src/dev/fsys.h", "src/dev/rtc.h",
                   "src/dev/txt_screen.h", "src/memory.h"]

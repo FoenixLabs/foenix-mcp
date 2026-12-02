@@ -1,4 +1,4 @@
-# m68k
+# m68040
 
 This folder contains the various source files needed to compile Foenix/MCP
 for the Motorola 68040 processor.

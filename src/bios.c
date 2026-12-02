@@ -1,11 +1,15 @@
 /**
- * @file bios_m68040.c
+ * @file bios.c
  *
  * The system call dispatcher: a program's TRAP #15 (syscall, include/syscalls.h) arrives in the
  * start-up code's trap handler, which calls syscall_dispatch here with the function number (D0)
  * and the arguments (D1 - D6). The dispatcher calls the kernel function and returns its result,
  * which the trap handler hands back to the program in D0. The function numbers are KFN_xxx;
  * the group of a number (its upper nibble) picks the part of the switch.
+ *
+ * 2.2.0: one file for every CPU. It was two near copies, m68k/bios_m68k.c (68000: A2560U / U+)
+ * and m68040/bios_m68040.c (68040 / 68060); only the start-up code differs per CPU. The 68000
+ * build gains the network calls (group $80) the 68040 copy had.
  */
 
 #include "log.h"

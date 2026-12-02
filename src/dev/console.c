@@ -49,6 +49,7 @@ typedef struct s_console_data {
     unsigned char ansi_buffer_count;    /* Number of characters in the ANSI BUFFER */
     char ansi_buffer[ANSI_BUFFER_SIZE]; /* Used to keep track of characters in the ANSI escape sequences */
     char key_buffer;                    /* Used to peek at keyboard input */
+    unsigned char reversed;             /* 2.2.0: ESC [ 7 m is on: the colours are swapped */
 } t_console_data, *p_console_data;
 
 extern void ansi_cuu(p_channel chan, short arg_count, short args[]);
@@ -355,9 +356,11 @@ void ansi_dch(p_channel chan, short arg_count, short args[]) {
 }
 
 /* ansi_sgr - ESC [ n ; ... m: colours: 30-37 / 90-97 text, 40-47 / 100-107 background,
- * 1 bright, 0 / 2 / 22 normal */
+ * 1 bright, 0 / 2 / 22 normal; 2.2.0: 7 reverse (text and background swapped), 27 not reversed
+ * (0 ends it too) */
 void ansi_sgr(p_channel chan, short argc, short args[]) {
-    unsigned char foreground = 0, background = 0;
+    p_console_data con_data = (p_console_data)&(chan->data);
+    unsigned char foreground = 0, background = 0, swap;
     short i;
 
     TRACE("ansi_sgr");
@@ -385,8 +388,22 @@ void ansi_sgr(p_channel chan, short argc, short args[]) {
             /* Set bright background color */
             background = code - 92;
 
-        } else if ((code == 0) || (code == 2) || (code == 22)) {
-            /* Reset, dim, and normal intensity */
+        } else if ((code == 7) || (code == 27) || (code == 0)) {
+            /* 2.2.0: reverse on (7) or off (27, and 0 below). The swap is undone only once, so
+               a second ESC [ 7 m does not swap back. */
+            if ((code == 7) != (con_data->reversed != 0)) {
+                swap = foreground;
+                foreground = background;
+                background = swap;
+                con_data->reversed = (code == 7) ? 1 : 0;
+            }
+            if (code == 0) {
+                foreground = foreground & 0x07;     /* and normal intensity, as below */
+                background = background & 0x07;
+            }
+
+        } else if ((code == 2) || (code == 22)) {
+            /* Dim and normal intensity */
             foreground = foreground & 0x07;
             background = background & 0x07;
 
@@ -424,6 +441,7 @@ short con_open(p_channel chan, const uint8_t * path, short mode) {
         con_data->ansi_buffer[i] = 0;
     }
     con_data->key_buffer = 0;
+    con_data->reversed = 0;
 
     return 0;
 }

@@ -3,8 +3,8 @@
  *
  * The MCP's system calls: the function numbers (KFN_xxx) and the C functions that make the
  * calls (syscalls.c). A call is a TRAP #15 with the function number in D0 and the arguments in
- * D1, D2, ... (the start-up code's syscall); the MCP's dispatcher (m68040/bios_m68040.c,
- * m68k/bios_m68k.c) runs the kernel function and returns its result in D0.
+ * D1, D2, ... (the start-up code's syscall); the MCP's dispatcher (bios.c) runs the kernel
+ * function and returns its result in D0.
  *
  * The MCP's own command line uses these functions too, so its commands work exactly as a
  * program's calls would. Programs use the SDK's copy (sdk/calypsi): the numbers there must stay

@@ -8,6 +8,7 @@
 /*-----------------------------------------------------------------------*/
 
 #include "log.h"
+#include "errors.h"
 #include "dev/block.h"
 #include "ff.h"			/* Obtains integer types */
 #include "diskio.h"		/* Declarations of disk functions */
@@ -170,10 +171,14 @@ DRESULT disk_ioctl (
 	TRACE("disk_ioctl");
 
 	result = bdev_ioctrl(pdrv, cmd, buff, 0);
-	if (result < 0) {
-		return RES_PARERR;
-	} else {
+	if (result == 0) {
 		return RES_OK;
+	} else if (result == ERR_BAD_ARGUMENT) {
+		return RES_PARERR;		/* 2.2.0: a command the driver does not know */
+	} else if (result < 0) {
+		return RES_ERROR;		/* 2.2.0: the device failed (it said RES_PARERR for every error) */
+	} else {
+		return RES_OK;			/* a positive answer (FDC motor on/off, media changed) */
 	}
 }
 

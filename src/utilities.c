@@ -5,6 +5,7 @@
  */
 
 #include <ctype.h>
+#include <string.h>
 #include "utilities.h"
 
 char * mcp_strtok_r(char * source, const char * delimiter, char ** saveptr) {
@@ -54,4 +55,10 @@ void strtrimnl(char * text) {
             return;
         }
     }
+}
+
+/* path_file_name - see utilities.h */
+const char * path_file_name(const char * path) {
+    const char * slash = strrchr(path, '/');
+    return (slash != 0) ? slash + 1 : path;
 }
