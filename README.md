@@ -72,13 +72,12 @@ make UNIT=a2560k BLOCK=1 CACHE=1 COMPILER=calypsi
 
 The result is `src/foenixmcp.bin`, a 512 KB image for flash block 1, where the
 MCP lives in the multi-boot layout (lvboot in block 0, the MCP in block 1).
-Always give `UNIT`: the Makefile's own default is the A2560X.
 
 ### Make options
 
 | Option | Values | What it does |
 |---|---|---|
-| `UNIT` | `a2560k`, `genx`, `a2560x`, `a2560u`, `a2560u_plus` | The machine, and with it the CPU and the model number. |
+| `UNIT` | `a2560k` (default), `genx`, `a2560x`, `a2560u`, `a2560u_plus` | The machine, and with it the CPU and the model number. |
 | `BLOCK` | `1` (and others with VBCC) | Link for that flash block: `$FFC0_0000` + n x `$8_0000`. Without it VBCC makes a block-0 image. |
 | `CACHE` | `1` | Switch the CPU's caches on once the hardware is set up (68040 / 68060). |
 | `COMPILER` | `calypsi` (default), `vbcc` | The compiler. |
@@ -198,9 +197,6 @@ make UNIT=a2560k BLOCK=1 COMPILER=vbcc
 The result is `src/foenixmcp.bin`, as with Calypsi. `BLOCK=1` selects
 `vbcc/config/a2560k_flash_b1_linux`, which also works on macOS. The clean-build
 rule and the settings for the other images are under "Building" above.
-
-`tools/build_release.sh` (all images, with VBCC) is out of date since 2.1.0;
-it is brought up to date when all images are released again.
 
 ### Flashing and testing
 
