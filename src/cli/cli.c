@@ -315,14 +315,51 @@ void cli_draw_window(short channel, const char * status, short is_active) {
 }
 
 /*
+ * cli_size_text - a size for the banner in at most four digits: KB up to 9999 KB, then MB, GB or
+ * TB (1024 of one unit make the next), with as many decimals as fit in the four digits, cut off
+ * (not rounded, so a free space is never shown larger than it is). 2.2.0, the user's rule.
+ * Input:  kbytes = the size in KB (1024 bytes)
+ * Output: text = for example "3684KB", "9.994MB", "58.91MB", "13.95GB" (room for 12 characters)
+ */
+static void cli_size_text(unsigned long kbytes, char * text) {
+    static const char * const units[] = { "KB", "MB", "GB", "TB" };
+    unsigned long whole = kbytes;           /* the size in the unit, without the decimals */
+    unsigned long rest = 0;                 /* what is left over, in 1/1024 of the unit */
+    unsigned long scale = 1;                /* 10 to the power of the number of decimals */
+    unsigned long fraction;
+    short unit = 0;
+    short digits;
+
+    while ((whole > 9999) && (unit < 3)) {
+        rest = whole & 1023;
+        whole >>= 10;
+        unit++;
+    }
+
+    if ((unit == 0) || (whole > 999)) {
+        sprintf(text, "%lu%s", whole, units[unit]);
+        return;
+    }
+
+    /* Decimals: four digits in all, so 3 after 1 digit, 2 after 2, 1 after 3 */
+    for (digits = (whole > 99) ? 3 : ((whole > 9) ? 2 : 1); digits < 4; digits++) {
+        scale *= 10;
+    }
+    fraction = (rest * scale) >> 10;       /* rest < 1024, scale <= 1000: no overflow */
+    sprintf(text, (scale == 1000) ? "%lu.%03lu%s" : ((scale == 100) ? "%lu.%02lu%s" : "%lu.%01lu%s"),
+            whole, fraction, units[unit]);
+}
+
+/*
  * cli_free_kb - the free space on a drive, as text for the banner
  * Input:  drive = the drive ("/sd", "/hd")
- * Output: text = "123456KB", or "none" when the drive is not there (room for 16 characters)
+ * Output: text = the free space (cli_size_text), or "none" when the drive is not there (room for
+ *         16 characters)
  */
 static void cli_free_kb(const char * drive, char * text) {
     unsigned long kbytes = 0;
     if (fsys_getfree(drive, &kbytes) == 0) {
-        sprintf(text, "%luKB", kbytes);
+        cli_size_text(kbytes, text);
     } else {
         strcpy(text, "none");
     }
@@ -333,9 +370,8 @@ void cli_print_banner(short channel) {
     /* Each part of the bars is a coloured pair of the font's bar characters ($0B, $0C) */
     const char * color_bars = "\x1b[31m\x0b\x0c\x1b[35m\x0b\x0c\x1b[33m\x0b\x0c\x1b[32m\x0b\x0c\x1b[36m\x0b\x0c\x1b[37m";
     char text[4][120];
-    char sd[16], hd[16];
+    char sd[16], hd[16], sram[16], sdram[16];
     t_mem_info mem;
-    unsigned long sram_kb;
     short row, i;
 
     /* The text next to the bars: the machine, an empty row, the MCP, what is free */
@@ -345,14 +381,14 @@ void cli_print_banner(short channel) {
             (unsigned int)cli_sys_info.mcp_rev, (unsigned int)cli_sys_info.mcp_build, VER_SUFFIX);
 
     mem_sys_info(&mem);
-    sram_kb = (mem.ram_top - (unsigned long)__USER_STACK) / 1024;     /* free for programs, as MEM says */
+    cli_size_text((mem.ram_top - (unsigned long)__USER_STACK) / 1024, sram);   /* free for programs, as MEM says */
     cli_free_kb("/hd", hd);
     cli_free_kb("/sd", sd);
     if (mem.sdram_size != 0) {
-        sprintf(text[3], "Available: SRAM: %luKB, SDRAM: %luKB, HD: %s, SD: %s", sram_kb,
-                (unsigned long)mem.sdram_free / 1024, hd, sd);
+        cli_size_text((unsigned long)mem.sdram_free / 1024, sdram);
+        sprintf(text[3], "Available: SRAM: %s, SDRAM: %s, HD: %s, SD: %s", sram, sdram, hd, sd);
     } else {
-        sprintf(text[3], "Available: SRAM: %luKB, HD: %s, SD: %s", sram_kb, hd, sd);
+        sprintf(text[3], "Available: SRAM: %s, HD: %s, SD: %s", sram, hd, sd);
     }
 
     /* Four rows: the bars a straight diagonal (one column further right on each row), the text
