@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "cli.h"
+#include "constants.h"
 #include "log.h"
 #include "errors.h"
 #include "settings.h"
@@ -495,54 +496,6 @@ short cli_cmd_get(short channel, int argc, const char * argv[]) {
  * for the value.
  */
 
-/* cli_sof_set / cli_sof_get - SOF 0|1: the start-of-frame interrupt of channel A. Not registered:
- * there is no SET SOF. */
-short cli_sof_set(short channel, const char * value) {
-    char message[160];
-
-    if (strcmp(value, "1") == 0) {
-        int_enable(INT_SOF_A);
-        sprintf(message, "Start Of Frame interrupt enabled.\n");
-    } else if (strcmp(value, "0") == 0) {
-        int_disable(INT_SOF_A);
-        sprintf(message, "Start Of Frame interrupt disabled.\n");
-    } else {
-        sprintf(message, "USAGE: SET SOF 0|1\n");
-    }
-
-    print(channel, message);
-    return 0;
-}
-
-short cli_sof_get(short channel, char * buffer, short size) {
-    return 0;
-}
-
-/* cli_rtc_set / cli_rtc_get - RTC 0|1: the real-time clock's interrupt. Not registered: there is
- * no SET RTC. */
-short cli_rtc_set(short channel, const char * value) {
-    char message[160];
-
-    if (strcmp(value, "1") == 0) {
-        rtc_enable_ticks();
-        sprintf(message, "RTC interrupt enabled.\n");
-
-    } else if (strcmp(value, "0") == 0) {
-        int_disable(INT_RTC);
-        sprintf(message, "RTC interrupt disabled.\n");
-
-    } else {
-        sprintf(message, "USAGE: SET RTC 0|1\n");
-    }
-
-    print(channel, message);
-    return 0;
-}
-
-short cli_rtc_get(short channel, char * buffer, short size) {
-    return 0;
-}
-
 /*
  * atoi_n - the value of a fixed number of decimal digits (for DATE and TIME)
  * Input:  text = the digits; n = how many
@@ -673,61 +626,80 @@ short cli_time_get(short channel, char * value, short size) {
 }
 
 /*
- * cli_set_font - load a font file into a screen: a file of 2048 bytes is an 8x8 font, any other
- * size counts as 8x16 (if the screen can show that). The file is loaded at $0001_0000 first, the
- * start of program memory.
+ * cli_set_font - load a font file into a screen: 2048 bytes is an 8x8 font, 4096 bytes an 8x16
+ * font (if the screen can show that). 2.2.0: the file is read into the MCP's own buffer (before,
+ * it was loaded at $0001_0000, in program memory) and any other size is refused (before, every
+ * other size counted as 8x16, so a wrong file gave a garbled font or overwrote memory).
  * Input:  screen = the text screen; path = the font file
- * Output: 0, or a negative error (no such file, ERR_NOT_SUPPORTED for 8x16 on a screen without it)
+ * Output: 0, or a negative error (no such file, ERR_BAD_ARGUMENT for another size,
+ *         ERR_NOT_SUPPORTED for 8x16 on a screen without it)
  */
 short cli_set_font(short screen, const char * path) {
-    const unsigned long load_address = 0x10000;
-    long jump_address = 0;
-    char message[160];
+    static unsigned char font[256 * 16];    /* the biggest font: 256 characters of 8x16 */
+    p_txt_capabilities txt_caps;
     t_file_info filinfo;
+    short height;
+    short fd;
+    short count;
+    short i;
 
     short result = sys_fsys_stat(path, &filinfo);
-    if (result == 0) {
-        if (filinfo.size == 256 * 8) {
-            // It's a simple 8x8 font
-            result = sys_fsys_load(path, load_address, &jump_address);
-            if (result == 0) {
-                sys_txt_set_font(screen, 8, 8, (unsigned char *)load_address);
-                return 0;
-            } else {
-                return result;
-            }
-
-        } else {
-            // It's 8x16.. check to make sure this device can support that
-            p_txt_capabilities txt_caps = sys_txt_get_capabilities(screen);
-            if (txt_caps != 0) {
-                short supports_8x16 = 0;
-                int i;
-                for (i = 0; i < txt_caps->font_size_count; i++) {
-                    p_extent font_size = &(txt_caps->font_sizes[i]);
-                    if ((font_size->width == 8) && (font_size->height == 16)) {
-                        // 8x16 is supported... load the font
-                        result = sys_fsys_load(path, load_address, &jump_address);
-                        if (result == 0) {
-                            sys_txt_set_font(screen, 8, 16, (unsigned char *)load_address);
-                            return 0;
-                        } else {
-                            return result;
-                        }
-                    }
-                }
-
-                // 8x16 is not a supported font size
-                return ERR_NOT_SUPPORTED;
-
-            } else {
-                return -1;
-            }
-
-        }
-    } else {
+    if (result != 0) {
         return result;
     }
+
+    if (filinfo.size == 256 * 8) {
+        height = 8;
+    } else if (filinfo.size == 256 * 16) {
+        height = 16;
+    } else {
+        return ERR_BAD_ARGUMENT;
+    }
+
+    /* Can the screen show a font of this size? */
+    txt_caps = sys_txt_get_capabilities(screen);
+    if (txt_caps == 0) {
+        return DEV_ERR_BADDEV;
+    }
+    for (i = 0; i < txt_caps->font_size_count; i++) {
+        if ((txt_caps->font_sizes[i].width == 8) && (txt_caps->font_sizes[i].height == height)) {
+            break;
+        }
+    }
+    if (i >= txt_caps->font_size_count) {
+        return ERR_NOT_SUPPORTED;
+    }
+
+    fd = sys_fsys_open(path, FSYS_READ);
+    if (fd < 0) {
+        return fd;
+    }
+    count = sys_chan_read(fd, font, (short)filinfo.size);
+    sys_fsys_close(fd);
+    if (count != (short)filinfo.size) {
+        return (count < 0) ? count : FSYS_ERR_DISK_ERR;
+    }
+
+    result = sys_txt_set_font(screen, 8, height, font);
+    if (result == 0) {
+        /* 2.2.0: a font of another height changes the number of rows. The text driver counts them
+           again, but the command line's region (below the top bar) and cursor still had the old
+           size, so text went below the screen. Set the screen up again for the new size.
+           cli_setup_screen takes a console channel, not a screen: CTX SWITCH (F10) swaps the
+           channels (sys_chan_swap), so look up the channel that shows this screen now. */
+        char cwd[MAX_PATH_LEN];
+        short channel;
+        if (sys_fsys_get_cwd(cwd, MAX_PATH_LEN) != 0) {
+            cwd[0] = 0;
+        }
+        for (channel = 0; channel < 2; channel++) {
+            if (sys_chan_device(channel) == screen) {
+                cli_setup_screen(channel, cwd, channel == g_current_channel);
+                break;
+            }
+        }
+    }
+    return result;
 }
 
 /* cli_font0_set / cli_font0_get - FONT@0 <path> (and FONT): the font of screen 0, the main screen */
@@ -754,11 +726,16 @@ short cli_font1_get(short screen, char * value, short size) {
     return 0;
 }
 
-/* cli_volume_set / cli_volume_get - VOLUME <0 - 255>: the sound codec's volume. Not registered:
- * there is no SET VOLUME. */
+/* cli_volume_set / cli_volume_get - VOLUME <0 - 255>: the sound codec's master volume (2.2.0;
+ * 255 at boot) */
 short cli_volume_set(short channel, const char * value) {
-    unsigned char volume = (unsigned char)cli_eval_number(value);
-    codec_set_volume(volume);
+    long volume = cli_eval_number(value);
+
+    if ((volume < 0) || (volume > 255)) {
+        return ERR_BAD_ARGUMENT;
+    }
+
+    codec_set_volume((unsigned char)volume);
     return 0;
 }
 
@@ -1124,10 +1101,10 @@ void cli_set_init() {
     cli_set_register("DATE", "DATE yyyy-mm-dd -- set the date in the realtime clock", cli_date_set, cli_date_get);
 
     if (info.screens == 1) {
-        cli_set_register("FONT", "FONT <path> -- set a font for the display", cli_font0_set, cli_font0_get);
+        cli_set_register("FONT", "FONT <path> -- load a font: 8x8 only, a file of 2048 bytes", cli_font0_set, cli_font0_get);
     } else {
-        cli_set_register("FONT@0", "FONT@0 <path> -- set a font for the display #0", cli_font0_set, cli_font0_get);
-        cli_set_register("FONT@1", "FONT@1 <path> -- set a font for the display #1", cli_font1_set, cli_font1_get);
+        cli_set_register("FONT@0", "FONT@0 <path> -- font of screen 0 (the main screen): 8x16 only, a file of 4096 bytes", cli_font0_set, cli_font0_get);
+        cli_set_register("FONT@1", "FONT@1 <path> -- font of screen 1: 8x8 (a file of 2048 bytes) or 8x16 (4096 bytes)", cli_font1_set, cli_font1_get);
     }
 
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
@@ -1148,4 +1125,5 @@ void cli_set_init() {
     cli_set_register("PATH", "PATH ADD|REMOVE <folder>, PATH CLEAR -- where programs are looked for (GET PATH, VI PATH)", cli_path_set, 0);
     cli_set_register("SHELL", "SHELL <path> -- set the path for the command processor shell", cli_shell_set, cli_shell_get);
     cli_set_register("TIME", "TIME HH:MM:SS -- set the time in the realtime clock", cli_time_set, cli_time_get);
+    cli_set_register("VOLUME", "VOLUME <0 - 255> -- the master volume of the sound (255 at boot)", cli_volume_set, cli_volume_get);
 }

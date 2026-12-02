@@ -20,9 +20,13 @@
 #include "cli/dos_cmds.h"
 #include "dev/block.h"
 #include "dev/console.h"
+#include "dev/fdc.h"
 #include "dev/fsys.h"
 #include "dev/kbd_a2560k.h"
 #include "fatfs/ff.h"
+#include "fatfs/diskio.h"
+#include "features.h"
+#include "utilities.h"
 
 short cmd_diskread(short screen, int argc, const char * argv[]) {
     unsigned char buffer[512];
@@ -950,18 +954,117 @@ short cmd_mkboot(short screen, int argc, const char * argv[]) {
     return result;
 }
 
-short cmd_format(short screen, int argc, const char * argv[]) {
-    if (argc > 1) {
-        short drive = cli_eval_number(argv[1]);
-        short result = fsys_mkfs(drive, "");
-        if (result != 0) {
-            err_print(screen, "Unable to format volume", result);
-            return -1;
-        }
+/*
+ * format_drive_number - the drive a FORMAT argument names
+ * Input:  name = /sd, /fd or /hd (also without the /), or the drive number 0 - 2
+ * Output: BDEV_SDC, BDEV_FDC or BDEV_HDC, or -1 for anything else
+ */
+static short format_drive_number(const char * name) {
+    static const char * names[3] = { "sd", "fd", "hd" };    /* in BDEV_xxx order, as VolumeStr */
+    short i;
 
-    } else {
-        print(screen, "USAGE: FORMAT <drive #>\n");
+    if (name[0] == '/') {
+        name++;
+    }
+    for (i = 0; i < 3; i++) {
+        if (strcicmp(name, names[i]) == 0) {
+            return i;
+        }
+    }
+    if ((name[0] >= '0') && (name[0] <= '2') && (name[1] == 0)) {
+        return name[0] - '0';
+    }
+    return -1;
+}
+
+/*
+ * format_confirm - ask the user to type YES before a drive is wiped
+ * Input:  screen = the console
+ * Output: 1 if the user typed YES (any case) and pressed Return, else 0
+ */
+static short format_confirm(short screen) {
+    char answer[8];
+    short n = 0;
+    short c;
+
+    print(screen, "Type YES and press Return to format, anything else to stop: ");
+    while (1) {
+        c = sys_chan_read_b(screen);
+        if ((c == CHAR_CR) || (c == CHAR_NL)) {
+            break;
+        } else if (((c == CHAR_BS) || (c == 0x7f)) && (n > 0)) {
+            n--;
+            print(screen, "\b \b");
+        } else if ((c >= ' ') && (c < 0x7f) && (n < (short)sizeof(answer) - 1)) {
+            /* Only plain characters: the rest of an arrow key's ESC sequence is not echoed */
+            answer[n++] = (char)c;
+            sys_chan_write_b(screen, (unsigned char)c);
+        }
+    }
+    answer[n] = 0;
+    print(screen, "\n");
+
+    return (strcicmp(answer, "YES") == 0) ? 1 : 0;
+}
+
+/*
+ * cmd_format - FORMAT <drive> [label]: put a new, empty FAT file system on a drive. 2.2.0: in the
+ * command table (it was not), the drive by name, the size shown and YES asked for first, and the
+ * label used. A floppy must already be formatted at the low level (its tracks): this writes only
+ * the file system.
+ * Input:  screen, argc, argv = the command line
+ * Output: 0, or -1 on an error or when the user stopped it
+ */
+short cmd_format(short screen, int argc, const char * argv[]) {
+    static const char * drive_names[3] = { "/sd (SD card)", "/fd (floppy)", "/hd (hard drive)" };
+    char message[160];
+    long sectors = 0;
+    short drive;
+    short result;
+
+    if ((argc < 2) || (argc > 3) || ((drive = format_drive_number(argv[1])) < 0)) {
+        print(screen, "USAGE: FORMAT /sd | /fd | /hd [label]\n");
         return -1;
     }
-    return 0;       // 2.1.0: success did not return anything
+
+#if !HAS_FLOPPY
+    if (drive == BDEV_FDC) {
+        print(screen, "This machine has no floppy drive.\n");
+        return -1;
+    }
+#endif
+
+    /* Ask the drive's size first: no answer means no drive (or no card), and f_mkfs must not run
+     * on a size the driver did not fill in */
+    if (drive == BDEV_FDC) {
+        sys_bdev_ioctrl(BDEV_FDC, FDC_CTRL_CHECK_CHANGE, 0, 0);
+    }
+    result = sys_bdev_ioctrl(drive, GET_SECTOR_COUNT, (unsigned char *)&sectors, sizeof(sectors));
+    if ((result != 0) || (sectors <= 0)) {
+        sprintf(message, "No drive or disk found on %s.\n", drive_names[drive]);
+        print(screen, message);
+        return -1;
+    }
+
+    if (sectors >= 2L * 1024 * 1024) {
+        sprintf(message, "Format %s, %ld MB? Everything on it will be lost.\n",
+                drive_names[drive], sectors / 2048);
+    } else {
+        sprintf(message, "Format %s, %ld KB? Everything on it will be lost.\n",
+                drive_names[drive], sectors / 2);
+    }
+    print(screen, message);
+    if (!format_confirm(screen)) {
+        print(screen, "Not formatted.\n");
+        return -1;
+    }
+
+    print(screen, "Formatting...\n");
+    result = fsys_mkfs(drive, (argc == 3) ? argv[2] : "");
+    if (result != 0) {
+        err_print(screen, "Unable to format the drive", result);
+        return -1;
+    }
+    print(screen, "Done.\n");
+    return 0;
 }

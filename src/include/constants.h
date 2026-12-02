@@ -27,6 +27,20 @@
 #define CHAR_BS     '\b'    /* Backspace */
 
 /*
+ * Keyboard modifier flags: the high byte of a scan code from sys_kbd_scancode (the key itself is
+ * in the low byte). 2.2.0: the same bits for the A2560K's own keyboard and a PS/2 keyboard (before,
+ * the PS/2 driver had ALT and CTRL the other way round).
+ */
+#define KBD_LOCK_SCROLL     0x01    /* Scroll Lock is on */
+#define KBD_LOCK_NUM        0x02    /* Num Lock is on */
+#define KBD_LOCK_CAPS       0x04    /* Caps Lock is on */
+#define KBD_MOD_SHIFT       0x08    /* A Shift key is down */
+#define KBD_MOD_ALT         0x10    /* An Alt key is down */
+#define KBD_MOD_CTRL        0x20    /* A Ctrl key is down */
+#define KBD_MOD_OS          0x40    /* A Foenix (OS) key is down */
+#define KBD_MOD_MENU        0x80    /* The Menu key is down */
+
+/*
  * File access mode and open method flags
  */
 #define FSYS_READ           0x01

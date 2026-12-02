@@ -1,8 +1,8 @@
 /**
  * @file console.h
  *
- * The console channel driver: CDEV_CONSOLE (the main screen) and CDEV_EVID (the second screen),
- * each with the keyboard as input. Output goes to the text screen driver (txt_screen.h) and
+ * The console channel driver: CDEV_CONSOLE (the main screen) and CDEV_CONSOLE_2 (the second
+ * screen), each with the keyboard as input. Output goes to the text screen driver (txt_screen.h) and
  * understands a few ANSI escape sequences (cursor moves, erasing, colours). On the A2560K the
  * console also reads the built-in keyboard, a PS/2 keyboard and the serial port COM1, and can
  * copy its output to COM1 or COM2 (SET CONSOLE).
@@ -21,7 +21,7 @@
 #define CON_IOCTRL_CURS_OFF 0x07            /* Hide the cursor */
 
 /*
- * con_install - register the console drivers (CDEV_CONSOLE, CDEV_EVID) and open their channels
+ * con_install - register the console drivers (CDEV_CONSOLE, CDEV_CONSOLE_2) and open their channels
  * (at boot)
  * Input:  none
  * Output: 0, or a negative error

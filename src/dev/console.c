@@ -257,7 +257,10 @@ void ansi_cud(p_channel chan, short arg_count, short args[]) {
     txt_set_xy(chan->dev, position.x, position.y);
 }
 
-/* ansi_cup - ESC [ x ; y H: cursor to column x, row y, counted from 1 (no numbers: 1;1) */
+/*
+ * ansi_cup - ESC [ row ; column H: cursor to that row and column, counted from 1 (a missing
+ * number counts as 1). 2.2.0: the row comes first, as in ANSI; before, the column came first.
+ */
 void ansi_cup(p_channel chan, short arg_count, short args[]) {
     unsigned short x = 1;
     unsigned short y = 1;
@@ -265,9 +268,9 @@ void ansi_cup(p_channel chan, short arg_count, short args[]) {
     TRACE("ansi_cup");
 
     if (arg_count > 0) {
-        x = args[0];
+        y = args[0];
         if (arg_count > 1) {
-            y = args[1];
+            x = args[1];
         }
     }
 
@@ -294,9 +297,10 @@ void ansi_cha(p_channel chan, short arg_count, short args[]) {
     txt_set_xy(chan->dev, column - 1, position.y);
 }
 
-/* ansi_ed - ESC [ n J: erase in the screen (txt_clear: 0 to the end, 1 to the start, 2 all; default 2) */
+/* ansi_ed - ESC [ n J: erase in the screen (txt_clear: 0 to the end, 1 to the start, 2 all;
+ * default 0, as in ANSI since 2.2.0, before 2) */
 void ansi_ed(p_channel chan, short arg_count, short args[]) {
-    unsigned short n = 2;
+    unsigned short n = 0;
 
     TRACE("ansi_ed");
 
@@ -307,9 +311,10 @@ void ansi_ed(p_channel chan, short arg_count, short args[]) {
     txt_clear(chan->dev, n);
 }
 
-/* ansi_el - ESC [ n K: erase in the line (txt_clear_line, as for J; default 2) */
+/* ansi_el - ESC [ n K: erase in the line (txt_clear_line, as for J; default 0, as in ANSI since
+ * 2.2.0, before 2) */
 void ansi_el(p_channel chan, short arg_count, short args[]) {
-    unsigned short n = 2;
+    unsigned short n = 0;
 
     TRACE("ansi_el");
 
@@ -320,15 +325,16 @@ void ansi_el(p_channel chan, short arg_count, short args[]) {
     txt_clear_line(chan->dev, n);
 }
 
-/* ansi_ich - ESC [ n @: insert n spaces at the cursor (default 2) */
+/* ansi_ich - ESC [ n @: insert n spaces at the cursor (default 1, as in ANSI since 2.2.0, before 2) */
 void ansi_ich(p_channel chan, short arg_count, short args[]) {
-    unsigned short n = 2;
+    unsigned short n = 1;
 
     TRACE("ansi_ich");
 
     if (arg_count > 0) {
         n = args[0];
     }
+    if (n == 0) n = 1;
 
     txt_insert(chan->dev, n);
 }
@@ -855,7 +861,7 @@ short con_install() {
     }
 
     dev.name = "EVID";
-    dev.number = CDEV_EVID;
+    dev.number = CDEV_CONSOLE_2;
     dev.init = con_init;
     dev.open = con_open;
     dev.close = con_close;
@@ -879,7 +885,7 @@ short con_install() {
     chan_open(CDEV_CONSOLE, 0, 0);
 
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
-    chan_open(CDEV_EVID, 0, 0);
+    chan_open(CDEV_CONSOLE_2, 0, 0);
 #endif
 
     return result;

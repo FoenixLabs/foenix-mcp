@@ -73,6 +73,16 @@ extern short cli_pager_write(const char * text, short len);
 extern short cli_pager_print(const char * text);
 
 /*
+ * cli_setup_screen - set a screen up for the command line: clear it, draw its top bar, and limit
+ * the text to the region below the bar (2.2.0: also after SET FONT changes the number of rows)
+ * Input:  channel = the screen's console channel
+ *         path = the current folder (for the top bar)
+ *         is_active = 1 for the screen the command line works on, 0 for the other one
+ * Output: none
+ */
+extern void cli_setup_screen(short channel, const char * path, short is_active);
+
+/*
  * cli_prepare_screen - set the command line's screen(s) up: top bar, banner, start-up folder
  * (2.0.33: the boot code calls it before mcp.init runs)
  * Input:  channel = the console channel
