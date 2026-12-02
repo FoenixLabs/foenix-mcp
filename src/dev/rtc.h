@@ -59,9 +59,10 @@ extern void rtc_get_time(p_time time);
 extern long rtc_get_jiffies();
 
 /*
- * rtc_register_periodic - let the clock's periodic interrupt call a function (used by the floppy
- * motor watchdog); this takes the interrupt over from the top bar clock
- * Input:  rate = the bq4802's periodic rate code (RTC_RATE_xxx), 0 to switch it off
+ * rtc_register_periodic - let the clock's periodic interrupt also call a function (used by the
+ * floppy motor watchdog); one function at a time, called every 15 ms in the interrupt
+ * Input:  rate = non-zero to call handler, 0 to stop calling it (the RTC_RATE_xxx code itself
+ *         is no longer used: the interrupt stays at 15 ms for the clock and the network)
  *         handler = the function to call
  * Output: 0
  */

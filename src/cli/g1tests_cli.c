@@ -18,6 +18,7 @@
 #include <string.h>
 #include "simpleio.h"
 #include "g1tests.h"
+#include "cli/test_cmds.h"
 #include "cache.h"
 #include "memory.h"
 #include "cli/mem_cmds.h"

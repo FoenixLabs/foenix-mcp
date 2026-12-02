@@ -59,9 +59,13 @@ void buzzer_off(void) {
 }
 
 
-void log_init(void) {
-    log_setlevel(DEFAULT_LOG_LEVEL);
-    log_channel = LOG_CHANNEL;
+/*
+ * log_open - send the log to a channel and set that device up
+ * Input:  channel = LOG_CHANNEL_xxx
+ * Output: none
+ */
+static void log_open(short channel) {
+    log_channel = channel;
 
     switch (log_channel) {
     case LOG_CHANNEL_COM1:
@@ -85,6 +89,11 @@ void log_init(void) {
     default:
         do_log = log_to_screen;
     }
+}
+
+void log_init(void) {
+    log_setlevel(DEFAULT_LOG_LEVEL);
+    log_open(LOG_CHANNEL);
     INFO("FOENIX DEBUG OUTPUT------------");
 }
 
@@ -421,9 +430,9 @@ void log_setlevel(short level) {
 }
 
 void set_log_channel(short channel) {
+    /* 2.2.0: this called log_init, which set log_channel back to LOG_CHANNEL: it did nothing */
     if (log_channel != channel) {
-        log_channel = channel;
-        log_init();
+        log_open(channel);
     }
 }
 

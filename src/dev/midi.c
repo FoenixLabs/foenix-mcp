@@ -55,12 +55,15 @@ short midi_can_write() {
 }
 
 /*
- * midi_command - send a command to the MPU-401
+ * midi_command - send a command to the MPU-401, when it can take one
  * Input:  cmd = the command byte
- * Output: 0 (the byte is written without waiting)
+ * Output: 0, or DEV_TIMEOUT if it stayed busy
  */
 short midi_command(unsigned char cmd) {
-    /* Send the byte */
+    /* 2.2.0: wait as midi_write_b does; this wrote the byte at once and always answered 0 */
+    if (!midi_can_write()) {
+        return DEV_TIMEOUT;
+    }
     *MIDI_CMD = cmd;
     return 0;
 }

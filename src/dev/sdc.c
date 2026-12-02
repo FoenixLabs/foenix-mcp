@@ -112,7 +112,6 @@ static void dly_us (unsigned int n) {
 #define CMD58   (58)        /* READ_OCR */
 
 
-static unsigned char SD0_Stat = STA_NOINIT; /* (not used) */
 static unsigned char SD0_CardType;          /* CT_xxx: the kind of card found at start-up */
 
 unsigned char g_sdc_status = SDC_STAT_NOINIT;   /* SDC_STAT_xxx (sdc_status adds the switches) */
@@ -456,92 +455,12 @@ unsigned char new_disk_initialize (
 
 
 /*
- * new_disk_read - read sectors with the SPI controller only. Not used: sdc_read_once does the
- * reading (with the block engine when there is one).
- * Input:  drv = 0; sector = the first sector; count = how many
- * Output: RES_OK or RES_ERROR; buff = the data
- */
-unsigned char new_disk_read (unsigned char drv, unsigned char *buff, unsigned long sector, unsigned short count ) {
-    unsigned char cmd;
-    unsigned long sect = (unsigned long)sector;
-
-    logmsg(LOG_INFO, "...Entering SDC_DISK_READ");
-
-
-    if (!(SD0_CardType & CT_BLOCK))
-        sect *= 512;    /* Convert LBA to byte address if needed */
-
-    log_num(LOG_INFO, "SDC_DISK_READ <--- Count = ", count);
-    cmd = count > 1 ? CMD18 : CMD17;            /*  READ_MULTIPLE_BLOCK : READ_SINGLE_BLOCK */
-    log_num(LOG_INFO, "SDC_DISK_READ <--- Command:", (unsigned char)cmd);
-
-    if (SD0_Tx_cmd(cmd, sect) == 0) {
-        do {
-            if (!SD0_Rx_datablock(buff, 512))
-                break;
-            buff += 512;
-        } while (--count);
-
-        if (cmd == CMD18)
-        SD0_Tx_cmd(CMD12, 0);   /* STOP_TRANSMISSION */
-    }
-    SD0_deselect();
-    log_num(LOG_INFO, "SDC_DISK_READ <--- End Count = ", count);
-  return count ? RES_ERROR : RES_OK;
-}
-
-/*
- * new_disk_write - write sectors with the SPI controller only. Not used: sdc_write_once does the
- * writing.
- * Input:  drv = 0; buff = the data; sector = the first sector; count = how many
- * Output: RES_OK or RES_ERROR
- */
-unsigned char new_disk_write ( unsigned char drv, const unsigned char *buff, unsigned long sector, unsigned int count ) {
-    unsigned long sect = (unsigned long)sector;
-
-
-    if (!(SD0_CardType & CT_BLOCK)) sect *= 512;    /* Convert LBA to byte address if needed */
-    if (count == 1) {   /* Single block write */
-        if ((SD0_Tx_cmd(CMD24, sect) == 0) && SD0_Tx_datablock(buff, 0xFE))
-            count = 0;
-    }
-    else {              /* Multiple block write */
-        if (SD0_CardType & CT_SDC)
-      SD0_Tx_cmd(ACMD23, count);
-        if (SD0_Tx_cmd(CMD25, sect) == 0) { /* WRITE_MULTIPLE_BLOCK */
-            do {
-                if (!SD0_Tx_datablock(buff, 0xFC))
-          break;
-                buff += 512;
-            } while (--count);
-            if (!SD0_Tx_datablock(0, 0xFD)) /* STOP_TRAN token */
-                count = 1;
-        }
-    }
-    SD0_deselect();
-
-  return count ? RES_ERROR : RES_OK;
-}
-
-
-
-/*
  * sdc_handler - interrupt: a card was put in; it must be started again before use
  * Input:  none
  * Output: none
  */
 void sdc_handler() {
     g_sdc_status = SDC_STAT_NOINIT;
-}
-/*
- * sdc_reset - nothing to do: since the SPI controller (2024) there is no controller core to
- * reset. Not called.
- * Input:  none
- * Output: none
- */
-void sdc_reset() {
-    short delay;
-    TRACE("sdc_reset");
 }
 /*
  * sdc_detected - is there a card in the slot? (the switch reads 0 when there is)
@@ -564,14 +483,6 @@ short sdc_detected() {
 short sdc_protected() {
     TRACE("sdc_protected()");
     return (*GABE_SDC_REG & GABE_SDC_WPROT) == GABE_SDC_WPROT;
-}
-/*
- * sdc_set_led - the SD card LED on or off (not called: the read and write code use ind_set)
- * Input:  is_on = 0 for off, else on
- * Output: none
- */
-void sdc_set_led(short is_on) {
-    ind_set(IND_SDC, is_on);
 }
 
 short sdc_init() {
@@ -843,16 +754,6 @@ short sdc_flush() {
     return 0;
 }
 
-/*
- * sdc_sector_count - not made: returns a fixed 1000, and nothing calls it (sdc_ioctrl reads
- * the real count from the card)
- * Input:  none
- * Output: 1000
- */
-short sdc_sector_count() {
-    return 1000;
-}
-
 /* sdc_ioctrl commands: FatFS's own ioctl numbers (fatfs/mcp_diskio.c passes them on) */
 #define SDC_GET_SECTOR_COUNT 1
 #define SDC_GET_SECTOR_SIZE 2
@@ -864,7 +765,7 @@ short sdc_ioctrl(short command, unsigned char * buffer, short size) {
     unsigned long cs;
     unsigned short *p_word;
 
-    logmsg(LOG_ERROR, "SDC_IOCONTROL <--- About to Pull Information");
+    TRACE1("sdc_ioctrl(%d)", (int)command);
     res = RES_ERROR;
     switch (command) {
 
@@ -891,7 +792,8 @@ short sdc_ioctrl(short command, unsigned char * buffer, short size) {
         case SDC_GET_SECTOR_SIZE:
             p_word = (unsigned short *)buffer;
             *p_word = SDC_SECTOR_SIZE;
-        break;
+            res = RES_OK;       /* 2.2.0: it answered RES_ERROR although the size was filled in */
+            break;
 
         case GET_BLOCK_SIZE :   /* The erase block size in sectors (a fixed guess: 128) */
             *(unsigned long*)buffer = 128;

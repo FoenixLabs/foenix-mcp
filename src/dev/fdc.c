@@ -324,13 +324,12 @@ void fdc_motor_off() {
 }
 
 /*
- * fdc_motor_watchdog - (every 0.5 s, from the real-time clock) switch the motor off when its
+ * fdc_motor_watchdog - (every 15 ms, from the real-time clock interrupt) switch the motor off when its
  * time is up; every fdc_motor_on starts that time again
  * Input:  none
  * Output: none
  */
 void fdc_motor_watchdog() {
-    unsigned char flags = *RTC_FLAGS;
     if (timers_jiffies() >= fdc_motor_off_time) {
         fdc_motor_off();
     }
@@ -1134,7 +1133,9 @@ short fdc_install() {
     bdev.flush = fdc_flush;
     bdev.ioctrl = fdc_ioctrl;
 
-    g_fdc_stat = FDC_STAT_PRESENT & FDC_STAT_NOINIT;
+    /* 2.2.0: was PRESENT & NOINIT, which is 0 ("started"): FatFS then never called fdc_init for the
+       first disk. NOINIT makes it start the drive on first use, as after a disk change. */
+    g_fdc_stat = FDC_STAT_NOINIT;
 
     return bdev_register(&bdev);
 }

@@ -22,13 +22,21 @@
 static t_txt_device txt_device_driver[TXT_CNT_SCREENS];
 
 void txt_init() {
+    short i;
+
     memset(txt_device_driver, 0, sizeof(txt_device_driver));
+
+    /* 2.2.0: -1 marks a free slot; with 0 everywhere a free slot 0 looked registered (as in
+       block.c and channel.c) */
+    for (i = 0; i < TXT_CNT_SCREENS; i++) {
+        txt_device_driver[i].number = -1;
+    }
 }
 
 short txt_register(p_txt_device device) {
     DEBUG1("txt_register(%s)", device->name);
 
-    if (device->number < TXT_CNT_SCREENS) {
+    if ((device->number >= 0) && (device->number < TXT_CNT_SCREENS)) {
         int i = device->number;
 
         txt_device_driver[i].number = device->number;
@@ -68,7 +76,7 @@ short txt_register(p_txt_device device) {
  * Output: its driver record, or 0
  */
 p_txt_device txt_get_device(short screen) {
-    if (screen < TXT_CNT_SCREENS) {
+    if ((screen >= 0) && (screen < TXT_CNT_SCREENS)) {
         p_txt_device device = &(txt_device_driver[screen]);
         if (device->number == screen) {
             return device;
@@ -468,7 +476,7 @@ void txt_insert(short screen, short count) {
     t_point cursor;
     t_rect old_region, region;
 
-    TRACE2("txt_clear_line(%d,%d)", (int)screen, (int)count);
+    TRACE2("txt_insert(%d,%d)", (int)screen, (int)count);
 
     if (count > 0) {
         txt_get_xy(screen, &cursor);
