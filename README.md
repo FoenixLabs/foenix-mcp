@@ -165,6 +165,11 @@ every CPU (it was two near copies); the program loaders moved from `fsys.c` to
 `dev/loader.c`; `cli.c` is split into `cli.c`, `cli_edit.c`, `cli_batch.c`,
 `cli_util.c` and `sys_cmds.c`.
 
+**Three manuals** replace the one combined manual (in `docs`, as ODT with a
+PDF and EPUB made from it): the User Manual for everyone who uses the MCP,
+the Programmer's Manual for writing programs (the system calls), and the
+Internals Manual for working on the MCP itself.
+
 Released together with lvboot 1.5, which has the same SD and IDE fixes (see
 [lvboot/README.md](lvboot/README.md)).
 
