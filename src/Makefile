@@ -133,9 +133,9 @@ endif
 
 # Toolchain selection ---------------------------------------------------------
 # 2.1.0: the MCP is built with Calypsi (cc68k / as68k / ln68k, on the Linux build host); it is
-# needed for FELINC in the MCP. Only the A2560K K25 / K40 in flash block 1 has Calypsi linker
-# rules so far (calypsi/a2560k_flash_b1.scm); the other images follow when they are released
-# again. COMPILER=vbcc still builds with VBCC, as before 2.1.0.
+# needed for FELINC in the MCP. Calypsi linker rules exist for flash block 1 of the A2560K
+# K25 / K40 (calypsi/a2560k_flash_b1.scm) and, 2.2.0, of the GenX (calypsi/genx_flash_b1.scm);
+# the other images follow when they are released again. COMPILER=vbcc still builds with VBCC, as before 2.1.0.
 # Switching COMPILER needs a clean build: make ... clean first (the .o files have the same names).
 COMPILER ?= calypsi
 
@@ -347,7 +347,7 @@ endif
 objs: $(DEPS)
 
 ifeq ($(TOOLCHAIN),calypsi68k)
-# Calypsi link: the linker rules calypsi/<unit>_flash_b<block>.scm (only a2560k block 1 so far)
+# Calypsi link: the linker rules calypsi/<unit>_flash_b<block>.scm (block 1 of a2560k and genx)
 # give two raw files, the vector table (foenixmcp_vectors.raw) and the code (flash.raw, named
 # after the memory); ../tools/calypsi_image.py puts them into the 512 KB block image.
 # The library: printf without floating point (as VBCC's). foenixmcp.map: placement and symbols.
@@ -368,7 +368,7 @@ foenixmcp.bin: $(DEPS) $(CALYPSI_RULES)
 	$(PYTHON3) ../tools/block_name.py $@ "$(MCP_NAME)"
 
 $(CALYPSI_RULES):
-	@echo "COMPILER=calypsi: no linker rules $@ (only UNIT=a2560k BLOCK=1 so far; use COMPILER=vbcc)" && false
+	@echo "COMPILER=calypsi: no linker rules $@ (only BLOCK=1 of UNIT=a2560k and UNIT=genx so far; use COMPILER=vbcc)" && false
 
 foenixmcp.s68:
 	@echo "COMPILER=calypsi: MEMORY=ram is not supported" && false

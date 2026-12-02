@@ -148,6 +148,10 @@ new number of rows (it kept the old count, so text went below the screen).
 **Errors on the SD card** while FatFS asks for its size are now reported as
 errors (they were taken for success).
 
+**GenX in flash block 1:** `make UNIT=genx BLOCK=1` builds an MCP image for
+block 1 of a GenX, to start from lvboot as on the A2560K (with Calypsi, or
+VBCC with `COMPILER=vbcc`). Not yet tested on a GenX.
+
 **For developers:** the system call dispatcher is one file, `src/bios.c`, for
 every CPU (it was two near copies); the program loaders moved from `fsys.c` to
 `dev/loader.c`; `cli.c` is split into `cli.c`, `cli_edit.c`, `cli_batch.c`,
@@ -790,8 +794,9 @@ Make settings for the other images:
 | A2560K K60 (68LC060) | `UNIT=a2560k BLOCK=1 CPU060=1` |
 | A2560X | `UNIT=a2560x` |
 | GenX | `UNIT=genx` |
+| GenX, flash block 1 (2.2.0: started from lvboot) | `UNIT=genx BLOCK=1` |
 | any of these with the CPU caches on | add `CACHE=1` |
-| any of these with VBCC | add `COMPILER=vbcc` (the K60, A2560X and GenX have no Calypsi linker rules yet) |
+| any of these with VBCC | add `COMPILER=vbcc` (the K60, the A2560X and the GenX block-0 image have no Calypsi linker rules yet) |
 
 **All images at once:** `tools/build_release.sh` builds every machine twice
 (caches off and on), each from clean, into `release/<version>/`, with a
