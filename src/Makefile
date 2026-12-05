@@ -11,7 +11,7 @@
 #   CACHE     1 = switch the CPU caches on once the hardware is set up
 #   COMPILER  calypsi (default) or vbcc
 #   MMU       0 = leave out the 68040 MMU protection (Calypsi, 68040 machines)
-#   CPU060    1 = build for the 68LC060 of the K60 (VBCC)
+#   CPU060    1 = build for the 68LC060 of the K60 / X60 (68040 machines only)
 #   MEMORY    flash (default) or ram (VBCC only)
 #
 # The result is foenixmcp.bin (flash) or foenixmcp.s68 (ram).
@@ -76,6 +76,21 @@ else
     CPU_NUMBER = 0
 endif
 
+# The processor the compiler and assembler build for: 68000, 68040 or 68060. CPU060=1 builds a
+# 68040 machine for the 68LC060 of the K60 / X60: the same sources, with no instruction the 060
+# leaves unimplemented, so the image also runs on a 68040.
+ifeq ($(CPU),m68040)
+    ifeq ($(CPU060),1)
+        CPU_CORE = 68060
+    else
+        CPU_CORE = 68040
+    endif
+else ifeq ($(CPU060),1)
+    $(error CPU060=1 is only for the 68040 machines (a2560k, genx, a2560x), not UNIT=$(UNIT))
+else
+    CPU_CORE = 68000
+endif
+
 DEFINES = -DCPU=$(CPU_NUMBER) -DMODEL=$(MODEL_NUMBER)
 
 
@@ -130,38 +145,15 @@ ifeq ($(COMPILER),calypsi)
     AS = as68k
     LD = ln68k
 
-    ifeq ($(CPU),m68k)
-        CALYPSI_CORE = 68000
-    else
-        CALYPSI_CORE = 68040
-    endif
-    ifeq ($(CPU060),1)
-        CALYPSI_CORE = 68060
-    endif
-
     # Large code and data model: the MCP lives in flash at $FFC9_0000 and its data in RAM, so
     # 16-bit absolute or PC-relative addressing can't reach everything.
     # The MCP code expects a signed char (VBCC's default); Calypsi's default is unsigned.
-    CFLAGS = --core=$(CALYPSI_CORE) --code-model=large --data-model=large --char-is-signed -O2
-    ASFLAGS = --core=$(CALYPSI_CORE)
+    CFLAGS = --core=$(CPU_CORE) --code-model=large --data-model=large --char-is-signed -O2
+    ASFLAGS = --core=$(CPU_CORE)
 
 else ifeq ($(COMPILER),vbcc)
     CC = vc
     AS = vasmm68k_mot
-
-    ifeq ($(CPU),m68k)
-        VASM_CPU = -m68000
-        VBCC_CPU = 68000
-    else
-        VASM_CPU = -m68040
-        VBCC_CPU = 68040
-    endif
-    # The K60: the same 68040 sources, built for the 68LC060 (no instruction the 060 leaves
-    # unimplemented). The image also runs on a 68040.
-    ifeq ($(CPU060),1)
-        VASM_CPU = -m68060
-        VBCC_CPU = 68060
-    endif
 
     # The VBCC configuration file (in $(VBCC)/config) picks the linker script:
     #   MEMORY=ram  run from RAM
@@ -186,8 +178,8 @@ else ifeq ($(COMPILER),vbcc)
         CFLAGS_EXTRA = -D__NOINLINE__
     endif
 
-    CFLAGS = -c -S -k -cpu=$(VBCC_CPU) +$(CFG_FILE) $(CFLAGS_EXTRA) -O2
-    ASFLAGS = -Fvobj -nowarn=62 $(VASM_CPU) -quiet $(TRAMPOLINE_DEF)
+    CFLAGS = -c -S -k -cpu=$(CPU_CORE) +$(CFG_FILE) $(CFLAGS_EXTRA) -O2
+    ASFLAGS = -Fvobj -nowarn=62 -m$(CPU_CORE) -quiet $(TRAMPOLINE_DEF)
     LDFLAGS = +$(CFG_FILE)
 
 else
