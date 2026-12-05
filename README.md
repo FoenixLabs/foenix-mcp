@@ -38,9 +38,9 @@ networking included:
 | Computer | State |
 |---|---|
 | A2560K Gen1 (K25 / K40) | The released image, in flash block 1, started from lvboot. |
-| A2560K K60 (68LC060) | Builds with VBCC; not released yet. |
+| A2560K K60 (68LC060) | Builds for flash block 1; not released yet. |
 | GenX | Builds for flash block 1 (2.2.0); not yet tested on a GenX. |
-| A2560X | Builds with VBCC; not released yet. |
+| A2560X (X40 / X60) | Builds for flash block 1 (2.2.0), started from lvboot; not yet tested on an A2560X. |
 | A2560U / U+ | The 68000 version does not build from this source tree yet. |
 
 The 65816 machines (C256 and the 65816 A2560U) are no longer part of this
@@ -104,8 +104,10 @@ The `make` settings for each image:
 | A2560X | `UNIT=a2560x` |
 | GenX | `UNIT=genx` |
 | GenX, flash block 1 (2.2.0: started from lvboot) | `UNIT=genx BLOCK=1` |
+| A2560X, flash block 1 (2.2.0: started from lvboot) | `UNIT=a2560x BLOCK=1` |
+| A2560X X60 (68LC060), flash block 1 | `UNIT=a2560x BLOCK=1 CPU060=1` |
 | any of these with the CPU caches on | add `CACHE=1` |
-| any of these with VBCC | add `COMPILER=vbcc` (the K60, the A2560X and the GenX block-0 image have no Calypsi linker rules yet) |
+| any of these with VBCC | add `COMPILER=vbcc` (the block-0 and RAM images have no Calypsi linker rules) |
 
 The Internals Manual (`docs/FoenixMCP Internals Manual.pdf`) describes what
 the build does, step by step.

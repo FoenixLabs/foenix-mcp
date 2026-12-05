@@ -315,7 +315,7 @@ foenixmcp.bin: $(DEPS) $(CALYPSI_RULES)
 	$(PYTHON3) ../tools/block_name.py $@ "$(MCP_NAME)"
 
 $(CALYPSI_RULES):
-	@echo "COMPILER=calypsi: no linker rules $@ (only BLOCK=1 of UNIT=a2560k and UNIT=genx so far; use COMPILER=vbcc)" && false
+	@echo "COMPILER=calypsi: no linker rules $@ (only BLOCK=1 of UNIT=a2560k, genx and a2560x so far; use COMPILER=vbcc)" && false
 
 foenixmcp.s68:
 	@echo "COMPILER=calypsi: MEMORY=ram is not supported" && false
