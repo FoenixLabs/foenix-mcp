@@ -3,7 +3,12 @@
  * in the SuperIO) and the COM1 console. Port of the A2560Me loader (2026-11-06).
  *
  * The controller translates the keyboard to scan code set 1 (command byte bit 6). Each status read tells whether the
- * waiting byte comes from the mouse (bit 5). Keys go into one queue (input_key()); the menu takes the digits itself
+ * waiting byte comes from the mouse (bit 5).
+ * 1.5 (2026-12-06): the A2560K's one PS/2 socket is wired to the 8042's second ("mouse") port. A keyboard there
+ * answered the mouse probe ($F6, $F4 are keyboard commands too), so its keys moved a mouse pointer and the menu could
+ * not be used. Now the device on port 2 is asked for its ID first ($F2: a keyboard answers $AB): a keyboard there
+ * is read as a keyboard, its scan code set 2 translated to set 1 here (the controller only translates port 1), as
+ * the MCP does since 2.1.0 (src/dev/ps2.c). Keys go into one queue (input_key()); the menu takes the digits itself
  * and hands navigation keys to LVGL through input_lv_key(). The mouse is an LVGL pointer with a small arrow cursor.
  */
 #include "lvgl.h"
@@ -22,7 +27,8 @@ static uint8_t mouse_btn, mouse_pkt[3], mouse_idx;
 static uint8_t kbd_e0, kbd_skip, rc_esc;
 static uint32_t rc_esc_ms;
 static uint32_t activity;
-static int mouse_present, kbd_present;
+static int mouse_present, kbd_present, kbd2_present;   /* kbd2: a keyboard on port 2 (the A2560K's PS/2 socket) */
+static uint8_t kbd2_break;                      /* $80 after an $F0 (break prefix) from the port 2 keyboard */
 static lv_indev_t * pointer_indev, * keypad_indev;
 
 /* ---- 8042 helpers ---- */
@@ -97,6 +103,27 @@ static int dev_send(int mouse, uint8_t b) {
     return 0;
 }
 
+/*
+ * port2_is_keyboard - is the device on port 2 (the "mouse" port) a keyboard?
+ * Asks for its ID ($F2): a mouse answers $00 ($03 / $04 with a wheel), a keyboard $AB and a second byte. A keyboard
+ * is enabled again ($F4) and stays in scan code set 2. Returns 0 for a mouse or no device.
+ */
+static int port2_is_keyboard(void) {
+    int id = -1;
+    dev_send(1, 0xF5);                  /* no keys or movement while we ask */
+    ps2_flush();
+    if (dev_send(1, 0xF2)) {
+        id = ps2_read(100);
+        if (id == 0xAB) {
+            (void)ps2_read(100);        /* the keyboard's second ID byte */
+            dev_send(1, 0xF4);          /* keys again */
+            ps2_flush();
+        }
+    }
+    dbg_printf("ps2: port 2 ID %s$%02X\n", id < 0 ? "none " : "", id & 0xFF);
+    return id == 0xAB;
+}
+
 void input_init(void) {
     int r;
     if (!superio_init()) return;
@@ -121,9 +148,12 @@ void input_init(void) {
         if (kbd_present) kbd_present = dev_send(0, 0xF4);
     }
     ps2_ctrl(0xA8);                     /* mouse port on */
-    mouse_present = dev_send(1, 0xF6) && dev_send(1, 0xF4);    /* defaults, then streaming */
+    kbd2_present = port2_is_keyboard();
+    if (!kbd2_present)
+        mouse_present = dev_send(1, 0xF6) && dev_send(1, 0xF4);    /* defaults, then streaming */
     ps2_flush();
-    dbg_printf("input: keyboard %s, mouse %s\n", kbd_present ? "yes" : "no", mouse_present ? "yes" : "no");
+    dbg_printf("input: keyboard %s, keyboard on port 2 %s, mouse %s\n", kbd_present ? "yes" : "no",
+               kbd2_present ? "yes" : "no", mouse_present ? "yes" : "no");
 }
 
 static void key_push(uint32_t k) {
@@ -177,6 +207,27 @@ static void kbd_byte(uint8_t b) {
         case 0x39: key_push(' '); break;
         default:   key_push('?'); break;        /* any other key still stops the countdown */
     }
+}
+
+/* scan code set 2 -> set 1, as the 8042 does for port 1 (the MCP's kbd_set2_to_set1, src/dev/ps2.c) */
+static const uint8_t set2_to_set1[0x80] = {
+    0xff, 0x43, 0x41, 0x3f, 0x3d, 0x3b, 0x3c, 0x58, 0x64, 0x44, 0x42, 0x40, 0x3e, 0x0f, 0x29, 0x59,
+    0x65, 0x38, 0x2a, 0x70, 0x1d, 0x10, 0x02, 0x5a, 0x66, 0x71, 0x2c, 0x1f, 0x1e, 0x11, 0x03, 0x5b,
+    0x67, 0x2e, 0x2d, 0x20, 0x12, 0x05, 0x04, 0x5c, 0x68, 0x39, 0x2f, 0x21, 0x14, 0x13, 0x06, 0x5d,
+    0x69, 0x31, 0x30, 0x23, 0x22, 0x15, 0x07, 0x5e, 0x6a, 0x72, 0x32, 0x24, 0x16, 0x08, 0x09, 0x5f,
+    0x6b, 0x33, 0x25, 0x17, 0x18, 0x0b, 0x0a, 0x60, 0x6c, 0x34, 0x35, 0x26, 0x27, 0x19, 0x0c, 0x61,
+    0x6d, 0x73, 0x28, 0x74, 0x1a, 0x0d, 0x62, 0x6e, 0x3a, 0x36, 0x1c, 0x1b, 0x75, 0x2b, 0x63, 0x76,
+    0x55, 0x56, 0x77, 0x78, 0x79, 0x7a, 0x0e, 0x7b, 0x7c, 0x4f, 0x7d, 0x4b, 0x47, 0x7e, 0x7f, 0x6f,
+    0x52, 0x53, 0x50, 0x4c, 0x4d, 0x48, 0x01, 0x45, 0x57, 0x4e, 0x51, 0x4a, 0x37, 0x49, 0x46, 0x54
+};
+
+/* a byte from a keyboard on port 2 (scan code set 2): F0 xx = break, E0 / E1 passed on, $83 = F7 */
+static void kbd2_byte(uint8_t b) {
+    if (b == 0xF0) { kbd2_break = 0x80; return; }
+    if (b < 0x80) b = set2_to_set1[b] | kbd2_break;
+    else if (b == 0x83) b = 0x41 | kbd2_break;
+    if (b != 0xE0 && b != 0xE1) kbd2_break = 0;    /* a prefix keeps the break for the code after it */
+    kbd_byte(b);
 }
 
 static void mouse_byte(uint8_t b) {
@@ -246,7 +297,8 @@ void input_poll(void) {
         uint8_t b;
         if (!(st & PS2_OBF)) break;
         b = PS2_DATA;
-        if (st & PS2_AUX) mouse_byte(b); else kbd_byte(b);
+        if (st & PS2_AUX) { if (kbd2_present) kbd2_byte(b); else mouse_byte(b); }
+        else kbd_byte(b);
     }
 #if MACHINE_HAS_MO_KEYBOARD
     for (i = 0; i < 16; i++) {

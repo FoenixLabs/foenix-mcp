@@ -377,8 +377,8 @@ void cli_print_banner(short channel) {
     /* The text next to the bars: the machine, an empty row, the MCP, what is free */
     strcpy(text[0], cli_sys_info.model_name ? cli_sys_info.model_name : "");
     text[1][0] = 0;
-    sprintf(text[2], "Foenix/MCP v%u.%u.%u%s", (unsigned int)cli_sys_info.mcp_version,
-            (unsigned int)cli_sys_info.mcp_rev, (unsigned int)cli_sys_info.mcp_build, VER_SUFFIX);
+    sprintf(text[2], "Foenix/MCP v%u.%u.%u", (unsigned int)cli_sys_info.mcp_version,
+            (unsigned int)cli_sys_info.mcp_rev, (unsigned int)cli_sys_info.mcp_build);
 
     mem_sys_info(&mem);
     cli_size_text((mem.ram_top - (unsigned long)__USER_STACK) / 1024, sram);   /* free for programs, as MEM says */

@@ -76,7 +76,7 @@ static void g1t_run(int (*fn)(void), u32 mode, long secs)
     g1t_end = timers_jiffies() + secs * 60;
 
     /* 2.0.29: these tests let the GDMA, the blitter and the DAC write memory that the CPU then checks.
-       The CPU does not see those writes, so in a CACHE=1 build its data cache could hold old copies.
+       The CPU does not see those writes, so with the caches on its data cache could hold old copies.
        The tests were written for an MCP without caches: run them with the data cache off.
        2.0.30: cache_resume sets the caches up anew, it does not depend on a saved value. */
     cache_data_off();

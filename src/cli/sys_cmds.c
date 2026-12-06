@@ -25,6 +25,7 @@
 #include "mmu.h"
 #include "utilities.h"
 #include "cache.h"
+#include "boot_options.h"
 #include "syscalls.h"
 #include "sys_general.h"
 #include "cli/sys_cmds.h"
@@ -290,15 +291,21 @@ short cmd_sysinfo(short channel, int argc, const char * argv[]) {
     sprintf(buffer, "FPGA Version: %04X.%04X\n", cli_sys_info.fpga_version, cli_sys_info.fpga_subver);
     print(channel, buffer);
 
-    sprintf(buffer, "MCP version: v%u.%u.%u%s\n", cli_sys_info.mcp_version, cli_sys_info.mcp_rev, cli_sys_info.mcp_build, VER_SUFFIX);
+    sprintf(buffer, "MCP version: v%u.%u.%u\n", cli_sys_info.mcp_version, cli_sys_info.mcp_rev, cli_sys_info.mcp_build);
     print(channel, buffer);
 
     sprintf(buffer, "CPU cache: %s\n", cache_state_text());   /* 2.0.30: read from the CPU */
     print(channel, buffer);
 
     /* 2.2.0: the MMU (an MMU build only) */
-    sprintf(buffer, "MMU: %s\n", !mmu_built() ? "none" : (mmu_is_on() ? "on (programs go through page tables)" : "off (SET MMU OFF)"));
+    sprintf(buffer, "MMU: %s\n", !mmu_built() ? "none" : (mmu_is_on() ? "on (programs go through page tables)" : "off (SET MMU or the boot option)"));
     print(channel, buffer);
+
+    /* 2.2.0: the option chosen in lvboot's boot menu, if any (see boot_options.h) */
+    if (bootopt_name()[0]) {
+        sprintf(buffer, "Boot option: %s\n", bootopt_name());
+        print(channel, buffer);
+    }
 
     short screen = sys_chan_device(channel);
 
@@ -343,9 +350,9 @@ short cmd_credits(short channel, int argc, const char * argv[]) {
     print(channel, "\n");
 
     {
-        /* 2.0.30: VER_SUFFIX ("-cache" = caches on) makes the text longer, so pad it to the box width */
+        /* the version, padded to the box width */
         char ver[24];
-        sprintf(ver, "%d.%d.%d%s", VER_MAJOR, VER_MINOR, VER_BUILD, VER_SUFFIX);
+        sprintf(ver, "%d.%d.%d", VER_MAJOR, VER_MINOR, VER_BUILD);
         sprintf(line, "| Version       | %-50s|\n", ver);
     }
     print_box(channel, "{-------------------------------------------------------------------}\n");

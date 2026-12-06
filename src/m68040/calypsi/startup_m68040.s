@@ -25,6 +25,7 @@
             .extern int_vicky_channel_a, int_vicky_channel_b
             .extern syscall_dispatch
             .extern __program_start
+            .extern cache_wanted
 
             .public __program_root_section
             .public syscall
@@ -65,11 +66,8 @@ BORDER_COLOUR:  .equ 0xFEC80008     ; VICKY channel A border colour: shows how f
 #ifndef MCP_VER_BUILD
 #define MCP_VER_BUILD 0
 #endif
-#ifdef CACHE_ON
-MCP_INFO_FLAGS: .equ 1              ; bit 0: this MCP switches the CPU caches on
-#else
-MCP_INFO_FLAGS: .equ 0
-#endif
+MCP_INFO_FLAGS: .equ 1              ; bit 0: this MCP switches the CPU caches on (2.2.0: unless
+                                    ; the boot option or SET CACHE OFF says otherwise)
 MCP_INFO_MAGIC: .equ 0x4D435049     ; "MCPI"
 MCP_INFO_VER:   .equ (MCP_VER_MAJOR << 24) | (MCP_VER_MINOR << 16) | MCP_VER_BUILD
 
@@ -558,7 +556,6 @@ cu_stack:
             move.w #0,-(a7)         ; Push the fake vector offset
             move.l a0,-(a7)         ; Push it as the starting address
             move.w #0x0000,-(a7)    ; Push the user's initial SR (to switch to user mode)
-#ifdef CACHE_ON
             ; 2.0.29: the program was just loaded with data writes. The instruction cache may still
             ; hold old code from the same addresses (an earlier program), so drop it before jumping in.
             nop
@@ -567,7 +564,6 @@ cu_stack:
             ; 2.0.30: and set the caches up again. A program can get into supervisor mode and change
             ; the cache registers; without this the caches stayed the way that program left them.
             bsr cache_hw_enable
-#endif
             rte                     ; Start the user process
 
 ;
@@ -596,8 +592,9 @@ proc_return:
 
 ;
 ; 2.0.29: 68040 / 68060 cache control (see src/cache.h for the C side).
-; Only a build with CACHE=1 (-DCACHE_ON) does anything here; in a normal build every routine just
-; returns. All of them use privileged instructions: call them from the kernel (supervisor mode) only.
+; 2.2.0: cache_hw_enable sets the caches up on or off as cache_wanted (cache.c) says; before, that
+; was the build option CACHE=1. All of them use privileged instructions: call them from the kernel
+; (supervisor mode) only.
 ;
 ; The cache mode of each address comes from the transparent translation registers (the MMU is off):
 ;   DTT0 $FC03C040 : $FC00_0000-$FFFF_FFFF data (VGE, register blocks, flash) = non-cacheable,
@@ -609,10 +606,12 @@ proc_return:
 ;
 
 ;
-; void cache_hw_enable(void) - switch the data and instruction caches on
+; void cache_hw_enable(void) - set the caches up as the MCP wants them: switch the data and
+; instruction caches on, or off when cache_wanted is 0 (2.2.0)
 ;
 cache_hw_enable:
-#ifdef CACHE_ON
+            tst.w (cache_wanted).l
+            beq cache_hw_off
 #ifdef MMU_ON
             bsr mmu_hw_ttrs         ; 2.2.0 MMU build: the MCP's TTRs (see mmu_hw_ttrs)
 #else
@@ -628,54 +627,14 @@ cache_hw_enable:
             move.l #0x80008000,d0   ; DE (bit 31) + IE (bit 15): same bits on the 68040 and the 68060
             movec d0,cacr
             nop
-#endif
             rts
 
 ;
-; void cache_flush(void) - write any changed data to memory and empty both caches
-; Use it before running code that was loaded or changed with data writes.
+; cache_hw_off - the caches off: CACR 0, and the MCP's TTRs (the MMU build's, or none). Changes d0.
 ;
-cache_flush:
-#ifdef CACHE_ON
-            nop
-            .word 0xF4F8            ; cpusha bc
-            nop
-#endif
-            rts
-
-;
-; void cache_data_off(void) - switch only the data cache off (cache_hw_enable switches it on again)
-; For code that lets the GDMA or the blitter write memory the CPU then reads (the TEST commands):
-; the 68040 does not snoop, so with the data cache on it could read old copies.
-;
-cache_data_off:
-#ifdef CACHE_ON
-            movec cacr,d0
-            and.l #0x7FFFFFFF,d0    ; DE off, instruction cache unchanged
-            nop
-            .word 0xF478            ; cpusha dc: changed data to memory first
-            movec d0,cacr
-            nop
-#endif
-            rts
-
-;
-; void cache_hw_restore(void) - 2.2.0: after a program ends, the MCP's own cache set-up again
-; A program in supervisor mode (sys_proc_elevate) may change CACR and the TTRs: SpaceCadet's pinball
-; makes all RAM copyback and, when it quits, switches the caches off and clears all four TTRs. The
-; MCP then ran on without its non-cacheable, serialized hardware zone (DTT0). First the caches are
-; written back (the program may have left changed data in a copyback cache), then the MCP's set-up
-; is made again: cache_hw_enable in a CACHE=1 build, caches off and no TTRs in a normal build.
-;
-cache_hw_restore:
-            nop
-            .word 0xF4F8            ; cpusha bc: changed data to memory first
-            nop
-#ifdef CACHE_ON
-            bra cache_hw_enable     ; the MCP's TTRs and caches (it returns to our caller)
-#else
+cache_hw_off:
             moveq #0,d0
-            movec d0,cacr           ; caches off, as a normal build runs
+            movec d0,cacr
 #ifdef MMU_ON
             bsr mmu_hw_ttrs         ; 2.2.0 MMU build: the MCP's TTRs
 #else
@@ -688,7 +647,44 @@ cache_hw_restore:
             .word 0xF4D8            ; cinva bc
             nop
             rts
-#endif
+
+;
+; void cache_flush(void) - write any changed data to memory and empty both caches
+; Use it before running code that was loaded or changed with data writes.
+;
+cache_flush:
+            nop
+            .word 0xF4F8            ; cpusha bc (also right with the caches off: nothing to push)
+            nop
+            rts
+
+;
+; void cache_data_off(void) - switch only the data cache off (cache_hw_enable switches it on again)
+; For code that lets the GDMA or the blitter write memory the CPU then reads (the TEST commands):
+; the 68040 does not snoop, so with the data cache on it could read old copies.
+;
+cache_data_off:
+            movec cacr,d0
+            and.l #0x7FFFFFFF,d0    ; DE off, instruction cache unchanged
+            nop
+            .word 0xF478            ; cpusha dc: changed data to memory first
+            movec d0,cacr
+            nop
+            rts
+
+;
+; void cache_hw_restore(void) - 2.2.0: after a program ends, the MCP's own cache set-up again
+; A program in supervisor mode (sys_proc_elevate) may change CACR and the TTRs: SpaceCadet's pinball
+; makes all RAM copyback and, when it quits, switches the caches off and clears all four TTRs. The
+; MCP then ran on without its non-cacheable, serialized hardware zone (DTT0). First the caches are
+; written back (the program may have left changed data in a copyback cache), then the MCP's set-up
+; is made again by cache_hw_enable: caches on or off, as cache_wanted says.
+;
+cache_hw_restore:
+            nop
+            .word 0xF4F8            ; cpusha bc: changed data to memory first
+            nop
+            bra cache_hw_enable     ; the MCP's TTRs and caches (it returns to our caller)
 
 ;
 ; 2.2.0 (MMU build): void mmu_hw_ttrs(void) - the MCP's transparent translation registers

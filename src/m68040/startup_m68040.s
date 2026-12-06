@@ -3,6 +3,7 @@
             xref _panic
             xref _panic_number
             xref _proc_return_point
+            xref _cache_wanted
 
             xdef _syscall
             xdef ___exit
@@ -37,11 +38,8 @@ MCP_VER_MINOR = 0
         ifnd MCP_VER_BUILD
 MCP_VER_BUILD = 0
         endif
-        ifd CACHE_ON
-MCP_INFO_FLAGS = 1                  ; bit 0: this MCP switches the CPU caches on
-        else
-MCP_INFO_FLAGS = 0
-        endif
+MCP_INFO_FLAGS = 1                  ; bit 0: this MCP switches the CPU caches on (2.2.0: unless the
+                                    ; boot option or SET CACHE OFF says otherwise)
 MCP_INFO_MAGIC = $4D435049          ; "MCPI"
 MCP_INFO_VER = (MCP_VER_MAJOR<<24)|(MCP_VER_MINOR<<16)|MCP_VER_BUILD
 
@@ -540,7 +538,6 @@ cu_stack:
             move.w #0,-(a7)             ; Push the fake vector offset
             move.l a0,-(a7)             ; Push it as the starting address
             move.w #$0000,-(a7)         ; Push the user's initial SR (to switch to user mode)
-        ifd CACHE_ON
             ; 2.0.29: the program was just loaded with data writes. The instruction cache may still hold
             ; old code from the same addresses (an earlier program), so drop it before jumping in.
             nop
@@ -550,7 +547,6 @@ cu_stack:
             ; cache registers (a test build of felinc_test did); without this the caches stayed the way
             ; that program left them, for every program after it.
             bsr     _cache_hw_enable
-        endif
             rte                         ; Start the user process
 
 _restart_cli:
@@ -576,9 +572,9 @@ _proc_return:
 
 ;
 ; 2.0.29: 68040 / 68060 cache control (see src/cache.h for the C side).
-; Only a build with CACHE=1 (-DCACHE_ON) does anything here; in a normal build every routine just
-; returns, so the MCP behaves exactly as without these routines. All of them use privileged
-; instructions: call them from the kernel (supervisor mode) only.
+; 2.2.0: _cache_hw_enable sets the caches up on or off as cache_wanted (cache.c) says; before, that
+; was the build option CACHE=1. All of them use privileged instructions: call them from the kernel
+; (supervisor mode) only.
 ;
 ; The cache mode of each address comes from the transparent translation registers (the MMU is off):
 ;   DTT0 $FC03C040 : $FC00_0000-$FFFF_FFFF data (VGE, register blocks, flash) = non-cacheable,
@@ -591,10 +587,12 @@ _proc_return:
 ;
 
 ;
-; void cache_hw_enable(void) - switch the data and instruction caches on
+; void cache_hw_enable(void) - set the caches up as the MCP wants them: switch the data and
+; instruction caches on, or off when cache_wanted is 0 (2.2.0)
 ;
 _cache_hw_enable:
-        ifd CACHE_ON
+            tst.w   _cache_wanted
+            beq     cache_hw_off
             moveq   #0,d0
             movec   d0,itt0             ; instructions: default (cacheable) everywhere
             movec   d0,itt1
@@ -606,7 +604,21 @@ _cache_hw_enable:
             move.l  #$80008000,d0       ; DE (bit 31) + IE (bit 15): same bits on the 68040 and the 68060
             movec   d0,cacr
             nop
-        endif
+            rts
+
+;
+; cache_hw_off - the caches off: CACR 0 and no TTRs. Changes d0.
+;
+cache_hw_off:
+            moveq   #0,d0
+            movec   d0,cacr
+            movec   d0,itt0
+            movec   d0,itt1
+            movec   d0,dtt0
+            movec   d0,dtt1
+            nop
+            cinva   bc
+            nop
             rts
 
 ;
@@ -614,11 +626,9 @@ _cache_hw_enable:
 ; Use it before running code that was loaded or changed with data writes.
 ;
 _cache_flush:
-        ifd CACHE_ON
             nop
-            cpusha  bc
+            cpusha  bc                  ; (also right with the caches off: nothing to push)
             nop
-        endif
             rts
 
 ;
@@ -627,14 +637,12 @@ _cache_flush:
 ; the 68040 does not snoop, so with the data cache on it could read old copies.
 ;
 _cache_data_off:
-        ifd CACHE_ON
             movec   cacr,d0
             and.l   #$7FFFFFFF,d0       ; DE off, instruction cache unchanged
             nop
             cpusha  dc                  ; changed data to memory first (write-through: normally nothing)
             movec   d0,cacr
             nop
-        endif
             rts
 
 ;
@@ -645,20 +653,7 @@ _cache_hw_restore:
             nop
             cpusha  bc                  ; changed data to memory first
             nop
-        ifd CACHE_ON
-            bra     _cache_hw_enable    ; the MCP's TTRs and caches
-        else
-            moveq   #0,d0
-            movec   d0,cacr             ; caches off, as a normal build runs
-            movec   d0,itt0
-            movec   d0,itt1
-            movec   d0,dtt0
-            movec   d0,dtt1
-            nop
-            cinva   bc
-            nop
-            rts
-        endif
+            bra     _cache_hw_enable    ; the MCP's TTRs and caches, on or off as cache_wanted says
 
 ;
 ; unsigned long cache_get_cacr(void) - read the CPU's cache control register

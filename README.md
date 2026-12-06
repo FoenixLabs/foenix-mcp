@@ -23,8 +23,11 @@ networking included:
 * **A system call interface** for programs (channels, files, block devices,
   memory, text screens, interrupts, time and the network), with a matching SDK
   for the Calypsi compiler in `sdk/calypsi`.
-* **Memory:** the SRAM for the MCP and programs, and on the A2560K the 64 MB
-  SDRAM, which programs can reserve.
+* **Memory:** the SRAM for the MCP and programs, and on the A2560K and the
+  A2560X the 64 MB SDRAM, which programs can reserve.
+* **Boot options:** one image runs with the CPU caches and the MMU on or off,
+  as chosen in lvboot's boot menu (see "Boot options" below); `SET CACHE` and
+  `SET MMU` switch them at the command line.
 * **Devices:** text screens with ANSI escape codes, a top bar with the clock,
   the A2560K and PS/2 keyboards and the PS/2 mouse, the serial ports, the
   printer and MIDI ports, and sound.
@@ -53,6 +56,27 @@ project.
 * the **Programmer's Manual**, for writing programs (the system calls);
 * the **Internals Manual**, for working on the MCP itself.
 
+### Boot options
+
+Since 2.2.0 one MCP image runs with the CPU caches and the MMU on or off, as
+chosen in the boot menu of lvboot (flash block 0). An entry in `BOOT.CFG` (on
+the hard drive or the SD card) can have options, which lvboot shows in a
+pop-up; the last choice is remembered and used when the countdown runs out:
+
+```
+1 = $FFC80000  512K  "Foenix/MCP"
+1.1 = "Caches on, MMU on"
+1.2 = "Caches off, MMU on"
+1.3 = "Caches on, MMU off"
+1.4 = "Caches off, MMU off"
+1.DEFAULT = 1
+```
+
+lvboot passes the option's name to the MCP. The MCP looks for the words
+"cache" or "caches" and "MMU", each followed by "on" or "off"; the rest of the
+name is free. Without an option both are on. `SYSINFO` shows the option, and
+`SET CACHE` / `SET MMU` change the setting until the next start.
+
 ## Building
 
 Since 2.1.0 the MCP is built with the [Calypsi](https://www.calypsi.cc/)
@@ -66,7 +90,7 @@ Build in the `src` folder:
 ```
 cd src
 make clean
-make UNIT=a2560k BLOCK=1 CACHE=1 COMPILER=calypsi
+make UNIT=a2560k BLOCK=1 COMPILER=calypsi
 ```
 
 The result is `src/foenixmcp.bin`, a 512 KB image for flash block 1, where the
@@ -78,16 +102,15 @@ MCP lives in the multi-boot layout (lvboot in block 0, the MCP in block 1).
 |---|---|---|
 | `UNIT` | `a2560k` (default), `a2560x`, `a2560u`, `a2560u_plus` | The machine, and with it the CPU and the model number. For the GenX use `a2560x`. |
 | `BLOCK` | `1` (and others with VBCC) | Link for that flash block: `$FFC0_0000` + n x `$8_0000`. Without it VBCC makes a block-0 image. |
-| `CACHE` | `1` | Switch the CPU's caches on once the hardware is set up (68040 / 68060). |
 | `COMPILER` | `calypsi` (default), `vbcc` | The compiler. |
 | `MMU` | `0` | Leave out the MMU protection, which is in every Calypsi build for a 68040 machine. |
-| `CPU060` | `1` | Build for the 68LC060 of the K60 (VBCC). |
+| `CPU060` | `1` | Build for the 68LC060 of the K60 / X60. With Calypsi the image is the same as the 68040 one; with VBCC it differs. |
 | `MEMORY` | `flash` (default), `ram` | Where the MCP runs; `ram` only with VBCC. |
 
 The log level and the log channel are set in the Makefile itself
 (`DEFAULT_LOG_LEVEL`, default 1 = errors only; `LOG_CHANNEL`, default COM1).
 
-**Run `make clean` after a change of `UNIT`, `BLOCK`, `CACHE`, `CPU060`,
+**Run `make clean` after a change of `UNIT`, `BLOCK`, `CPU060`,
 `COMPILER` or `MMU`, and after a change to a header file** (`src/version.h`
 included). The Makefile does not know which `.c` files use which headers or
 options, so without a clean build old object files stay in use.
@@ -103,8 +126,11 @@ The `make` settings for each image:
 | A2560X or GenX | `UNIT=a2560x` |
 | A2560X X40 or GenX, flash block 1 (2.2.0: started from lvboot) | `UNIT=a2560x BLOCK=1` |
 | A2560X X60 (68LC060), flash block 1 | `UNIT=a2560x BLOCK=1 CPU060=1` |
-| any of these with the CPU caches on | add `CACHE=1` |
 | any of these with VBCC | add `COMPILER=vbcc` (the block-0 and RAM images have no Calypsi linker rules) |
+
+Since 2.2.0 there is no `CACHE=1` any more: every image switches the CPU
+caches on, unless the boot option or `SET CACHE OFF` says otherwise (a
+`CACHE=` on the command line is ignored, with a warning).
 
 The Internals Manual (`docs/FoenixMCP Internals Manual.pdf`) describes what
 the build does, step by step.
@@ -124,7 +150,7 @@ On the Linux computer:
 ```
 cd src
 make UNIT=a2560k BLOCK=1 clean
-make UNIT=a2560k BLOCK=1 CACHE=1
+make UNIT=a2560k BLOCK=1
 ```
 
 The link step gives two raw files, which `tools/calypsi_image.py` puts into
@@ -228,8 +254,10 @@ which board it runs on. The details of every change are in the Git history.
   the 68040 MMU protects the MCP from programs; batch files with arguments and
   a search path (`PATH`); `FORMAT`, `SET COM1` / `SET COM2`; ANSI escape codes
   by the rules, reverse video; the same modifier bits for both keyboards; a
-  new banner with the free memory and disk space; a GenX image for flash
-  block 1; Calypsi 5.18.5 needed; three new manuals.
+  new banner with the free memory and disk space; the A2560X (and the GenX,
+  which uses its image) in flash block 1, with SDRAM; boot options in
+  lvboot's menu (caches, MMU) instead of separate cache images, and
+  `SET CACHE`; Calypsi 5.18.5 needed; three new manuals.
 * **2.1.2:** much faster console output; `SET HELP` fixed.
 * **2.1.1:** PS/2 Shift fix after the grey keys; the Calypsi SDK for programs
   (`sdk/calypsi`); the memory size reported correctly (4 MB).

@@ -3,12 +3,11 @@
 # Builds the MCP image for one machine. Run it in this folder:
 #
 #   make clean
-#   make UNIT=a2560k BLOCK=1 CACHE=1 COMPILER=calypsi
+#   make UNIT=a2560k BLOCK=1 COMPILER=calypsi
 #
 # Options (see the README for the full table):
 #   UNIT      a2560k (default), a2560x (also for the GenX), a2560u, a2560u_plus
 #   BLOCK     the flash block to link for (1 = the MCP's place in the multi-boot layout)
-#   CACHE     1 = switch the CPU caches on once the hardware is set up
 #   COMPILER  calypsi (default) or vbcc
 #   MMU       0 = leave out the 68040 MMU protection (Calypsi, 68040 machines)
 #   CPU060    1 = build for the 68LC060 of the K60 / X60 (68040 machines only)
@@ -105,11 +104,11 @@ ifneq ($(LOG_CHANNEL),)
 endif
 
 
-# CPU caches (2.0.29) --------------------------------------------------------------------------
-# CACHE=1 switches the 68040 / 68060 data and instruction caches on once the hardware is set up
-# (see cache.h). Without it the caches stay off.
-ifeq ($(CACHE),1)
-    DEFINES := $(DEFINES) -DCACHE_ON
+# CPU caches -------------------------------------------------------------------------------------
+# 2.2.0: no build option any more. The MCP switches the caches on; lvboot's boot option ("Caches
+# off") or SET CACHE OFF switches them off (see cache.h and boot_options.h).
+ifneq ($(CACHE),)
+    $(warning CACHE=$(CACHE) is ignored since 2.2.0: the caches are on unless the boot option or SET CACHE OFF says otherwise)
 endif
 
 
@@ -196,12 +195,7 @@ ifneq ($(MCP_VER_BUILD),)
 endif
 
 # The block name lvboot shows, written into the image by ../tools/block_name.py after linking.
-# "-cache" matches the suffix the MCP shows itself (VER_SUFFIX in version.h).
-ifeq ($(CACHE),1)
-    MCP_NAME := MCP $(MCP_VER_MAJOR).$(MCP_VER_MINOR).$(MCP_VER_BUILD)-cache
-else
-    MCP_NAME := MCP $(MCP_VER_MAJOR).$(MCP_VER_MINOR).$(MCP_VER_BUILD)
-endif
+MCP_NAME := MCP $(MCP_VER_MAJOR).$(MCP_VER_MINOR).$(MCP_VER_BUILD)
 
 
 # Source files ---------------------------------------------------------------------------------
