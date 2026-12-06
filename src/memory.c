@@ -34,7 +34,9 @@ uint32_t mem_reserve(uint32_t bytes) {
  * machine with its SDRAM somewhere else, or with none (a 68000 machine sees only 16 MB), only
  * needs its own line here. Size 0 means no SDRAM: every allocation returns 0.
  */
-#if MODEL == MODEL_FOENIX_A2560K
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
+/* The A2560X (X40 / X60) has the same 64 MB at the same address: MCP 2.0.28's TEST MEM MERA tested
+ * $0200_0000 - $05FF_FFFF on it, and X60 owners ran that test. Not yet tested on an X with 2.2.0. */
 #define SDRAM_BASE  0x02000000UL        /* 64 MB through MERA, $0200_0000 - $05FF_FFFF */
 #define SDRAM_SIZE  0x04000000UL
 /* Where the MCP puts its own SDRAM blocks (the network pool). Programs written before 2.2.0 use

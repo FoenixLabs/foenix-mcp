@@ -39,7 +39,7 @@
 #include "syscalls.h"
 #include "timers.h"
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 /* Start of the MCP's own RAM, from the linker script (vlink_*.cmd: ___memory_start;
  * VBCC adds one underscore to C names). Used as the top of RAM for programs. */
 extern char __memory_start[];
@@ -169,7 +169,7 @@ static void hw_initialize(void) {
      * program that reserved memory there wrote into the screen.
      * TODO: the A2560U/U+ still use the old value: their RAM layout differs and
      * has not been checked on a board. */
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     mem_init((uint32_t)__memory_start);
 #else
     mem_init(0xbd0000);

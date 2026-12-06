@@ -22,7 +22,7 @@
 #include "simpleio.h"
 #include "utilities.h"
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 /* Memory the loaders must not write to (see fsys_check_load):
  *   $0000_0000 up to ___USER_STACK ($0001_0000, linker script): the vectors,
  *   the MCP's variables and the stack the MCP gives a program;
@@ -75,7 +75,7 @@ static t_loader_record g_file_loader[MAX_LOADERS]; /* Array of file types the lo
  * loaded there on purpose. Models without a known layout allow all of system RAM.
  */
 static short fsys_check_load(unsigned long address, unsigned long count) {
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     unsigned long end = address + count;        /* one past the last byte */
     unsigned long low = (unsigned long)__USER_STACK;
     unsigned long top = mem_get_ramtop();

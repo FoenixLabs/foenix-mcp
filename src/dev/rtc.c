@@ -15,7 +15,7 @@
 #include "topbar.h"
 #include "net/net.h"
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 #include "A2560K/vky_chan_a.h"
 #include "A2560K/vky_chan_b.h"
 /* 2.0.32: the title bar clock writes into row 0 of the console screen (screen 0 = VICKY channel B).

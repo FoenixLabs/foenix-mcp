@@ -6,7 +6,7 @@
 #   make UNIT=a2560k BLOCK=1 CACHE=1 COMPILER=calypsi
 #
 # Options (see the README for the full table):
-#   UNIT      a2560k (default), genx, a2560x, a2560u, a2560u_plus
+#   UNIT      a2560k (default), a2560x (also for the GenX), a2560u, a2560u_plus
 #   BLOCK     the flash block to link for (1 = the MCP's place in the multi-boot layout)
 #   CACHE     1 = switch the CPU caches on once the hardware is set up
 #   COMPILER  calypsi (default) or vbcc
@@ -45,20 +45,14 @@ endif
 
 # The machine ----------------------------------------------------------------------------------
 # MODEL_NUMBER is the MCP's model number (MODEL_FOENIX_... in sys_general.h); CPU picks the
-# start-up code folder ($(CPU)/) and the compiler's CPU setting. MODEL_FAMILY GENX32 = the
-# 68040 machines.
+# start-up code folder ($(CPU)/) and the compiler's CPU setting. The GenX is an A2560X with a
+# 68040 and runs the A2560X image (2.2.0: the GenX build is gone; it never reached the command line).
 ifeq ($(UNIT),a2560k)
     MODEL_NUMBER = 11
     CPU = m68040
-    MODEL_FAMILY = GENX32
-else ifeq ($(UNIT),genx)
-    MODEL_NUMBER = 4
-    CPU = m68040
-    MODEL_FAMILY = GENX32
 else ifeq ($(UNIT),a2560x)
     MODEL_NUMBER = 8
     CPU = m68040
-    MODEL_FAMILY = GENX32
 else ifeq ($(UNIT),a2560u)
     MODEL_NUMBER = 9
     CPU = m68k
@@ -66,7 +60,7 @@ else ifeq ($(UNIT),a2560u_plus)
     MODEL_NUMBER = 6
     CPU = m68k
 else
-    $(error Unknown UNIT=$(UNIT): use a2560k, genx, a2560x, a2560u or a2560u_plus)
+    $(error Unknown UNIT=$(UNIT): use a2560k, a2560x (also for the GenX), a2560u or a2560u_plus)
 endif
 
 # The MCP's CPU number (CPU_... in sys_general.h)
@@ -86,7 +80,7 @@ ifeq ($(CPU),m68040)
         CPU_CORE = 68040
     endif
 else ifeq ($(CPU060),1)
-    $(error CPU060=1 is only for the 68040 machines (a2560k, genx, a2560x), not UNIT=$(UNIT))
+    $(error CPU060=1 is only for the 68040 machines (a2560k, a2560x), not UNIT=$(UNIT))
 else
     CPU_CORE = 68000
 endif
@@ -174,7 +168,7 @@ else ifeq ($(COMPILER),vbcc)
     endif
 
     # Inlining caused problems on the 68000 machines, so it is off there.
-    ifneq ($(MODEL_FAMILY),GENX32)
+    ifneq ($(CPU),m68040)
         CFLAGS_EXTRA = -D__NOINLINE__
     endif
 
@@ -225,7 +219,7 @@ cpu_obj := $(cpu_s_src:.s=.o)
 dev_c_src = block.c channel.c console.c fsys.c loader.c pata.c ps2.c rtc.c sdc.c txt_screen.c uart.c
 ifeq ($(UNIT),a2560k)
     dev_c_src += fdc.c kbd_a2560k.c lpt.c midi.c txt_a2560k_a.c txt_a2560k_b.c txt_cells.c superio.c
-else ifeq ($(MODEL_FAMILY),GENX32)
+else ifeq ($(CPU),m68040)
     dev_c_src += fdc.c lpt.c midi.c txt_a2560k_a.c txt_a2560k_b.c txt_cells.c superio.c
 else
     dev_c_src += txt_a2560u.c
@@ -307,7 +301,7 @@ foenixmcp.bin: $(DEPS) $(CALYPSI_RULES)
 	$(PYTHON3) ../tools/block_name.py $@ "$(MCP_NAME)"
 
 $(CALYPSI_RULES):
-	@echo "COMPILER=calypsi: no linker rules $@ (only BLOCK=1 of UNIT=a2560k, genx and a2560x so far; use COMPILER=vbcc)" && false
+	@echo "COMPILER=calypsi: no linker rules $@ (only BLOCK=1 of UNIT=a2560k and a2560x so far; use COMPILER=vbcc)" && false
 
 foenixmcp.s68:
 	@echo "COMPILER=calypsi: MEMORY=ram is not supported" && false

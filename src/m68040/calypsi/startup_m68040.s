@@ -363,14 +363,21 @@ int_restore:
 
 handle_bus_err:
             ; 2.1.0: the 68040 access error frame (format $7) has the effective address of the
-            ; instruction at +8 and the address that failed (the fault address) at +$14
+            ; instruction at +8 and the address that failed (the fault address) at +$14.
+            ; 2.2.0: the 68060 (K60, X60) makes a format $4 frame instead, with the fault address
+            ; at +8 and its FSLW at +$C. The frame says which it is (format: the top 4 bits at +6),
+            ; so one image is right on both processors. The word at +$C is the 68040's SSW or the
+            ; top of the 68060's FSLW; in both, bit 8 is 1 for a read (see program_fault).
             lea (panic_number).l,a0
             lea (panic_pc).l,a1
             lea (panic_address).l,a2
             move.w #2,(a0)
             move.l (2,a7),(a1)
-            move.l (0x14,a7),(a2)
-            move.w (0x0C,a7),(panic_ssw).l ; 2.2.0: the SSW (read or write) for program_fault
+            move.l (0x14,a7),(a2)       ; 68040: the fault address
+            cmp.b #0x40,(6,a7)          ; format $4 (the vector offset's high bits are 0 here)?
+            bne hbe_040
+            move.l (8,a7),(a2)          ; 68060: the fault address
+hbe_040:    move.w (0x0C,a7),(panic_ssw).l ; 2.2.0: the SSW / FSLW (read or write) for program_fault
             bra call_panic
 
 handle_addr_err:

@@ -28,7 +28,7 @@
 
 #ifndef LOG_CHANNEL
   // If the device has a second screen, we default to logging to it
-  #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+  #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     #define LOG_CHANNEL LOG_CHANNEL_CHANNEL_A
   #else
     #define LOG_CHANNEL LOG_CHANNEL_COM1

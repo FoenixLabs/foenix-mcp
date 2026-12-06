@@ -200,7 +200,7 @@ short mem_cmd_peek32_hex(short channel, int argc, const char * argv[]) { return 
  * with its owner and name.
  */
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 /* From the linker script and the start-up code: where programs start, where the MCP's RAM starts */
 extern char __USER_STACK[];
 extern char __memory_start[];

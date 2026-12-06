@@ -39,8 +39,7 @@ networking included:
 |---|---|
 | A2560K Gen1 (K25 / K40) | The released image, in flash block 1, started from lvboot. |
 | A2560K K60 (68LC060) | Builds for flash block 1; not released yet. |
-| GenX | Builds for flash block 1 (2.2.0); not yet tested on a GenX. |
-| A2560X (X40 / X60) | Builds for flash block 1 (2.2.0), started from lvboot; not yet tested on an A2560X. |
+| A2560X (X40 / X60) and GenX | Builds for flash block 1 (2.2.0), started from lvboot; not yet tested on an A2560X or GenX. The GenX is an A2560X with a 68040 and uses the X40 image. |
 | A2560U / U+ | The 68000 version does not build from this source tree yet. |
 
 The 65816 machines (C256 and the 65816 A2560U) are no longer part of this
@@ -77,7 +76,7 @@ MCP lives in the multi-boot layout (lvboot in block 0, the MCP in block 1).
 
 | Option | Values | What it does |
 |---|---|---|
-| `UNIT` | `a2560k` (default), `genx`, `a2560x`, `a2560u`, `a2560u_plus` | The machine, and with it the CPU and the model number. |
+| `UNIT` | `a2560k` (default), `a2560x`, `a2560u`, `a2560u_plus` | The machine, and with it the CPU and the model number. For the GenX use `a2560x`. |
 | `BLOCK` | `1` (and others with VBCC) | Link for that flash block: `$FFC0_0000` + n x `$8_0000`. Without it VBCC makes a block-0 image. |
 | `CACHE` | `1` | Switch the CPU's caches on once the hardware is set up (68040 / 68060). |
 | `COMPILER` | `calypsi` (default), `vbcc` | The compiler. |
@@ -101,10 +100,8 @@ The `make` settings for each image:
 |---|---|
 | A2560K K25 / K40 | `UNIT=a2560k BLOCK=1` |
 | A2560K K60 (68LC060) | `UNIT=a2560k BLOCK=1 CPU060=1` |
-| A2560X | `UNIT=a2560x` |
-| GenX | `UNIT=genx` |
-| GenX, flash block 1 (2.2.0: started from lvboot) | `UNIT=genx BLOCK=1` |
-| A2560X, flash block 1 (2.2.0: started from lvboot) | `UNIT=a2560x BLOCK=1` |
+| A2560X or GenX | `UNIT=a2560x` |
+| A2560X X40 or GenX, flash block 1 (2.2.0: started from lvboot) | `UNIT=a2560x BLOCK=1` |
 | A2560X X60 (68LC060), flash block 1 | `UNIT=a2560x BLOCK=1 CPU060=1` |
 | any of these with the CPU caches on | add `CACHE=1` |
 | any of these with VBCC | add `COMPILER=vbcc` (the block-0 and RAM images have no Calypsi linker rules) |
@@ -117,8 +114,8 @@ the build does, step by step.
 The MCP is built with Calypsi (`cc68k`, `as68k`, `ln68k`, version 5.18.5 or
 newer) since 2.1.0; it is needed to build FELINC into the MCP. Calypsi linker
 rules exist for flash block 1 of the A2560K K25 / K40
-(`src/calypsi/a2560k_flash_b1.scm`) and, since 2.2.0, of the GenX
-(`src/calypsi/genx_flash_b1.scm`). `COMPILER=vbcc` still builds with VBCC
+(`src/calypsi/a2560k_flash_b1.scm`) and, since 2.2.0, of the A2560X and GenX
+(`src/calypsi/a2560x_flash_b1.scm`). `COMPILER=vbcc` still builds with VBCC
 (see "Building on a Mac").
 
 Calypsi runs on Linux here (the Mac version does not work for this project).

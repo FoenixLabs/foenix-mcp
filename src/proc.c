@@ -45,7 +45,7 @@ extern ASMCALL void restart_cli();
  */
 extern ASMCALL void call_user(long start, long stack, int argc, char * argv[]);
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 /*
  * 2.0.33: where a running program returns to when it ends (see call_user in startup_m68040.s).
  * 0 = nowhere: the program was not started by call_user (e.g. through the debug port), or the

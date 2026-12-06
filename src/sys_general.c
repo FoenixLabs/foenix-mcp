@@ -24,7 +24,7 @@ void sys_get_information(p_sys_info info) {
 
     info->system_ram_size = 0xC00000;
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 //{ CHIP_SUBVERSION[15:0], CPU_ID ,4'b0000, CPU_SPEED_ID , MACHINE_ID };
 /*
 localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
@@ -35,7 +35,7 @@ localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
     clock_speed = (gabe_id & 0xF0) >> 4;    //
     cpu = (gabe_id & 0xF000) >> 12;         //
 
-#if ( MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X )
+#if ( MODEL == MODEL_FOENIX_A2560X )
     gabe_id_Genx = *GABE_SUB_MODEL_ID;  // diffent register inside the CPLD - not the FPGA - The FPGA will report a reserved code 0101
     machine_id = (gabe_id_Genx & 0x000F);
 #else
@@ -49,7 +49,7 @@ localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
     info->screens = 2;
 
 
-#if MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560X
     genx_model_id = *GABE_SUB_MODEL_FF_ID; // This gets the MID on the board that tells us if it is a PB/LB/CU
                                         // Now, that doesn't tell us if it is stuffed with audio chip or not
                                         // However, those will tell us about if there is a Floppy or not
@@ -76,7 +76,8 @@ localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
 
 #if MODEL == MODEL_FOENIX_A2560K
     /* 2.1.1: the A2560K has 4 MB of SRAM, the memory the MCP and programs use (the 12 MB above was
-     * wrong for it). Its 64 MB of SDRAM is not counted: the MCP does not use it yet. */
+     * wrong for it). Its 64 MB of SDRAM is not counted here: since 2.2.0 the MCP hands it out
+     * through sys_mem_alloc (see memory.c), and sys_mem_info reports it. */
     info->system_ram_size = 4l * 1024l * 1024l;
 #endif
 
@@ -232,7 +233,7 @@ localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
     }
 
     switch (info->model) {
-        case MODEL_FOENIX_GENX:
+        case MODEL_FOENIX_GENX:         /* a GenX runs the A2560X image; its board may report model 4 */
             switch (genx_model_id) {
                 case 0: info->model_name = "GenX32 - PB"; break;
                 case 1: info->model_name = "GenX32 - LB"; break;
@@ -272,7 +273,7 @@ localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
     }
 }
 
-#if MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560X
 static short genx_leds = 0;
 
 void genx_set_fdc_led(short colors) {
