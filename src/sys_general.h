@@ -86,7 +86,7 @@ typedef struct s_sys_info {
  */
 extern void sys_get_information(p_sys_info info);
 
-#if MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560X
 /*
  * genx_set_fdc_led, genx_set_sdc_led, genx_set_hdc_led - the colour of the floppy, SD card or hard
  * drive LED (GenX / A2560X)

@@ -411,7 +411,7 @@ short boot_screen(void) {
 
     /* Back to text: set the screens up again (the defaults, at the DIP switch's resolution) */
     txt_init_screen(screen);
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     txt_set_resolution(0, 0, 0);
     txt_set_resolution(1, 0, 0);
 #endif
@@ -429,7 +429,7 @@ void boot_from_bdev(short device) {
     char initial_path[10];
 #if MODEL == MODEL_FOENIX_A2560K
     unsigned int boot_dip = 0;        // The setting on the user and boot mode DIP switches
-#elif MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_A2560U_PLUS     /* 2.2.0: the last test was always true */
+#elif MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_A2560U_PLUS     /* 2.2.0: the last test was always true */
     unsigned short boot_dip = 0;        // The setting on the user and boot mode DIP switches
 #endif
     short bootable = 0;                 // Is the boot sector of the selected device bootable?

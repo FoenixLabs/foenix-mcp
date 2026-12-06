@@ -6,7 +6,7 @@
 // This files, defines, for each Foenix model, the available features.
 // This drives compilation switches to include or drivers, tests in the CLI, etc.
 
-#if MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_A2560K
+#if MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_A2560K
     #define HAS_SUPERIO 1
 
     // Actually, for the X this depends on the submodel. E.g. Pizza Box doesn't have floppy.

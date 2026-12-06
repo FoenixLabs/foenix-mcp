@@ -12,7 +12,7 @@
 #include "dev/kbd_a2560k.h"
 #endif
 
-#if ( MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X)
+#if ( MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
 /*
  * ind_state_color - the colour of a drive LED for a state (three bits: red 4, green 2, blue 1)
  * Input:  state = IND_OFF, IND_ON or IND_ERROR
@@ -24,8 +24,6 @@ short ind_state_color(short state) {
             /* Green for on */
 #if MODEL == MODEL_FOENIX_A2560K
             return 0x02;
-#elif MODEL == MODEL_FOENIX_GENX
-            return 0x05;
 #elif MODEL == MODEL_FOENIX_A2560X
             return 0x06;
 #else
@@ -52,8 +50,6 @@ void ind_set_power(short state) {
             /* Dark green for on */
 #if MODEL == MODEL_FOENIX_A2560K
             *RGB_LED = 0x00004000;
-#elif MODEL == MODEL_FOENIX_GENX
-            *RGB_LED = 0x0000DD00;
 #elif MODEL == MODEL_FOENIX_A2560X
             *RGB_LED = 0x00D42E00;
 #else
@@ -93,7 +89,7 @@ void ind_set_sdc(short state) {
 void ind_set_hdc(short state) {
     kbd_a2560k_set_hdc_led(ind_state_color(state));
 }
-#elif MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#elif MODEL == MODEL_FOENIX_A2560X
 void ind_set_fdc(short state) {
     genx_set_fdc_led(ind_state_color(state));
 }
@@ -121,7 +117,7 @@ void ind_set_hdc(short state) {
 
 void ind_set(short ind_number, short state) {
     switch (ind_number) {
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
         case IND_POWER:
             ind_set_power(state);
             break;

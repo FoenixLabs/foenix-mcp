@@ -473,7 +473,7 @@ short cli_repl(short channel) {
             // Get and display the new working directory
             if (sys_fsys_get_cwd(cwd_buffer, MAX_PATH_LEN) == 0) {
                 print(CDEV_CONSOLE, "");
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
                 if (g_channels_swapped) {
                     // If channel has changed, deactivate old channel
                     cli_draw_window(CDEV_CONSOLE_2, cwd_buffer, 0);

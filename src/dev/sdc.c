@@ -41,7 +41,7 @@
 #define SD0_STAT         ((volatile unsigned int *)0xFEC00518)
 #define SD0_STAT_CD      0x01000000      /* Is an SD card present? --- 0:Yes, 1:No */
 #define SD0_STAT_WP      0x02000000  /* Is the SD card write protected? --- 0:Yes, 1:No */
-#elif MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#elif MODEL == MODEL_FOENIX_A2560X
 #define SD0_STAT         ((volatile unsigned short *)0xFEC0051A)
 #define SD0_STAT_CD      0x0100      /* Is an SD card present? --- 0:Yes, 1:No */
 #define SD0_STAT_WP      0x0200      /* Is the SD card write protected? --- 0:Yes, 1:No */

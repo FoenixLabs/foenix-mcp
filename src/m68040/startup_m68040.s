@@ -370,14 +370,18 @@ _int_restore:       move.w (4,sp),d0    ; Get the priority into d0
 
 _handle_bus_err:
                     ; 2.1.0: the fault address is at +$14 of the 68040 access error frame (+8 is
-                    ; the effective address of the instruction); see the Calypsi version
+                    ; the effective address of the instruction); see the Calypsi version.
+                    ; 2.2.0: the 68060's frame (format $4) has it at +8.
                     lea _panic_number,a0
                     lea _panic_pc,a1
                     lea _panic_address,a2
                     move.w #2,(a0)
                     move.l (2,a7),(a1)
                     move.l ($14,a7),(a2)
-                    bra call_panic
+                    cmp.b #$40,(6,a7)
+                    bne hbe_040
+                    move.l (8,a7),(a2)
+hbe_040:            bra call_panic
 
 _handle_addr_err:
                     lea _panic_number,a0

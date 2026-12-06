@@ -21,7 +21,7 @@
 
 #if MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS
 #include "A2560U/gabe_a2560u.h"
-#elif (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X)
+#elif (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
 #include "A2560K/gabe_a2560k.h"
 #include "A2560K/vky_chan_a.h"
 #include "A2560K/vky_chan_b.h"
@@ -41,7 +41,7 @@ void (*do_log)(const char* message);
 static void log_to_uart(const char* message);
 static void log_to_screen(const char* message);
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 static void log_to_channel_A_low_level(const char *message);
 #endif
 
@@ -74,7 +74,7 @@ static void log_open(short channel) {
         uart_init(uart);
         break;
 
-#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X)
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
     case LOG_CHANNEL_COM2:
         do_log = log_to_uart;
         uart = UART_COM2;
@@ -100,7 +100,7 @@ void log_init(void) {
 unsigned short panic_number;        /* The number of the kernel panic */
 unsigned long panic_pc;             /* The PC where the issue occurred */
 unsigned long panic_address;        /* The address that was accessed (for some exceptions) */
-unsigned short panic_ssw;           /* 2.2.0: the special status word of an access error (68040) */
+unsigned short panic_ssw;           /* 2.2.0: the special status word of an access error (68040), or the top of the 68060's FSLW */
 
 const char * err_messages[] = {
     "OK",
@@ -168,7 +168,7 @@ void err_print(short channel, const char * message, short err_number) {
     sys_chan_write(channel, (const unsigned char *)buffer, strlen(buffer));   /* not print(): it logs its own errors */
 }
 
-#if !(MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X)
+#if !(MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
 /*
  * panic_box - the panic screen before 2.1.0: a red screen with a box (machines other than the
  * A2560K / A2560X / GenX); waits for ever
@@ -268,7 +268,7 @@ TRACE("PANIC------------------------------------------");
 
 #endif
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 /*
  * panic_name - the name of the exception in panic_number
  * Input:  address_expected = set to 1 if panic_address means something for it
@@ -389,7 +389,7 @@ void program_fault(void) {
 
     switch (panic_number) {
         case 2:
-            /* 68040 SSW bit 8 (RW): 1 = the access was a read */
+            /* 68040 SSW bit 8 (RW), or 68060 FSLW bit 24 (top bit of RW): 1 = the access was a read */
             what = (panic_ssw & 0x0100) ? "read" : "wrote";
             sprintf(message, "\nProgram stopped: access error, it %s $%08lX (PC $%08lX)\n", what,
                     panic_address, panic_pc);
@@ -458,7 +458,7 @@ static void log_to_screen(const char *message) {
     txt_print(log_channel, "\n");
 }
 
-#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_GENX || MODEL == MODEL_FOENIX_A2560X)
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
 static void log_to_channel_A_low_level(const char *message) {
     channel_A_write(message);
     channel_A_write("\n");

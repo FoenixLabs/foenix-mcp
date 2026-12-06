@@ -21,7 +21,7 @@
 
 #include "include/A2560K/YM2151.h"
 #include "include/A2560K/YM2612_Ext.h"
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 #include "include/A2560K/sound_a2560k.h"
 #endif
 

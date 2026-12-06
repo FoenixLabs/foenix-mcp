@@ -50,7 +50,7 @@ typedef struct s_setting {
 static p_setting cli_first_setting;    /* Pointer to the first registered setting */
 static p_setting cli_last_setting;     /* Pointer to the last registered setting */
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 static void color_help(short channel);
 #endif
 
@@ -287,7 +287,7 @@ void cli_set_help(short channel) {
     print(channel, "F1-F8|+F1-+F8 <command> -- run <command> with a function key (+ = Shift; GET FX lists them)\n");
     print(channel, "NET DHCP ON|OFF, NET IP|MASK|GATEWAY a.b.c.d, NET MAC xx:..:xx -- network settings (GET NET lists them)\n");
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     color_help(channel);
 #endif
 }
@@ -858,7 +858,7 @@ static short cli_com1_get(short channel, char * value, short size) {
     return 0;
 }
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 static short cli_com2_set(short channel, const char * value) {
     return cli_com_set(channel, 1, value);
 }
@@ -869,7 +869,7 @@ static short cli_com2_get(short channel, char * value, short size) {
 }
 #endif
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 
 /*
  * SET FG and SET BG: the colours of the text screen.
@@ -1138,10 +1138,10 @@ void cli_set_init() {
     cli_set_register("CONSOLE", "CONSOLE OFF|COM1|COM2 -- copy console output to a serial port (OFF by default)", cli_console_set, cli_console_get);
 #endif
     cli_set_register("COM1", "COM1 <bps>,<data>,<stop>,<parity> -- serial port 1, e.g. 9600,8,1,NONE (115200,8,1,NONE at start)", cli_com1_set, cli_com1_get);
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     cli_set_register("COM2", "COM2 <bps>,<data>,<stop>,<parity> -- serial port 2, the same as COM1", cli_com2_set, cli_com2_get);
 #endif
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     cli_set_register("BG", "BG <name>|RGBrrrgggbbb -- background colour (see SET HELP)", cli_bg_set, cli_bg_get);
 #endif
     cli_set_register("DATE", "DATE yyyy-mm-dd -- set the date in the realtime clock", cli_date_set, cli_date_get);
@@ -1153,7 +1153,7 @@ void cli_set_init() {
         cli_set_register("FONT@1", "FONT@1 <path> -- font of screen 1: 8x8 (a file of 2048 bytes) or 8x16 (4096 bytes)", cli_font1_set, cli_font1_get);
     }
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_GENX
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     cli_set_register("FG", "FG <name>|RGBrrrgggbbb -- colour of normal text (see SET HELP)", cli_fg_set, cli_fg_get);
 #endif
 
