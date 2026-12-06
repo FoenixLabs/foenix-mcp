@@ -25,6 +25,7 @@
 #include "utilities.h"
 #include "path.h"
 #include "mmu.h"
+#include "cache.h"
 #include "vicky_general.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
@@ -364,6 +365,43 @@ static short path_cmd_get(short channel) {
 static short cli_path_set(short channel, const char * value) {
     print(channel, "USAGE: SET PATH ADD <folder> | SET PATH REMOVE <folder> | SET PATH CLEAR\n");
     return ERR_BAD_ARGUMENT;
+}
+
+/*
+ * cli_cache_set - SET CACHE ON|OFF (2.2.0): the CPU's data and instruction caches (68040 / 68060)
+ * Input:  channel = the console, for messages; value = ON or OFF (any case)
+ * Output: 0, or ERR_GENERAL for another value
+ *
+ * The MCP starts with the caches on, unless lvboot's boot option says off (boot_options.h). OFF is
+ * for an older program that does not run with the caches on; it stays off until SET CACHE ON or
+ * the next start.
+ */
+static short cli_cache_set(short channel, const char * value) {
+    if (strcicmp(value, "ON") == 0) {
+        cache_set(1);
+    } else if (strcicmp(value, "OFF") == 0) {
+        cache_set(0);
+    } else {
+        print(channel, "USAGE: SET CACHE ON|OFF\n");
+        return ERR_GENERAL;
+    }
+    return 0;
+}
+
+/*
+ * cli_cache_get - GET CACHE (2.2.0): ON or OFF, as the CPU really has them (a program may have
+ * changed them), or the mix when only one of the two caches is on
+ * Input:  channel = not used; value, size = where to put the text
+ * Output: 0
+ */
+static short cli_cache_get(short channel, char * value, short size) {
+    (void)channel;
+    switch (cache_state()) {
+        case CACHE_DATA | CACHE_INSTRUCTIONS:   strncpy(value, "ON", size); break;
+        case 0:                                 strncpy(value, "OFF", size); break;
+        default:                                strncpy(value, cache_state_text(), size); break;
+    }
+    return 0;
 }
 
 /*
@@ -1167,6 +1205,7 @@ void cli_set_init() {
         cli_set_register("SCREEN", "SCREEN <0 - 1> -- set the channel number to use for interactions", cli_screen_set, cli_screen_get);
     }
 
+    cli_set_register("CACHE", "CACHE ON|OFF -- the CPU caches (ON at start, unless the boot option says off)", cli_cache_set, cli_cache_get);
     cli_set_register("MMU", "MMU ON|OFF -- use the 68040 MMU to protect the MCP from programs (OFF: as without MMU)", cli_mmu_set, cli_mmu_get);
     cli_set_register("PATH", "PATH ADD|REMOVE <folder>, PATH CLEAR -- where programs are looked for (GET PATH, VI PATH)", cli_path_set, 0);
     cli_set_register("SHELL", "SHELL <path> -- set the path for the command processor shell", cli_shell_set, cli_shell_get);

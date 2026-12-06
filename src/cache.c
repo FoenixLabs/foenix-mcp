@@ -21,24 +21,30 @@ extern ASMCALL unsigned long cache_get_cacr(void);
 #define CACR_DE 0x80000000UL    /* data cache enable */
 #define CACR_IE 0x00008000UL    /* instruction cache enable */
 
+/* 2.2.0: whether the MCP wants the caches on. It was the build option CACHE=1 (CACHE_ON); now one
+ * image does both: on unless the boot option or SET CACHE OFF says otherwise. The assembler
+ * routines read it too (cache_hw_enable sets the caches up on or off by it). */
+short cache_wanted = 1;
+
 void cache_enable(void) {
-#ifdef CACHE_ON
     cache_hw_enable();
-#endif
 }
 
 /* 2.0.30: cache_resume does the whole set-up again instead of putting back a saved
  * register value, so it is right whatever happened in between.
  */
 void cache_resume(void) {
-#ifdef CACHE_ON
     cache_hw_enable();
-#endif
+}
+
+void cache_set(short on) {
+    cache_wanted = on ? 1 : 0;
+    cache_hw_restore();         /* write back what the caches hold, then set them up on or off */
 }
 
 /* cache_restore (2.2.0): a program in supervisor mode may have changed the cache control register
  * and the transparent translation registers (pinball leaves the caches off and all TTRs at 0).
- * The caches are written back first, then set up as this MCP runs, also in a normal build.
+ * The caches are written back first, then set up as this MCP runs (on or off, see cache_wanted).
  */
 void cache_restore(void) {
     cache_hw_restore();

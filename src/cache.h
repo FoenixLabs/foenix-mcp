@@ -3,13 +3,10 @@
  *
  * The 68040 / 68060 caches (MCP 2.0.29, 2.0.30).
  *
- * The MCP normally runs with the CPU caches off. A build made with
- *     make ... CACHE=1
- * (which defines CACHE_ON) switches the data and instruction caches on once
- * the hardware has been set up. Register space and flash data stay
- * non-cacheable; RAM is cached write-through, so every CPU write still
- * reaches memory at once. In a normal build cache_enable, cache_flush,
- * cache_data_off and cache_resume do nothing.
+ * 2.2.0: the caches are on unless the boot option (lvboot's hand-over, see boot_options.h) or
+ * SET CACHE OFF says otherwise; before 2.2.0 this was the build option CACHE=1. With the caches on,
+ * register space and flash data stay non-cacheable, and RAM is cached write-through, so every CPU
+ * write still reaches memory at once.
  *
  * The routines use privileged CPU instructions: call them only from kernel
  * code, never from a user program.
@@ -24,9 +21,9 @@
 #define CACHE_INSTRUCTIONS  0x02    /* cache_state(): the instruction cache is on */
 
 /*
- * cache_enable - switch the caches on, in a CACHE=1 build. Call it once, after all hardware has
- * been set up: the start-up code has delay loops that count CPU cycles and would run too fast
- * with the instruction cache on.
+ * cache_enable - set the caches up as wanted (on, unless cache_wanted is 0). Call it once, after
+ * all hardware has been set up: the start-up code has delay loops that count CPU cycles and would
+ * run too fast with the instruction cache on.
  * Input:  none
  * Output: none
  */
@@ -67,7 +64,7 @@ extern ASMCALL void cache_data_off(void);
 
 /*
  * cache_resume - set this MCP's caches up again (after cache_data_off, or whenever they may have
- * been changed); nothing in a build without CACHE=1
+ * been changed): on or off, as cache_wanted says
  * Input:  none
  * Output: none
  */
@@ -80,5 +77,19 @@ extern void cache_resume(void);
  * Output: none
  */
 extern void cache_restore(void);
+
+/*
+ * cache_wanted - 1 when the MCP runs with the caches on (the default), 0 when the boot option or
+ * SET CACHE OFF switched them off (2.2.0). Read by the assembler routines too.
+ */
+extern short cache_wanted;
+
+/*
+ * cache_set - SET CACHE ON|OFF and the boot option (2.2.0): remember the choice, write back what
+ * the caches hold, and set them up on or off
+ * Input:  on = 1 for on, 0 for off
+ * Output: none
+ */
+extern void cache_set(short on);
 
 #endif

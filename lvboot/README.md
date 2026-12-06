@@ -7,6 +7,8 @@ Now: the CMD12 that stops a card left in a multi-block read goes out with the ca
 not selected, so the card never heard it); CMD0 no longer waits for a "ready" byte first; an empty SD slot is seen at
 once (card-detect pin); the SD card is mounted again only after a read error, not after a failed start; an IDE drive
 gets up to 10 s to finish its reset (was 3 s), and a drive left in the middle of a command gets an ATA software reset.
+Also in 1.5: a keyboard in the PS/2 socket of an A2560K (wired to the 8042's second port) is seen as a keyboard, not
+as a mouse (it answers $AB to the ID command), and its untranslated set 2 codes are turned into set 1.
 
 **1.4 (2026-11-21):** an entry shows the name its flash block gives itself, so lvboot never needs to know how a
 program is called. Any program in a flash block (the MCP, EmuTOS, ...) can carry a block info record in its 680x0
@@ -56,7 +58,7 @@ the MCP. It shows the Foenix Labs logo and the entries of `/sd2/boot.cfg`, count
 chosen flash block through the `BOOT_SEL` register (see `docs/A2560Me_Boot_Selection.md` in the FPGA work area).
 
 - **Screen:** 640 x 480, 16 bpp (GUI bitmap engine, frame buffer in DDR3 at `$3000_0000`), LVGL 8.3.
-- **Input:** PS/2 keyboard and mouse (polled 8042 in the SuperIO), and the COM4 console (115200 baud) for keys and
+- **Input:** PS/2 keyboard and mouse (polled 8042 in the SuperIO; a keyboard on the second port is recognised by its ID), and the COM4 console (115200 baud) for keys and
   debug messages.
 - **Storage:** the internal SD card (SPI port at `$FEC0_0380`) with FatFs R0.14b. It reads `BOOT.CFG` and writes back
   `DEFAULT =` (verified by reading it back).
@@ -94,7 +96,7 @@ movement stops the countdown; a click starts an entry. An entry whose block is b
 
 An entry with options (`3.1 = "..."` lines) opens a pop-up in its own colours (VioletBSD: violet, with its
 phoenix logo, `assets/violetbsd_logo.png`). 1-n, the arrows or Enter start an option; Esc goes back. `3.DEFAULT` is
-remembered. The started program finds the chosen entry and option in the hand-over record at SRAM `$007F_BF00`
+remembered. The started program finds the chosen entry and option in the hand-over record in SRAM (`$003F_BF00` on the Gen1 machines, `$007F_BF00` on the A2560Me)
 (magic "LVBT"). See `src/bootcfg.h` and section 8 of `docs/A2560Me_Boot_Selection.md`.
 
 ## `boot.cfg`

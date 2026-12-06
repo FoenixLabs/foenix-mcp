@@ -70,6 +70,7 @@ extern char __memory_start[];
 #include "fatfs/ff.h"
 #include "cli/cli.h"
 #include "cache.h"
+#include "boot_options.h"
 #include "rsrc/font/MSX_CP437_8x8.h"
 
 static void hw_initialize(void);
@@ -95,8 +96,15 @@ int main(int argc, char * argv[]) {
     short result;
     short i;
 
+    /* 2.2.0: lvboot's boot option (caches, MMU), before anything can write over its record */
+    bootopt_read();
+
     mcp_init();
     buzzer_off();
+
+    if (bootopt_mmu_off()) {
+        mmu_switch(0);              /* 2.2.0: the boot option "MMU off" (mmu_init ran in mcp_init) */
+    }
 
     /* The start-up sound: a note on the FPGA's SID (also a sign the sound works) */
     sid_test_internal();
@@ -108,7 +116,7 @@ int main(int argc, char * argv[]) {
         INFO("CLI initialized.");
     }
 
-    /* 2.0.29: in a CACHE=1 build, switch the CPU caches on now. Not earlier: the hardware set-up above
+    /* 2.0.29: switch the CPU caches on now (2.2.0: unless the boot option said off). Not earlier: the hardware set-up above
        has delay loops that count CPU cycles (LPC reset, SuperIO, PS/2), which would run too fast with
        the instruction cache on. Everything from here on waits with the timers or register reads. */
     cache_enable();
