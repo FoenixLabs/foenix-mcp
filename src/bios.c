@@ -193,6 +193,9 @@ ASMCALL unsigned long syscall_dispatch(int32_t function, int32_t param0, int32_t
                 case KFN_RENAME:
                     return fsys_rename((const char *)param0, (const char *)param1);
 
+                case KFN_MKDIR:     /* 2.2.0: was missing, so sys_fsys_mkdir always gave ERR_GENERAL */
+                    return fsys_mkdir((const char *)param0);
+
                 case KFN_LOAD:
                     return fsys_load((char *)param0, (long)param1, (long *)param2);
 
