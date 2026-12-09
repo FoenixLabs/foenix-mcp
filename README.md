@@ -257,7 +257,8 @@ which board it runs on. The details of every change are in the Git history.
   new banner with the free memory and disk space; the A2560X (and the GenX,
   which uses its image) in flash block 1, with SDRAM; boot options in
   lvboot's menu (caches, MMU) instead of separate cache images, and
-  `SET CACHE`; Calypsi 5.18.5 needed; three new manuals.
+  `SET CACHE`; FELINC 0.14 with `SET NET HOSTNAME` (the name in DHCP
+  messages); Calypsi 5.18.5 needed; three new manuals.
 * **2.1.2:** much faster console output; `SET HELP` fixed.
 * **2.1.1:** PS/2 Shift fix after the grey keys; the Calypsi SDK for programs
   (`sdk/calypsi`); the memory size reported correctly (4 MB).

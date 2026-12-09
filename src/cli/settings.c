@@ -286,7 +286,7 @@ void cli_set_help(short channel) {
         print(channel, "\n");
     }
     print(channel, "F1-F8|+F1-+F8 <command> -- run <command> with a function key (+ = Shift; GET FX lists them)\n");
-    print(channel, "NET DHCP ON|OFF, NET IP|MASK|GATEWAY a.b.c.d, NET MAC xx:..:xx -- network settings (GET NET lists them)\n");
+    print(channel, "NET DHCP ON|OFF, NET IP|MASK|GATEWAY a.b.c.d, NET MAC xx:..:xx, NET HOSTNAME <name> -- network settings (GET NET lists them)\n");
 
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     color_help(channel);

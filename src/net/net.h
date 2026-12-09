@@ -20,20 +20,31 @@
 #define NET_SET_MASK        2       /* subnet mask, a.b.c.d */
 #define NET_SET_GATEWAY     3       /* gateway, a.b.c.d */
 #define NET_SET_MAC         4       /* our MAC address, xx:xx:xx:xx:xx:xx */
-#define NET_SET_COUNT       5
+#define NET_SET_HOSTNAME    5       /* 2.2.0: the name in our DHCP messages (FELINC 0.14); default: the machine */
+#define NET_SET_COUNT       6
 
-#define NET_VALUE_MAX       18      /* longest value: "00:0D:80:61:94:AB" + 0 */
+#define NET_VALUE_MAX       64      /* longest value: a host name of 63 characters + 0 */
 
 /*
- * net_setting_index - find a network setting by name (DHCP, IP, MASK, GATEWAY, MAC; any case)
+ * net_hostname_init - 2.2.0: make the machine's name (as in the banner, made fit for DHCP: "A2560K25",
+ * "A2560X-CUBE") the network's host name, and hand it to FELINC. Call it at start-up, before anything
+ * can start the network (mcp.init, a program). A machine that shows up as "FELINC" (FELINC's own
+ * default) in a router's list is then not running the MCP's network, or the MCP has a fault.
+ * Input:  none
+ * Output: none
+ */
+extern void net_hostname_init(void);
+
+/*
+ * net_setting_index - find a network setting by name (DHCP, IP, MASK, GATEWAY, MAC, HOSTNAME; any case)
  * Input:  name = the name
- * Output: NET_SET_DHCP ... NET_SET_MAC, or -1 for an unknown name
+ * Output: NET_SET_DHCP ... NET_SET_HOSTNAME, or -1 for an unknown name
  */
 extern short net_setting_index(const char * name);
 
 /*
  * net_setting_name - the name of a network setting, as SET NET and GET NET use it
- * Input:  index = NET_SET_DHCP ... NET_SET_MAC
+ * Input:  index = NET_SET_DHCP ... NET_SET_HOSTNAME
  * Output: the name
  */
 extern const char * net_setting_name(short index);
@@ -41,7 +52,7 @@ extern const char * net_setting_name(short index);
 /*
  * net_setting_set - change a network setting. The value is checked; "" (or DEFAULT) makes it
  * the default again. A change is used at the next NET ON
- * Input:  index = NET_SET_DHCP ... NET_SET_MAC
+ * Input:  index = NET_SET_DHCP ... NET_SET_HOSTNAME
  *         value = the new value
  * Output: 0, or ERR_BAD_ARGUMENT if the value is not valid for this setting
  */
@@ -49,7 +60,7 @@ extern short net_setting_set(short index, const char * value);
 
 /*
  * net_setting_get - the value of a network setting
- * Input:  index = NET_SET_DHCP ... NET_SET_MAC
+ * Input:  index = NET_SET_DHCP ... NET_SET_HOSTNAME
  * Output: the value; "" means the default (FELINC's own)
  */
 extern const char * net_setting_get(short index);

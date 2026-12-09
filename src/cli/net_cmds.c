@@ -7,7 +7,7 @@
  *   NET ON | OFF         start or stop the network
  *   NET LOG [CLEAR]      show (or empty) the network log
  *   NET TCP | ARP | DNS  FELINC's lists: connections, the ARP table, the DNS cache
- *   SET NET <name> <v>   change a setting: DHCP ON|OFF, IP, MASK, GATEWAY (a.b.c.d), MAC
+ *   SET NET <name> <v>   change a setting: DHCP ON|OFF, IP, MASK, GATEWAY (a.b.c.d), MAC, HOSTNAME
  *   GET NET [<name>]     show all network settings, or one
  *   NSLOOKUP <name>      look up a name through DNS
  *
@@ -29,10 +29,11 @@
  * Output: none
  */
 static void print_setting(short channel, short index) {
-    char line[60];
+    char line[100];
     const char * value = net_setting_get(index);
 
-    sprintf(line, "  %-8s %s\n", net_setting_name(index), (value[0] != 0) ? value : "(default)");
+    sprintf(line, "  %-8s %s\n", net_setting_name(index), (value[0] != 0) ? value :
+            (index == NET_SET_HOSTNAME) ? "FELINC (FELINC's own)" : "(default)");
     print(channel, line);
 }
 
@@ -40,23 +41,25 @@ short net_cmd_set(short channel, int argc, const char * argv[]) {
     short index;
 
     if (argc != 4) {
-        print(channel, "USAGE: SET NET DHCP ON|OFF, SET NET IP|MASK|GATEWAY a.b.c.d, SET NET MAC xx:xx:xx:xx:xx:xx\n"
-                       "       (DEFAULT as value: back to the default)\n");
+        print(channel, "USAGE: SET NET DHCP ON|OFF, SET NET IP|MASK|GATEWAY a.b.c.d, SET NET MAC xx:xx:xx:xx:xx:xx,\n"
+                       "       SET NET HOSTNAME <name> (DEFAULT as value: back to the default)\n");
         return -1;
     }
     index = net_setting_index(argv[2]);
     if (index < 0) {
-        print(channel, "SET NET: unknown setting (DHCP, IP, MASK, GATEWAY or MAC)\n");
+        print(channel, "SET NET: unknown setting (DHCP, IP, MASK, GATEWAY, MAC or HOSTNAME)\n");
         return -1;
     }
     if (net_setting_set(index, argv[3]) != 0) {
         print(channel, (index == NET_SET_DHCP) ? "SET NET DHCP: ON or OFF\n" :
                        (index == NET_SET_MAC) ? "SET NET MAC: like 00:0D:80:61:94:AB\n" :
+                       (index == NET_SET_HOSTNAME) ? "SET NET HOSTNAME: letters, digits and '-', 1 to 63 characters,\n"
+                                                     "  not starting or ending with '-'\n" :
                                                 "SET NET: an address like 10.77.77.99\n");
         return -1;
     }
     if (net_state() == NET_STATE_ON) {
-        print(channel, "Used at the next NET ON.\n");
+        print(channel, (index == NET_SET_HOSTNAME) ? "Used from the next DHCP message.\n" : "Used at the next NET ON.\n");
     }
     return 0;
 }
@@ -72,10 +75,11 @@ short net_cmd_get(short channel, int argc, const char * argv[]) {
     }
     index = net_setting_index(argv[2]);
     if (argc != 3 || index < 0) {
-        print(channel, "USAGE: GET NET [DHCP|IP|MASK|GATEWAY|MAC]\n");
+        print(channel, "USAGE: GET NET [DHCP|IP|MASK|GATEWAY|MAC|HOSTNAME]\n");
         return -1;
     }
-    print(channel, (net_setting_get(index)[0] != 0) ? net_setting_get(index) : "(default)");
+    print(channel, (net_setting_get(index)[0] != 0) ? net_setting_get(index) :
+                   (index == NET_SET_HOSTNAME) ? "FELINC (FELINC's own)" : "(default)");
     print(channel, "\n");
     return 0;
 }

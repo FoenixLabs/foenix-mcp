@@ -1,8 +1,14 @@
 # FELINC in the MCP
 
 These files are a copy of the FELINC library (the TCP/IP stack for the A2560K),
-**FELINC v0.12** (tag `v0.12`, commit `0924b4c`, gitlab.com/renekint/felinc):
+**FELINC v0.14** (tag `v0.14`, commit `9c1e44f`, gitlab.com/renekint/felinc):
 the files of `LIB_SRCS` in FELINC's Makefile with their headers.
+
+v0.14 (MCP 2.2.0) adds `felinc_set_hostname`: the name in FELINC's DHCP
+messages (option 12), which routers show in their client lists; the default
+is "FELINC" (it was always "A2560K"). Only `dhcp.c`, `dhcp.h`, `felinc.c` and
+`felinc.h` changed since v0.12 (v0.13 changed nothing the MCP uses). The MCP
+sets it with `SET NET HOSTNAME`.
 
 Since v0.10 only `dhcp.c` changed (v0.12: after a restart in the same run,
 NET OFF / NET ON in the MCP, the DHCP request asks for the previous address
