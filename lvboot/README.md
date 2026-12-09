@@ -9,6 +9,8 @@ once (card-detect pin); the SD card is mounted again only after a read error, no
 gets up to 10 s to finish its reset (was 3 s), and a drive left in the middle of a command gets an ATA software reset.
 Also in 1.5: a keyboard in the PS/2 socket of an A2560K (wired to the 8042's second port) is seen as a keyboard, not
 as a mouse (it answers $AB to the ID command), and its untranslated set 2 codes are turned into set 1.
+The X builds call themselves "A2560X (X40)" / "A2560X (X60)" again, as 1.3 did (1.4 said only "A2560X"): the Gen1
+debug tools read that name to check that a loader fits the board.
 
 **1.4 (2026-11-21):** an entry shows the name its flash block gives itself, so lvboot never needs to know how a
 program is called. Any program in a flash block (the MCP, EmuTOS, ...) can carry a block info record in its 680x0

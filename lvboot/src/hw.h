@@ -29,7 +29,13 @@
 # define BUS_KHZ        33333UL
 # define MACHINE_HAS_MO_KEYBOARD 1
 #elif defined(MACHINE_X40) || defined(MACHINE_X60)
-# define MACHINE_NAME   "A2560X"
+/* The name ends in the board, as on the K: the Gen1 debug tools read "A2560X (X60)" from the image to check that
+ * the loader fits the board (lvboot 1.3 had it; 1.4 and 1.5 said only "A2560X", and the check failed) */
+# if defined(MACHINE_X60)
+#  define MACHINE_NAME  "A2560X (X60)"         /* MC68LC060 */
+# else
+#  define MACHINE_NAME  "A2560X (X40)"         /* MC68040V; also the GenX */
+# endif
 # define BUS_KHZ        33333UL
 # define MACHINE_HAS_MO_KEYBOARD 0          /* PS/2 keyboard through the SuperIO */
 #endif
