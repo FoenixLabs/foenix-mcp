@@ -186,10 +186,11 @@ static void hw_initialize(void) {
     /* 2.2.0: all SDRAM is free at boot (its contents survive a warm reset, its blocks do not) */
     mem_sdram_init();
 
-#if MODEL == MODEL_FOENIX_A2560K
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     /* The network pool: 2.2.0 in the MCP's area of the SDRAM ($0500_0000 - $0501_FFFF); before, right below
      * the MCP's RAM ($0038_0000 - $0039_FFFF). Taken before anything else, so it is always at the
-     * same place (see netpool.h). */
+     * same place (see netpool.h). The A2560X has the same LAN9221 as the K; without the pool NET ON
+     * stopped with "FELINC_INIT: not enough memory" there (2.2.0 test images). */
     netpool_init();
 #endif
 

@@ -74,10 +74,11 @@ localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
     info->fpga_version = *GABE_CHIP_VERSION & GABE_CHIP_V_MASK;
     info->fpga_subver = (gabe_id & GABE_CHIP_SV_MASK) >> 16;
 
-#if MODEL == MODEL_FOENIX_A2560K
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     /* 2.1.1: the A2560K has 4 MB of SRAM, the memory the MCP and programs use (the 12 MB above was
-     * wrong for it). Its 64 MB of SDRAM is not counted here: since 2.2.0 the MCP hands it out
-     * through sys_mem_alloc (see memory.c), and sys_mem_info reports it. */
+     * wrong for it); 2.2.0: the A2560X too (MEM showed 12288 KB there). Their 64 MB of SDRAM is not
+     * counted here: since 2.2.0 the MCP hands it out through sys_mem_alloc (see memory.c), and
+     * sys_mem_info reports it. */
     info->system_ram_size = 4l * 1024l * 1024l;
 #endif
 
