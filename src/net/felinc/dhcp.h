@@ -75,6 +75,7 @@ void dhcp_receive( const uint8_t *data, size_t length );
 bool dhcp_is_bound( void );
 uint32_t dhcp_get_dns( void );
 uint32_t dhcp_get_ntp( void );
+bool dhcp_set_hostname( const char *name );
 void dhcp_print_status( void );
 
 #endif

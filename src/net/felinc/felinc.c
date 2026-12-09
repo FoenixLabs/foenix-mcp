@@ -1203,6 +1203,23 @@ uint32_t felinc_get_ip( void )
 }
 
 /***********************************************************************
+ * felinc_set_hostname
+ * Sets the name FELINC gives the DHCP server; routers show it in their
+ * list of clients. Can be called before felinc_init() or at any time
+ * later: the next DHCP message carries it (also lease renewals).
+ *
+ * Input:
+ *   name   letters, digits and '-', 1 to 63 characters, not starting
+ *          or ending with '-'; NULL or "" for the default "FELINC"
+ * Output:
+ *   true, or false if the name is not allowed (the old name stays)
+ **********************************************************************/
+bool felinc_set_hostname( const char *name )
+{
+	return dhcp_set_hostname( name );
+}
+
+/***********************************************************************
  * felinc_get_ntp_server
  * Returns the time server that the DHCP server handed out (DHCP option
  * 42), for a program that wants the time with SNTP.

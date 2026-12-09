@@ -22,6 +22,7 @@
 #include "timers.h"
 #include "dev/rtc.h"
 #include "netpool.h"
+#include "sys_general.h"
 #include "net/net.h"
 #include "net/felinc/felinc.h"
 
@@ -29,10 +30,45 @@
  * Settings
  */
 
-static const char * const setting_names[NET_SET_COUNT] = {"DHCP", "IP", "MASK", "GATEWAY", "MAC"};
+static const char * const setting_names[NET_SET_COUNT] = {"DHCP", "IP", "MASK", "GATEWAY", "MAC", "HOSTNAME"};
 
-/* The values as typed (upper case for DHCP), "" = FELINC's default. DHCP is ON by default. */
-static char setting_values[NET_SET_COUNT][NET_VALUE_MAX] = {"ON", "", "", "", ""};
+/* The values as typed (upper case for DHCP, IP, MASK, GATEWAY and MAC; HOSTNAME as typed),
+ * "" = FELINC's default. DHCP is ON by default; HOSTNAME is the machine's name (net_hostname_init). */
+static char setting_values[NET_SET_COUNT][NET_VALUE_MAX] = {"ON", "", "", "", "", ""};
+
+/* The machine's name as a host name: the HOSTNAME default (SET NET HOSTNAME DEFAULT) */
+static char machine_hostname[NET_VALUE_MAX] = "";
+
+void net_hostname_init(void) {
+    t_sys_info info;
+    const char * from;
+    short length = 0;
+    short dash = 0;
+
+    /* The banner's name, such as "A2560K25" or "A2560X - CUBE": letters and digits stay, every run of
+     * other characters becomes one '-', no '-' at either end; a note in brackets is left out
+     * ("A2560K60 (FPGA before 1209)"). Host names allow only letters, digits and '-'. */
+    sys_get_information(&info);
+    for (from = info.model_name; *from != 0 && *from != '(' && length < NET_VALUE_MAX - 1; from++) {
+        if (isalnum((unsigned char)*from)) {
+            if (dash && length > 0 && length < NET_VALUE_MAX - 2) {
+                machine_hostname[length++] = '-';
+            }
+            dash = 0;
+            machine_hostname[length++] = *from;
+        } else {
+            dash = 1;
+        }
+    }
+    machine_hostname[length] = 0;
+
+    /* FELINC checks it; if the name were refused, FELINC keeps its own ("FELINC") and GET NET says so */
+    if (felinc_set_hostname(machine_hostname)) {
+        strcpy(setting_values[NET_SET_HOSTNAME], machine_hostname);
+    } else {
+        machine_hostname[0] = 0;
+    }
+}
 
 short net_setting_index(const char * name) {
     short i;
@@ -118,6 +154,24 @@ short net_setting_set(short index, const char * value) {
         } else {
             return ERR_BAD_ARGUMENT;
         }
+        return 0;
+    }
+
+    if (index == NET_SET_HOSTNAME) {
+        /* 2.2.0 (FELINC 0.14): FELINC checks the name (letters, digits and '-', 1 to 63 characters,
+         * no '-' at either end) and keeps it, also over NET OFF / NET ON, and uses it from the next
+         * DHCP message on, so it is handed over at once, also while the network is on. */
+        bool ok;
+        if (value[0] == 0 || strcicmp(value, "DEFAULT") == 0) {
+            value = machine_hostname;           /* "" if there is none: FELINC's own default */
+        }
+        net_lock();
+        ok = felinc_set_hostname(value);
+        net_unlock();
+        if (!ok) {
+            return ERR_BAD_ARGUMENT;
+        }
+        strcpy(stored, value);      /* FELINC refused anything longer than 63 characters */
         return 0;
     }
 
@@ -275,6 +329,10 @@ short net_start(short channel) {
     felinc_set_print(felinc_text);
     felinc_set_fatal(felinc_fatal);
     fatal_seen = 0;
+
+    /* FELINC keeps the name; set it again anyway, so NET ON always uses SET NET HOSTNAME's value
+     * (the machine's name unless it was changed) */
+    felinc_set_hostname(setting_values[NET_SET_HOSTNAME]);
 
     net_log((channel >= 0) ? "NET ON" : "network on (started by a program)");
     if (!felinc_init(setting_or_default(NET_SET_MAC), dhcp ? true : false, setting_or_default(NET_SET_IP),

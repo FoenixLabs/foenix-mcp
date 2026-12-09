@@ -155,6 +155,7 @@ ssize_t felinc_send( int socket, const void *buffer, size_t buflen, int flags );
 int16_t felinc_resolve( const char *name, uint32_t *ip );
 uint32_t felinc_get_ip( void );
 uint32_t felinc_get_ntp_server( void );
+bool felinc_set_hostname( const char *name );
 void felinc_get_mac( uint8_t *mac_address );
 
 /* Status */

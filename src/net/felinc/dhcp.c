@@ -50,8 +50,13 @@
  */
 #define DHCP_FLAG_BROADCAST	0x8000
 
-/* The name the router shows in its list of DHCP clients */
-#define DHCP_HOST_NAME		"A2560K"
+/* The name the router shows in its list of DHCP clients, unless the
+ * program gives another one (felinc_set_hostname). "FELINC", not a
+ * machine name: FELINC runs on more than one Foenix machine, and a
+ * program or the MCP gives the real name.
+ */
+#define DHCP_HOST_NAME_DEFAULT	"FELINC"
+#define DHCP_HOST_NAME_MAX		63		/* longest name (RFC 1123) */
 
 /* Retries (RFC 2131 4.1): wait 4 s for an answer, then 8, 16, 32 and
  * from then on 64 s. In jiffies (1/60 s).
@@ -124,6 +129,12 @@ static uint32_t next_try;		/* jiffies when to repeat our message */
 static uint32_t timeout;		/* current wait time in jiffies */
 static uint8_t tries;			/* how often the current message was sent */
 static uint32_t offered_ip;		/* address from the OFFER */
+
+/* The name we send in DISCOVER and REQUEST (option 12). Kept here, not
+ * in the lease: dhcp_init() does not clear it, so a name set before
+ * felinc_init() or after felinc_shutdown() stays.
+ */
+static char host_name[DHCP_HOST_NAME_MAX + 1] = DHCP_HOST_NAME_DEFAULT;
 
 /* The address of our last lease, asked for again in the next DISCOVER.
  * Why: after a RELEASE (felinc_shutdown) many routers hand out a new
@@ -248,7 +259,7 @@ static void dhcp_send( uint8_t type, uint32_t now )
 	}
 	else
 	{
-		p = dhcp_add_option( p, DHCP_OPT_HOST_NAME, sizeof(DHCP_HOST_NAME) - 1, DHCP_HOST_NAME );
+		p = dhcp_add_option( p, DHCP_OPT_HOST_NAME, (uint8_t)strlen( host_name ), host_name );
 
 		/* A REQUEST after an OFFER says which offer we take: there may
 		 * be more servers, and the others see from this that we did
@@ -730,6 +741,40 @@ bool dhcp_is_bound( void )
 uint32_t dhcp_get_dns( void )
 {
 	return state >= DHCP_BOUND ? lease_dns : 0;
+}
+
+/***********************************************************************
+ * dhcp_set_hostname
+ * Sets the name we give the DHCP server (option 12); routers show it
+ * in their list of clients. It goes with the next DHCP message.
+ * Only names a DHCP server and DNS accept (RFC 1123): letters, digits
+ * and '-', 1 to 63 characters, not starting or ending with '-'.
+ *
+ * Input:
+ *   name   the name, or NULL / "" for the default "FELINC"
+ * Output:
+ *   true, or false if the name is not allowed (the old name stays)
+ **********************************************************************/
+bool dhcp_set_hostname( const char *name )
+{
+	const char *c;
+	size_t length;
+
+	if( name == NULL || name[0] == '\0' ) name = DHCP_HOST_NAME_DEFAULT;
+
+	length = strlen( name );
+	if( length > DHCP_HOST_NAME_MAX ) return false;
+	if( name[0] == '-' || name[length - 1] == '-' ) return false;
+	for( c = name; *c != '\0'; c++ )
+	{
+		bool letter = (*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z');
+		bool digit = (*c >= '0' && *c <= '9');
+
+		if( !letter && !digit && *c != '-' ) return false;
+	}
+
+	strcpy( host_name, name );
+	return true;
 }
 
 /***********************************************************************
