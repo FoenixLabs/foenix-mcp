@@ -115,6 +115,7 @@ static short uart_parse(const char * spec, unsigned short * bps, unsigned char *
     unsigned short new_bps = *bps;
     unsigned char new_lcr = *lcr;
     short field;
+    char * end;
     long value;
     short i;
 
@@ -125,6 +126,10 @@ static short uart_parse(const char * spec, unsigned short * bps, unsigned char *
     for (field = 0; (token = mcp_strtok_r(copy, ",", &saveptr)) != 0; field++) {
         while (*token == ' ') {
             token++;
+        }
+        /* and no spaces after it either: "9600, 8, 1, NONE " is fine too */
+        for (end = token + strlen(token); (end > token) && (end[-1] == ' '); end--) {
+            end[-1] = 0;
         }
         value = atol(token);
         switch (field) {

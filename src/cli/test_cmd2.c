@@ -556,6 +556,15 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
     return test_done(channel, "GAMEPAD");
 }
 
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
+#define GUI_CTRL        ((volatile unsigned long *)0xFEC80100)  /* bit 0 fetch on; bits 2:1 depth (0 = 8 bpp) */
+#define GUI_BASE        ((volatile unsigned long *)0xFEC80104)  /* the first pixel's address in the SDRAM */
+#define GUI_STRIDE      ((volatile unsigned long *)0xFEC80108)  /* bytes per line; 0 = packed */
+#define GUI_PALETTE     ((volatile unsigned long *)0xFEC82000)  /* 256 x $00RRGGBB */
+#define GUI_WIDTH       1280
+#define GUI_HEIGHT      1024                                    /* 960 in the 1280 x 960 mode: the rest is not shown */
+#endif
+
 /*
  * cli_test_bitmap - TEST BITMAP: show a grey ramp on the main screen's bitmap until ESC, then go
  * back to text
@@ -569,13 +578,6 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
  * takes a block of SDRAM for the picture and gives it back afterwards.
  */
 #if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
-#define GUI_CTRL        ((volatile unsigned long *)0xFEC80100)  /* bit 0 fetch on; bits 2:1 depth (0 = 8 bpp) */
-#define GUI_BASE        ((volatile unsigned long *)0xFEC80104)  /* the first pixel's address in the SDRAM */
-#define GUI_STRIDE      ((volatile unsigned long *)0xFEC80108)  /* bytes per line; 0 = packed */
-#define GUI_PALETTE     ((volatile unsigned long *)0xFEC82000)  /* 256 x $00RRGGBB */
-#define GUI_WIDTH       1280
-#define GUI_HEIGHT      1024                                    /* 960 in the 1280 x 960 mode: the rest is not shown */
-
 short cli_test_bitmap(short channel, int argc, const char * argv[]) {
     volatile unsigned char * picture;
     unsigned long frame;
@@ -648,6 +650,8 @@ short cli_test_bitmap(short channel, int argc, const char * argv[]) {
 }
 #endif
 
+#define UART_TEST_BYTES 500
+
 /*
  * uart_loop - the loopback check of one serial port at 9600 8N1 (TEST UART)
  * Input:  channel = where to print
@@ -659,8 +663,6 @@ short cli_test_bitmap(short channel, int argc, const char * argv[]) {
  * that cannot be opened is one failed check; a port where the first 10 bytes do not come back
  * (no loopback plug) is not tried further.
  */
-#define UART_TEST_BYTES 500
-
 static short uart_loop(short channel, short cdev, long * failed, long * total) {
     char buffer[100];
     short uart;
@@ -873,6 +875,8 @@ short cli_test_cache(short channel, int argc, const char * argv[]) {
 }
 #endif
 
+#define RTC_TEST_LIMIT  50              /* the most the clock may be off, in 0.01 % */
+
 /*
  * cli_test_rtc - TEST RTC [seconds]: does the real-time clock keep time? (2.2.0: was tests/rtctest)
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name); seconds = how
@@ -887,8 +891,6 @@ short cli_test_cache(short channel, int argc, const char * argv[]) {
  * Before 2.2.0 TEST RTC set the RTC's periodic interrupt to 250 ms (the MCP uses 15.625 ms) and
  * printed the jiffies.
  */
-#define RTC_TEST_LIMIT  50              /* the most the clock may be off, in 0.01 % */
-
 short cli_test_rtc(short channel, int argc, const char * argv[]) {
     char buffer[120];
     long secs = 20;

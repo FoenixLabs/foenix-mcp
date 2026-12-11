@@ -23,6 +23,20 @@
 #include "cli/net_cmds.h"
 
 /*
+ * setting_text - a setting's value as GET NET shows it: what was set, or what is used instead
+ * Input:  index = which setting
+ * Output: the text
+ */
+static const char * setting_text(short index) {
+    const char * value = net_setting_get(index);
+
+    if (value[0] != 0) {
+        return value;
+    }
+    return (index == NET_SET_HOSTNAME) ? "FELINC (FELINC's own)" : "(default)";
+}
+
+/*
  * print_setting - print one setting as "NAME value"
  *
  * Input:  channel = where to print, index = which setting
@@ -30,10 +44,8 @@
  */
 static void print_setting(short channel, short index) {
     char line[100];
-    const char * value = net_setting_get(index);
 
-    sprintf(line, "  %-8s %s\n", net_setting_name(index), (value[0] != 0) ? value :
-            (index == NET_SET_HOSTNAME) ? "FELINC (FELINC's own)" : "(default)");
+    sprintf(line, "  %-8s %s\n", net_setting_name(index), setting_text(index));
     print(channel, line);
 }
 
@@ -78,8 +90,7 @@ short net_cmd_get(short channel, int argc, const char * argv[]) {
         print(channel, "USAGE: GET NET [DHCP|IP|MASK|GATEWAY|MAC|HOSTNAME]\n");
         return -1;
     }
-    print(channel, (net_setting_get(index)[0] != 0) ? net_setting_get(index) :
-                   (index == NET_SET_HOSTNAME) ? "FELINC (FELINC's own)" : "(default)");
+    print(channel, setting_text(index));
     print(channel, "\n");
     return 0;
 }

@@ -459,12 +459,6 @@ static unsigned char cli_cursor_char = CURSOR_PATTERN;
 static short cli_cursor_speed = 0;
 static const short cli_cursor_rates[6] = { TXT_CURSOR_STEADY, 0, 1, 2, 2, 3 };    /* speed -> txt_set_cursor's rate */
 
-/*
- * cli_cursor_apply - give a screen the cursor SET CURSOR chose (at start, and after every
- * command: a program may have changed the cursor)
- * Input:  screen = the text screen
- * Output: none
- */
 void cli_cursor_apply(short screen) {
     txt_set_cursor(screen, 1, cli_cursor_rates[cli_cursor_speed], (char)cli_cursor_char);
 }
@@ -992,21 +986,40 @@ static short cli_com_set(short channel, short uart, const char * value) {
     return result;
 }
 
-/* cli_com1_set / cli_com1_get, cli_com2_set / cli_com2_get - SET / GET COM1 and COM2 */
+/*
+ * cli_com1_set - SET COM1 (cli_com_set)
+ * Input:  channel = the console, for the usage text; value = as typed
+ * Output: 0, or ERR_BAD_ARGUMENT
+ */
 static short cli_com1_set(short channel, const char * value) {
     return cli_com_set(channel, 0, value);
 }
 
+/*
+ * cli_com1_get - GET COM1: the port's setting, for example "115200,8,1,NONE"
+ * Input:  channel = not used; value, size = where to put the text
+ * Output: 0
+ */
 static short cli_com1_get(short channel, char * value, short size) {
     uart_get_config(0, value, size);
     return 0;
 }
 
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
+/*
+ * cli_com2_set - SET COM2 (cli_com_set)
+ * Input:  channel = the console, for the usage text; value = as typed
+ * Output: 0, or ERR_BAD_ARGUMENT
+ */
 static short cli_com2_set(short channel, const char * value) {
     return cli_com_set(channel, 1, value);
 }
 
+/*
+ * cli_com2_get - GET COM2: the port's setting, for example "115200,8,1,NONE"
+ * Input:  channel = not used; value, size = where to put the text
+ * Output: 0
+ */
 static short cli_com2_get(short channel, char * value, short size) {
     uart_get_config(1, value, size);
     return 0;

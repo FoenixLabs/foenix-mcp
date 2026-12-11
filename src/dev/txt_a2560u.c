@@ -381,8 +381,13 @@ static void txt_a2560u_scroll(short horizontal, short vertical) {
     txt_softcur_show(&a2560u_softcur, a2560u_cursor_cell());
 }
 
-/* txt_a2560u_scroll_cells - move the cells of the region (the scroll itself; set_xy calls it with the
-   steady cursor already hidden) */
+/*
+ * txt_a2560u_scroll_cells - move the cells of the region and blank the cells left over (the scroll
+ * itself, without the steady cursor; set_xy calls it with that cursor already hidden)
+ * Input:  horizontal = columns, as for txt_scroll (negative: left, positive: right)
+ *         vertical = rows, as for txt_scroll (negative: down, positive: up)
+ * Output: none
+ */
 static void txt_a2560u_scroll_cells(short horizontal, short vertical) {
     short x, x0, x1, x2, x3, dx;
     short y, y0, y1, y2, y3, dy;

@@ -89,3 +89,6 @@ sdk/calypsi/lib/
 
 # Old release images kept locally
 release/
+
+# macOS Finder files
+.DS_Store
