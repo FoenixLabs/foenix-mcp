@@ -10,7 +10,9 @@
 #   BLOCK     the flash block to link for (1 = the MCP's place in the multi-boot layout)
 #   COMPILER  calypsi (default) or vbcc
 #   MMU       0 = leave out the 68040 MMU protection (Calypsi, 68040 machines)
-#   CPU060    1 = build for the 68LC060 of the K60 / X60 (68040 machines only)
+#   CPU060    1 = build for the 68LC060 of the K60 / X60 (68040 machines only; with Calypsi 5.19
+#             the image comes out the same as without it, so one image serves both CPUs;
+#             VBCC orders the code for the 060's pipeline, with the same instructions)
 #   MEMORY    flash (default) or ram (VBCC only)
 #
 # The result is foenixmcp.bin (flash) or foenixmcp.s68 (ram).
