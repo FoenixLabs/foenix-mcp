@@ -6,8 +6,15 @@
 register at start-up (CPU number and bus speed: src/board.c): its name, the bus clock to start with, the first
 FPGA build with BOOT_SEL, and on a 68LC060 the superscalar switch (PCR). The code is for the 68040 and also runs on
 the 68LC060: it uses no instruction the 060 leaves out. The old names still work (`MACHINE=K25` builds the A2560K
-loader, `MACHINE=X60` the A2560X loader). The Gen1 debug tool must be `a2560_gen1_dbg_lvboot_1_5.py` (1.1) or
-later: the 1.0 tool looks for one board's name and refuses this loader.
+loader, `MACHINE=X60` the A2560X loader).
+
+**Writing it (1.5):** `tools/a2560_gen1_dbg_lvboot_1_5.py` is the Gen1 debug tool (1.1; Python 3 with pyserial). It
+writes the boot flash through the debug port, for example
+`python3 tools/a2560_gen1_dbg_lvboot_1_5.py --port <port> --flash lvboot_a2560k.bin --block 0` (make a `--backup`
+first; `--help` lists everything). It knows both series loaders, takes the board's series from the loader now in
+block 0 (or from `--board K25 | K40 | K60 | X40 | X60`) and refuses a loader of the other series. The earlier tool,
+`a2560_gen1_dbg.py` (1.0), looks for one A2560K board's name and refuses lvboot 1.5. Tested on a K25, not yet on an
+A2560X.
 
 **1.5 (2026-11-25):** a fast start after a warm reset. Nothing on the board resets the SD card (not the reset button,
 not REBOOT, not a debug-port release), and the reset button resets the IDE drive just before lvboot runs (after a

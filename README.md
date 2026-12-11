@@ -230,8 +230,8 @@ rule and the settings for the other images are under "Building" above.
 ### Flashing and testing
 
 Give the image a name that says what it is, for example
-`foenixmcp_2_2_0_a2560k_b1.bin`. Then use the Gen1 debug tool (`a2560_gen1_dbg_lvboot_1_5.py`, in the
-binary release) on the computer
+`foenixmcp_2_2_0_a2560k_b1.bin`. Then use the Gen1 debug tool (`lvboot/tools/a2560_gen1_dbg_lvboot_1_5.py`,
+also in the binary release) on the computer
 that is connected to the A2560K's debug port. Name the port by its fixed
 name in `/dev/serial/by-id/` (here `usb-Exar_Corp._XR21B1411_...`): the
 `/dev/ttyUSBn` numbers can change after a reboot of that computer. Always
