@@ -22,6 +22,7 @@
 #include "cli/settings.h"
 #include "cli/cli_edit.h"
 #include "syscalls.h"
+#include "clipboard.h"
 
 
 /* The key codes cli_getchar returns for special keys, and the modifier flags added to them */
@@ -47,6 +48,11 @@
 #define CHAR_CTRL_B     0x02    /* back one character, like Left */
 #define CHAR_CTRL_E     0x05    /* to the end of the line, like End */
 #define CHAR_CTRL_F     0x06    /* forward one character, like Right */
+
+/* 2.2.0: the clipboard keys, as on other systems (ESC, not Ctrl+C, stops things on the MCP) */
+#define CHAR_CTRL_C     0x03    /* copy the selected text */
+#define CHAR_CTRL_V     0x16    /* paste */
+#define CHAR_CTRL_X     0x18    /* cut: copy the selected text, then delete it */
 #define CLI_KEY_MONITOR 0x8010  /* A2560K Monitor key */
 #define CLI_KEY_CTX     0x8011  /* A2560K CTX Switch key */
 #define CLI_KEY_HELP    0x8012  /* A2560K Menu/Help key */
@@ -276,6 +282,11 @@ static short cli_getchar(short channel) {
                 } else if (c == '~') {
                     // Got a tilda... end of numeric code with parameters
                     return cli_translate_numeric(number2, number1);
+
+                } else if (isalpha(c)) {
+                    /* 2.2.0: ESC [ 1 ; 2 D, as a terminal sends Shift+Left: the number after
+                       the ; is the modifier */
+                    return cli_translate_alpha(number2, c);
 
                 } else {
                     // Bad sequence... just return the current character
@@ -570,8 +581,84 @@ static short cli_complete(short channel, char * command_line, short i) {
 }
 
 /*
+ * cli_line_draw - draw the command line again, the selected part in reverse video, and put the
+ * cursor back (2.2.0)
+ * Input:  channel = the console channel the line is shown on
+ *         command_line = the line
+ *         i = the cursor position in the line
+ *         sel = where the selection started (the other end is the cursor), or -1 for none
+ * Output: none
+ */
+static void cli_line_draw(short channel, const char * command_line, short i, short sel) {
+    char buffer[10];
+    short from = (sel < i) ? sel : i;
+    short to = (sel < i) ? i : sel;
+
+    print(channel, "\x1b[3G\x1b[K");
+    if ((sel < 0) || (sel == i)) {
+        print(channel, command_line);
+    } else {
+        sys_chan_write(channel, (const unsigned char *)command_line, from);
+        print(channel, "\x1b[7m");
+        sys_chan_write(channel, (const unsigned char *)command_line + from, to - from);
+        print(channel, "\x1b[27m");
+        print(channel, command_line + to);
+    }
+    sprintf(buffer, "\x1b[%dG", (short)(3 + i));
+    print(channel, buffer);
+}
+
+/*
+ * cli_line_cut - delete the selected text from the command line (2.2.0)
+ * Input:  command_line = the line
+ *         i = the cursor position in the line
+ *         sel = where the selection started (the other end is the cursor)
+ * Output: the new cursor position: where the selection started
+ */
+static short cli_line_cut(char * command_line, short i, short sel) {
+    short from = (sel < i) ? sel : i;
+    short to = (sel < i) ? i : sel;
+
+    memmove(command_line + from, command_line + to, strlen(command_line + to) + 1);
+    return from;
+}
+
+/*
+ * cli_line_paste - insert the clipboard's text at the cursor (2.2.0). Only its first line: a
+ * line end would run the command, and the command line is one line. Tabs become spaces, other
+ * control characters are left out, and what does not fit in the line is left out too.
+ * Input:  command_line = the line (MAX_COMMAND_SIZE bytes)
+ *         i = the cursor position in the line
+ * Output: the new cursor position: after the pasted text
+ */
+static short cli_line_paste(char * command_line, short i) {
+    long length, k;
+    const char * text = clip_text(&length);
+    short len = strlen(command_line);
+    char c;
+
+    for (k = 0; (text != 0) && (k < length) && (len < MAX_COMMAND_SIZE - 1); k++) {
+        c = text[k];
+        if ((c == '\r') || (c == '\n')) {
+            break;
+        }
+        if (c == '\t') {
+            c = ' ';
+        }
+        if ((unsigned char)c < ' ') {
+            continue;
+        }
+        memmove(command_line + i + 1, command_line + i, len - i + 1);
+        command_line[i++] = c;
+        len++;
+    }
+    return i;
+}
+
+/*
  * cli_readline - read a command line with editing: cursor keys, Home / End, Del and Backspace,
- * history (up / down), TAB completion
+ * history (up / down), TAB completion; 2.2.0: Shift with Left, Right, Home or End selects text,
+ * Ctrl+C copies it, Ctrl+X cuts it and Ctrl+V pastes (clipboard.h)
  * Input:  channel = the console channel
  *         command_line = room for MAX_COMMAND_SIZE characters
  * Output: 0 for a line, -1 to swap the screens (the screen key), -2 for help (the HELP key)
@@ -583,6 +670,7 @@ short cli_readline(short channel, char * command_line) {
     /* 2.0.31: how many commands back in the history we are. 0 = the new (empty) line;
        n > 0 = cli_history[n - 1] is on the screen (cli_history[0] is the newest command). */
     short history = 0;
+    short sel = -1;         /* 2.2.0: where the selection started (the cursor is its other end); -1 = none */
 
     sys_chan_ioctrl(channel, 0x04, 0, 0);
 
@@ -605,6 +693,75 @@ short cli_readline(short channel, char * command_line) {
             key_code = CLI_KEY_END;
         } else if (key_code == CHAR_CTRL_F) {
             key_code = CLI_KEY_RIGHT;
+        }
+
+        /* 2.2.0: Shift with Left, Right, Home or End selects; Ctrl with Left or Right goes to an
+           end of the line, also when selecting */
+        if ((key_code & CLI_FLAG_SPEC) && (key_code & CLI_FLAG_SHIFT)) {
+            unsigned short key = key_code & 0xF0FF;
+            if ((key == CLI_KEY_LEFT) || (key == CLI_KEY_RIGHT) || (key == CLI_KEY_HOME) || (key == CLI_KEY_END)) {
+                if (sel < 0) {
+                    sel = i;
+                }
+                if ((key == CLI_KEY_HOME) || ((key == CLI_KEY_LEFT) && (key_code & CLI_FLAG_CTRL))) {
+                    i = 0;
+                } else if ((key == CLI_KEY_END) || ((key == CLI_KEY_RIGHT) && (key_code & CLI_FLAG_CTRL))) {
+                    i = strlen(command_line);
+                } else if ((key == CLI_KEY_LEFT) && (i > 0)) {
+                    i--;
+                } else if ((key == CLI_KEY_RIGHT) && (command_line[i] != 0)) {
+                    i++;
+                }
+                if (sel == i) {
+                    sel = -1;           /* back where it started: nothing selected */
+                }
+                cli_line_draw(channel, command_line, i, sel);
+                continue;
+            }
+        }
+
+        /* 2.2.0: the clipboard. The selection stays after a copy, as on other systems. */
+        if (key_code == CHAR_CTRL_C) {
+            if (sel >= 0) {
+                short from = (sel < i) ? sel : i;
+                clip_set(command_line + from, (long)(((sel < i) ? i : sel) - from));
+            }
+            continue;
+
+        } else if (key_code == CHAR_CTRL_X) {
+            if (sel >= 0) {
+                short from = (sel < i) ? sel : i;
+                clip_set(command_line + from, (long)(((sel < i) ? i : sel) - from));
+                i = cli_line_cut(command_line, i, sel);
+                sel = -1;
+                cli_line_draw(channel, command_line, i, sel);
+            }
+            continue;
+
+        } else if (key_code == CHAR_CTRL_V) {
+            if (sel >= 0) {
+                i = cli_line_cut(command_line, i, sel);
+                sel = -1;
+            }
+            i = cli_line_paste(command_line, i);
+            cli_line_draw(channel, command_line, i, sel);
+            continue;
+        }
+
+        /* 2.2.0: with text selected, Backspace and Del delete it, a character takes its place,
+           and any other key just ends the selection before it does its own work */
+        if (sel >= 0) {
+            if ((key_code == CHAR_BS) || ((key_code & 0xF0FF) == CLI_KEY_DEL)) {
+                i = cli_line_cut(command_line, i, sel);
+                sel = -1;
+                cli_line_draw(channel, command_line, i, sel);
+                continue;
+            }
+            if ((key_code >= ' ') && (key_code < 0x100)) {
+                i = cli_line_cut(command_line, i, sel);
+            }
+            sel = -1;
+            cli_line_draw(channel, command_line, i, sel);
         }
 
         if ((key_code & 0xF000) == 0) {

@@ -24,6 +24,11 @@
  *   go left / right as on the command line (the Left key of the A2560K sends nothing).
  *   Esc goes back to normal mode.
  * Command mode (':' in normal mode): :w  :w <path>  :q  :q!  :wq  :x  :<number>
+ * Both normal and insert mode (2.2.0), as on other systems: Shift with the arrow keys, Home,
+ *   End, PgUp or PgDn selects text (shown in reverse video); Ctrl+C copies it to the clipboard,
+ *   Ctrl+X cuts it, Ctrl+V pastes. With text selected, Backspace, Delete (and x) delete it, and in
+ *   insert mode typing replaces it. The clipboard is the MCP's (clipboard.h): text copied here can
+ *   be pasted on the command line, and the other way round.
  *
  * There is no undo and no count before a command (3dd): keep it simple. :q! leaves without
  * saving.
@@ -55,6 +60,7 @@
 #include "cli/cli.h"
 #include "cli/vi.h"
 #include "dev/channel.h"
+#include "clipboard.h"
 
 #define VI_MEMORY_START 0x00010000UL    /* first byte of the program memory */
 #define VI_YANK_MAX     32768L          /* the largest line dd / yy can keep for p */
@@ -74,6 +80,7 @@
 #define VI_KEY_PGDN     0x108
 #define VI_KEY_DEL      0x109
 #define VI_KEY_ESC      0x10A           /* the Esc key on its own */
+#define VI_KEY_SHIFT    0x200           /* 2.2.0: added to a special key pressed with Shift */
 
 #define CTRL(c)         ((c) & 0x1f)
 
@@ -104,6 +111,7 @@ static struct {
     short width;                /* columns on the screen */
     short rows;                 /* screen lines for text (one more is the status line) */
     short draw;                 /* VI_DRAW_...: what to draw before the next key */
+    long sel;                   /* 2.2.0: where the selection started (the cursor is its other end), -1 = none */
     char * yank;                /* the line dd / yy kept, for p and P */
     long yank_len;              /* its length (0 = nothing kept) */
     char path[MAX_PATH_LEN];    /* the file */
@@ -453,10 +461,19 @@ static void vi_scroll(void) {
  */
 static void vi_draw_line(short y, long pos) {
     char out[VI_MAX_WIDTH];
-    short col = 0, next, n = 0;
+    char marked[VI_MAX_WIDTH];      /* 2.2.0: 1 for a cell of selected text */
+    short col = 0, next, n = 0, k, run;
+    long from = -1, to = -1;
+    unsigned char fg, bg;
     char c;
 
+    if (vi.sel >= 0) {
+        from = (vi.sel < vi.cur) ? vi.sel : vi.cur;
+        to = (vi.sel < vi.cur) ? vi.cur : vi.sel;
+    }
+
     if (pos < 0) {
+        marked[n] = 0;
         out[n++] = '~';
     } else {
         while (((c = vi_at(pos)) != '\n') && (col < vi.left + vi.width)) {
@@ -466,17 +483,33 @@ static void vi_draw_line(short y, long pos) {
             }
             while ((col < next) && (col < vi.left + vi.width)) {
                 if (col >= vi.left) {
+                    marked[n] = (pos >= from) && (pos < to);
                     out[n++] = c;
                 }
                 col++;
             }
             pos++;
         }
+        /* A selected line end shows as one selected space, so empty lines in it can be seen */
+        if ((c == '\n') && (pos >= from) && (pos < to) && (col >= vi.left) && (n < vi.width)) {
+            marked[n] = 1;
+            out[n++] = ' ';
+        }
     }
 
     sys_txt_set_xy(vi.dev, 0, y);
-    if (n > 0) {
-        sys_chan_write(vi.channel, (unsigned char *)out, n);
+    /* The text in runs: selected runs in swapped colours, like the status line */
+    sys_txt_get_color(vi.dev, &fg, &bg);
+    for (k = 0; k < n; k += run) {
+        for (run = 1; (k + run < n) && (marked[k + run] == marked[k]); run++) {
+        }
+        if (marked[k]) {
+            sys_txt_set_color(vi.dev, bg, fg);
+        }
+        sys_chan_write(vi.channel, (unsigned char *)out + k, run);
+        if (marked[k]) {
+            sys_txt_set_color(vi.dev, fg, bg);
+        }
     }
     if (n < vi.width) {
         /* Clear the rest of the line (a full line has moved the cursor to the next one) */
@@ -593,7 +626,7 @@ static void vi_redraw(void) {
  * keyboards send a lone ESC. Both become VI_KEY_ESC.
  */
 static short vi_key(void) {
-    short c, number = 0, first = -1;
+    short c, number = 0, first = -1, modifier = 0, key;
 
     c = sys_chan_read_b(vi.channel) & 0xff;
     if (c != CHAR_ESC) {
@@ -621,29 +654,41 @@ static short vi_key(void) {
             break;
         }
     }
-    if (first < 0) {
+    /* 2.2.0: the modifier number (1 + Shift 1 + Alt 2 + Ctrl 4): after the ; (ESC [ 1 ; 2 D,
+       ESC [ 3 ; 2 ~), or the only number before a letter (ESC [ 2 D, as the keyboards send it) */
+    if (first >= 0) {
+        modifier = number;
+    } else {
         first = number;
+        if (c != '~') {
+            modifier = number;
+        }
     }
 
     switch (c) {
-        case 'A': return VI_KEY_UP;
-        case 'B': return VI_KEY_DOWN;
-        case 'C': return VI_KEY_RIGHT;
-        case 'D': return VI_KEY_LEFT;
-        case 'H': return VI_KEY_HOME;
-        case 'F': return VI_KEY_END;
+        case 'A': key = VI_KEY_UP; break;
+        case 'B': key = VI_KEY_DOWN; break;
+        case 'C': key = VI_KEY_RIGHT; break;
+        case 'D': key = VI_KEY_LEFT; break;
+        case 'H': key = VI_KEY_HOME; break;
+        case 'F': key = VI_KEY_END; break;
         case '~':
             switch (first) {
-                case 1: return VI_KEY_HOME;
-                case 3: return VI_KEY_DEL;
-                case 4: return VI_KEY_END;
-                case 5: return VI_KEY_PGUP;
-                case 6: return VI_KEY_PGDN;
+                case 1: key = VI_KEY_HOME; break;
+                case 3: key = VI_KEY_DEL; break;
+                case 4: key = VI_KEY_END; break;
+                case 5: key = VI_KEY_PGUP; break;
+                case 6: key = VI_KEY_PGDN; break;
                 default: return VI_KEY_NONE;
             }
+            break;
         default:
             return VI_KEY_NONE;
     }
+    if ((modifier > 1) && ((modifier - 1) & 1)) {
+        key |= VI_KEY_SHIFT;
+    }
+    return key;
 }
 
 /*
@@ -994,6 +1039,187 @@ static short vi_command(char * cmd) {
 }
 
 /*
+ * vi_select_move - Shift with a moving key: start or stretch the selection (2.2.0). The cursor
+ * may go over line ends, and in normal mode onto a line end too, so a whole line can be selected.
+ * Input:  key = the moving key, without VI_KEY_SHIFT
+ * Output: none
+ */
+static void vi_select_move(short key) {
+    if (vi.sel < 0) {
+        vi.sel = vi.cur;
+    }
+    switch (key) {
+        case VI_KEY_LEFT:
+            if (vi.cur > 0) {
+                vi_goto(vi.cur - 1);
+            }
+            vi.want = vi_column(vi.cur);
+            break;
+
+        case VI_KEY_RIGHT:
+            if (vi.cur < vi_length() - 1) {     /* never past the last line end */
+                vi_goto(vi.cur + 1);
+            }
+            vi.want = vi_column(vi.cur);
+            break;
+
+        case VI_KEY_UP:
+            vi_move_lines(-1);
+            break;
+
+        case VI_KEY_DOWN:
+            vi_move_lines(1);
+            break;
+
+        case VI_KEY_PGUP:
+            vi_move_lines(-vi.rows);
+            break;
+
+        case VI_KEY_PGDN:
+            vi_move_lines(vi.rows);
+            break;
+
+        case VI_KEY_HOME:
+            vi_goto(vi_line_start(vi.cur));
+            vi.want = 0;
+            break;
+
+        case VI_KEY_END:
+            vi_goto(vi_line_end(vi.cur));
+            vi.want = vi_column(vi.cur);
+            break;
+
+        default:
+            break;
+    }
+    if (vi.sel == vi.cur) {
+        vi.sel = -1;                    /* back where it started: nothing selected */
+    }
+    vi.draw = VI_DRAW_ALL;
+}
+
+/*
+ * vi_select_copy - Ctrl+C: put the selected text on the clipboard (2.2.0)
+ * Input:  none
+ * Output: 0, or -1 when nothing is selected or the text does not fit on the clipboard
+ */
+static short vi_select_copy(void) {
+    long from, to;
+
+    if (vi.sel < 0) {
+        return -1;
+    }
+    from = (vi.sel < vi.cur) ? vi.sel : vi.cur;
+    to = (vi.sel < vi.cur) ? vi.cur : vi.sel;
+    if (to - from > CLIP_MAX) {
+        sprintf(vi.message, "Too much to copy: %ld KB at most", CLIP_MAX / 1024);
+        return -1;
+    }
+    /* With the gap after the selection, the selected text is in one piece at buf + from */
+    vi_move_gap(to);
+    if (clip_set(vi.buf + from, to - from) != 0) {
+        strcpy(vi.message, "No room for the clipboard");
+        return -1;
+    }
+    sprintf(vi.message, "%ld characters copied", to - from);
+    return 0;
+}
+
+/*
+ * vi_select_delete - delete the selected text (2.2.0)
+ * Input:  none
+ * Output: none
+ */
+static void vi_select_delete(void) {
+    long from = (vi.sel < vi.cur) ? vi.sel : vi.cur;
+    long to = (vi.sel < vi.cur) ? vi.cur : vi.sel;
+
+    vi_goto(from);
+    vi_delete(to - from);
+    vi.sel = -1;
+    vi.want = vi_column(vi.cur);
+    vi.draw = VI_DRAW_ALL;
+}
+
+/*
+ * vi_paste - Ctrl+V: insert the clipboard's text at the cursor (2.2.0). CRs are left out: the
+ * text keeps only '\n' line ends (see the top of this file).
+ * Input:  none
+ * Output: none
+ */
+static void vi_paste(void) {
+    long length, k;
+    const char * text = clip_text(&length);
+
+    for (k = 0; (text != 0) && (k < length); k++) {
+        if ((text[k] != '\r') && (vi_insert(text[k]) != 0)) {
+            break;                      /* out of memory: vi_insert said so */
+        }
+    }
+    vi.want = vi_column(vi.cur);
+    vi.draw = VI_DRAW_ALL;
+}
+
+/*
+ * vi_select_key - the keys for selecting and the clipboard, in both modes (2.2.0); with text
+ * selected, also the keys that act on the selection
+ * Input:  key = the key
+ * Output: 1 if the key was handled here, 0 if the mode's own handling must still see it
+ */
+static short vi_select_key(short key) {
+    if (key & VI_KEY_SHIFT) {
+        vi_select_move(key & ~VI_KEY_SHIFT);
+        return 1;
+    }
+
+    if (key == CTRL('C')) {
+        vi_select_copy();
+        return 1;
+    }
+    if (key == CTRL('X')) {
+        if (vi_select_copy() == 0) {
+            vi_select_delete();
+        }
+        return 1;
+    }
+    if (key == CTRL('V')) {
+        if (vi.sel >= 0) {
+            vi_select_delete();
+        }
+        vi_paste();
+        if (!vi.insert) {
+            vi_normal_clamp();
+        }
+        return 1;
+    }
+
+    if (vi.sel < 0) {
+        return 0;
+    }
+
+    /* Text is selected: Backspace, Delete (and x in normal mode) delete it; in insert mode a
+       character or Enter takes its place; any other key ends the selection and does its work */
+    if ((key == CHAR_BS) || (key == 0x7f) || (key == VI_KEY_DEL) || (!vi.insert && (key == 'x'))) {
+        vi_select_delete();
+        if (!vi.insert) {
+            vi_normal_clamp();
+        }
+        return 1;
+    }
+    if (vi.insert && ((key == CHAR_TAB) || (key == CHAR_CR) || (key == CHAR_NL) ||
+                      ((key >= ' ') && (key < 0x100) && (key != 0x7f)))) {
+        vi_select_delete();
+        return 0;
+    }
+    vi.sel = -1;
+    vi.draw = VI_DRAW_ALL;
+    if (!vi.insert) {
+        vi_normal_clamp();
+    }
+    return 0;
+}
+
+/*
  * vi_insert_key - handle a key in insert mode
  * Input:  key = the key
  * Output: none
@@ -1327,6 +1553,7 @@ short cmd_vi(short screen, int argc, const char * argv[]) {
     short result;
 
     memset(&vi, 0, sizeof(vi));
+    vi.sel = -1;
     vi.channel = screen;
     vi.dev = sys_chan_device(screen);
 
@@ -1372,6 +1599,9 @@ short cmd_vi(short screen, int argc, const char * argv[]) {
         key = vi_key();
         vi.message[0] = 0;
 
+        if (vi_select_key(key)) {
+            continue;                   /* 2.2.0: selecting and the clipboard */
+        }
         if (vi.insert) {
             vi_insert_key(key);
         } else if (vi_normal_key(key)) {

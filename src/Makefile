@@ -131,7 +131,7 @@ endif
 
 
 # The compiler ---------------------------------------------------------------------------------
-# Calypsi (cc68k / as68k / ln68k, 5.18.5 or newer) is the compiler since 2.1.0; it runs on Linux.
+# Calypsi (cc68k / as68k / ln68k, 5.19 or newer) is the compiler since 2.1.0; it runs on Linux.
 # VBCC (vc / vasmm68k_mot / vlink) still builds the MCP as well.
 ifeq ($(COMPILER),calypsi)
     CC = cc68k
@@ -275,7 +275,8 @@ ifeq ($(COMPILER),calypsi)
 	$(AS) $(ASFLAGS) --list-file=$(@:%.o=%.lst) -o $@ $<
 
 # Linking, step by step:
-#  1. Stop on a Calypsi older than 5.18.5: older versions miscompile code the MCP has.
+#  1. Stop on a Calypsi older than 5.19, the first public version without the faults that
+#     miscompiled code the MCP has (5.18.x builds were tests made for this project).
 #  2. check_sdk.py stops the build when the SDK for programs (../sdk/calypsi) no longer matches
 #     the MCP (system call numbers, error numbers, records such as t_sys_info).
 #  3. The linker rules calypsi/<unit>_flash_b<block>.scm give two raw files: the vector table
@@ -286,7 +287,7 @@ ifeq ($(COMPILER),calypsi)
 CALYPSI_RULES = calypsi/$(UNIT)_flash_b$(BLOCK).scm
 foenixmcp.bin: $(DEPS) $(CALYPSI_RULES)
 	@$(CC) --version | awk '/version/ { split($$NF, v, "."); \
-		if (v[1] * 10000 + v[2] * 100 + v[3] < 51805) { print "Calypsi " $$NF ": 5.18.5 or newer is needed"; exit 1 } }'
+		if (v[1] * 10000 + v[2] * 100 + v[3] < 51900) { print "Calypsi " $$NF ": 5.19 or newer is needed"; exit 1 } }'
 	$(PYTHON3) ../tools/check_sdk.py ..
 	$(RM) foenixmcp_vectors.raw flash.raw
 	$(LD) -o foenixmcp_vectors.raw $(FILES_TO_LINK) $(CALYPSI_RULES) --output-format=raw \

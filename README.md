@@ -80,7 +80,7 @@ name is free. Without an option both are on. `SYSINFO` shows the option, and
 ## Building
 
 Since 2.1.0 the MCP is built with the [Calypsi](https://www.calypsi.cc/)
-compiler, version 5.18.5 or newer (see "Building with Calypsi" below). VBCC
+compiler, version 5.19 or newer (see "Building with Calypsi" below). VBCC
 still builds it as well, with `COMPILER=vbcc` (see "Building on a Mac"). The
 released image is the one for the A2560K K25 / K40 in flash block 1; the other
 images follow when they are released again.
@@ -137,7 +137,7 @@ the build does, step by step.
 
 ### Building with Calypsi
 
-The MCP is built with Calypsi (`cc68k`, `as68k`, `ln68k`, version 5.18.5 or
+The MCP is built with Calypsi (`cc68k`, `as68k`, `ln68k`, version 5.19 or
 newer) since 2.1.0; it is needed to build FELINC into the MCP. Calypsi linker
 rules exist for flash block 1 of the A2560K K25 / K40
 (`src/calypsi/a2560k_flash_b1.scm`) and, since 2.2.0, of the A2560X and GenX
@@ -156,8 +156,8 @@ make UNIT=a2560k BLOCK=1
 The link step gives two raw files, which `tools/calypsi_image.py` puts into
 the 512 KB image `src/foenixmcp.bin`, the same as with VBCC.
 
-**Compiler version.** The build stops with a Calypsi older than 5.18.5: older
-versions miscompile code that is in the MCP.
+**Compiler version.** The build stops with a Calypsi older than 5.19: older
+versions miscompile code that is in the MCP. MCP 2.2.0 is built with 5.19.
 
 **SDK for programs.** Calypsi's own MCP headers are older than MCP 2.1.0;
 `sdk/calypsi` has headers and a library that match the MCP (see
@@ -258,7 +258,9 @@ which board it runs on. The details of every change are in the Git history.
   which uses its image) in flash block 1, with SDRAM; boot options in
   lvboot's menu (caches, MMU) instead of separate cache images, and
   `SET CACHE`; FELINC 0.14 with `SET NET HOSTNAME` (the name in DHCP
-  messages); Calypsi 5.18.5 needed; three new manuals.
+  messages); copy and paste (Shift selects, Ctrl+C / Ctrl+X / Ctrl+V) on
+  the command line, in VI and for programs; Calypsi 5.19 needed; three new
+  manuals.
 * **2.1.2:** much faster console output; `SET HELP` fixed.
 * **2.1.1:** PS/2 Shift fix after the grey keys; the Calypsi SDK for programs
   (`sdk/calypsi`); the memory size reported correctly (4 MB).

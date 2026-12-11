@@ -232,6 +232,14 @@ short sys_mem_info(p_mem_info info) {
     return (short)syscall(KFN_MEM_INFO, info);
 }
 
+short sys_clip_set(const char * text, long length) {
+    return (short)syscall(KFN_CLIP_SET, text, length);
+}
+
+long sys_clip_get(char * buffer, long size) {
+    return syscall(KFN_CLIP_GET, buffer, size);
+}
+
 /***
  *** Miscellaneous
  ***/

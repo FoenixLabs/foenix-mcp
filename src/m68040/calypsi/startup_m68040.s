@@ -12,7 +12,7 @@
 ;;;  - Functions that C calls, or that call C, use the stack for parameters. On the C side
 ;;;    they are marked ASMCALL (asmcall.h, Calypsi's simple_call): D0, D1, A0 and A1 may be
 ;;;    changed, every other register must be kept.
-;;;  - CPUSHA BC and CINVA BC are written as opcode words: as68k 5.18 does not know them.
+;;;  - CPUSHA BC and CINVA BC are written as opcode words: as68k (5.19) does not know them.
 ;;;  - No block-0 trampoline: the Calypsi build is for flash block 1 only.
 ;;;
 

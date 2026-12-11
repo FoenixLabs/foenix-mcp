@@ -7,7 +7,7 @@
  *
  * The keyboard sends scan codes by interrupt; they go into a queue of scan codes, and
  * kbd_a2560k_getc turns them into characters with the layout tables (special keys into ANSI escape
- * sequences, as the PS/2 driver does). BREAK is Ctrl+C or Foenix+ESC.
+ * sequences, as the PS/2 driver does). BREAK is Foenix+ESC (2.2.0: Ctrl+C is Copy).
  */
 
 #ifndef __KBD_A2560K_H
@@ -40,7 +40,7 @@ void kbd_a2560k_set_led_matrix_row(unsigned char row, unsigned short color);
 void kbd_a2560k_set_led_matrix_fill(unsigned short color);
 
 /*
- * kbd_a2560k_break - was BREAK (Ctrl+C or Foenix+ESC) pressed since the last call? Clears the flag.
+ * kbd_a2560k_break - was BREAK (Foenix+ESC; 2.2.0: no longer Ctrl+C) pressed since the last call? Clears the flag.
  * Input:  none
  * Output: true or false
  */
@@ -95,8 +95,7 @@ extern void kbd_a2560k_set_sdc_led(short colors);
 extern void kbd_a2560k_set_hdc_led(short colors);
 
 /*
- * kbd_a2560k_layout - set the translation tables (as kbd_layout in ps2.h); the CTRL table's Ctrl+C
- * key becomes the BREAK key
+ * kbd_a2560k_layout - set the translation tables (as kbd_layout in ps2.h)
  * Input:  tables = eight tables of 128 characters (no modifier, SHIFT, CTRL, CTRL-SHIFT,
  *         CAPSLOCK, CAPSLOCK-SHIFT, ALT, ALT-SHIFT)
  * Output: 0
