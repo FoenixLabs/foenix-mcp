@@ -1,8 +1,8 @@
 /**
  * @file vge_test.c
  *
- * Gen1 VGE tests for the MCP (2026-11-05): TEST VGE (the board checks of host/vgetest, stages V1 - V5)
- * and TEST VGEDEMO (256 bouncing sprites with collision until a key is pressed).
+ * Gen1 VGE tests for the MCP (2026-11-05): TEST VGE (the board checks of host/vgetest, stages V1 - V5).
+ * 2.2.0: TEST VGEDEMO (bouncing sprites, a demo rather than a check) was taken out.
  *
  * The VGE registers are at $FD00_0000 (see the K25 hardware reference, VGE chapter). The tests use VRAM A
  * ($0040_0000-$007F_FFFF) and VRAM B ($0080_0000-$00BF_FFFF) freely: the 108 MHz screen (text / MemText / TOSGraph)
@@ -76,10 +76,6 @@ static int vt_wait(u32 n)
         if (((vt_frame() - f0) & 0xFFFF) >= n) return 1;
     return 0;
 }
-
-static u32 vt_rnd_s = 12345;
-/* vt_rnd - a pseudo-random number (a fixed sequence, so the demo is the same every time) */
-static u32 vt_rnd(void) { vt_rnd_s = vt_rnd_s * 1103515245UL + 12345UL; return vt_rnd_s >> 8; }
 
 /* vt_picture - draw the test picture into a bitmap: colour bars, a grid every 32 pixels, a grey
  * ramp, a 1-pixel frame */
@@ -391,67 +387,3 @@ short cli_test_vge(short channel, int argc, const char * argv[])
     return vt_fail ? -1 : 0;
 }
 
-short cli_test_vgedemo(short channel, int argc, const char * argv[])
-{
-    static short bx[256], by[256], vx[256], vy[256];
-    int n, k;
-    u32 f, frames = 0, f0;
-
-    vt_chan = channel;
-    vt_all_off();
-    vt_gamma_identity();
-    for (k = 0; k < 4; k++) {
-        vt_ball((volatile u8 *)(0x00500000UL + 0x400 * k), 16, 3 + k);
-        vt_ball((volatile u8 *)(0x00900000UL + 0x400 * k), 16, 3 + k);
-        vt_ball((volatile u8 *)(0x00510000UL + 0x400 * k), 8, 3 + k);
-        vt_ball((volatile u8 *)(0x00910000UL + 0x400 * k), 32, 3 + k);
-    }
-    for (n = 6; n <= 9; n++) {
-        u32 p0 = PAL + 0x400 * (2 * n), p1 = PAL + 0x400 * (2 * n + 1);
-        V(p0 + 8) = 0xFFFFFFFFUL; V(p0 + 12) = 0xFFFF4040UL; V(p0 + 16) = 0xFF40FF40UL;
-        V(p0 + 20) = 0xFF4080FFUL; V(p0 + 24) = 0xC0FFFF40UL;
-        V(p1 + 8) = 0xFF000000UL; V(p1 + 12) = 0xFF808080UL; V(p1 + 16) = 0xFFC0C0C0UL;
-        V(p1 + 20) = 0xFFFF80FFUL; V(p1 + 24) = 0x80FFFFFFUL;
-    }
-    for (n = 0; n < 256; n++) {
-        int g = n >> 6, sz = (g == 2) ? 0 : (g == 3) ? 2 : 1;
-        u32 img = (g == 0) ? 0x00500000UL : (g == 1) ? 0x00900000UL : (g == 2) ? 0x00510000UL : 0x00910000UL;
-        bx[n] = vt_rnd() % 600; by[n] = vt_rnd() % 440;
-        vx[n] = 1 + vt_rnd() % 4; vy[n] = 1 + vt_rnd() % 3;
-        if (vt_rnd() & 1) vx[n] = -vx[n];
-        V(SPR(n) + 4) = img + 0x400 * (n & 3);
-        V(SPR(n) + 8) = 1 | (sz << 1) | ((n & 4) ? 8 : 0) | 64;
-    }
-    V(BG) = 0x00101828;
-    V(COLL_EN) = 0x3C0;
-    V(CTRL) = C_ON;
-    vt_out("VGE demo: 256 sprites with collision - press a key to stop\n");
-    f0 = vt_frame();
-    while (!(sys_chan_status(channel) & CDEV_STAT_READABLE)) {
-        for (n = 0; n < 256; n++) {
-            int lim = ((n >> 6) == 3) ? 32 : ((n >> 6) == 2) ? 8 : 16;
-            bx[n] += vx[n]; by[n] += vy[n];
-            if (bx[n] < 0 || bx[n] > 640 - lim) { vx[n] = -vx[n]; bx[n] += 2 * vx[n]; }
-            if (by[n] < 0 || by[n] > 480 - lim) { vy[n] = -vy[n]; by[n] += 2 * vy[n]; }
-            V(SPR(n)) = ((u32)(by[n] & 0x7FF) << 16) | (bx[n] & 0x7FF);
-        }
-        for (k = 0; k < 8; k++) {
-            u32 h = V(SP_HIT(k));
-            for (n = 0; n < 32; n++) {
-                int m = 32 * k + n, g = m >> 6, sz = (g == 2) ? 0 : (g == 3) ? 2 : 1;
-                V(SPR(m) + 8) = 1 | (sz << 1) | ((m & 4) ? 8 : 0) | 64 | (((h >> n) & 1) ? 32 : 0);
-            }
-        }
-        f = vt_frame();
-        V(SP_COMMIT) = 0xF;
-        while (vt_frame() == f) ;
-        /* FRAME counts at the start of blanking, the copy is at its end: rewriting NEXT before it would tear */
-        while ((V(SP_COMMIT) & 0xF) != 0 && ((vt_frame() - f) & 0xFFFF) < 3) ;
-        frames++;
-    }
-    sys_chan_read_b(channel);
-    vt_all_off();
-    sprintf(vt_msg, "VGE demo: %lu frames (VGE frame counter %lu)\n", frames, (vt_frame() - f0) & 0xFFFF);
-    vt_out(vt_msg);
-    return 0;
-}

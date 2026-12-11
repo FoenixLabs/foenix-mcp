@@ -30,12 +30,14 @@
 #include "simpleio.h"
 #include "syscalls.h"
 #include "sys_general.h"
+#include "utilities.h"
 // TODO: the CLI should use system calls rather than depend on hardware directly
 #include "uart_reg.h"
 #include "gabe_reg.h"
 #include "vicky_general.h"
 #include "netpool.h"
 #include "memory.h"
+#include "cache.h"
 #include "cli/mem_cmds.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
@@ -379,83 +381,73 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * tosgraph_enable_test - TEST TOSGRAPH: switch to the 1280x1024 TOS-style 1-bit graphics mode and fill video buffer B ($0080_0000) with stripes
+ * cli_test_bitmap - TEST BITMAP: show a grey ramp on the main screen's bitmap until ESC, then go
+ * back to text
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0; the screen stays in that mode
+ * Output: 0, or ERR_GENERAL when the SDRAM has no room for the picture
  *
- * The enable bit in the FPGA: Mstr_Ctrl_TOS_Graph_Enable_o = VICKY_MASTER_REG[0][20] & !VICKY_MASTER_REG[0][14]
+ * 2.2.0: on the A2560K and A2560X the bitmap of channel B is the GUI mode: an 8 bpp frame buffer
+ * in the SDRAM, shown from GUI_BASE, with a palette of $00RRGGBB longs (see the hardware
+ * reference, "GUI mode"). The test was written for the old VICKY engine (pixels in VRAM B, the
+ * palette as bytes), which the current FPGA no longer has, so the screen stayed black. It now
+ * takes a block of SDRAM for the picture and gives it back afterwards.
  */
-short tosgraph_enable_test(short channel, int argc, const char * argv[]) {
-    unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;   // Base Address
-    unsigned int * VKYIII_TOSGRAPH_CTRL     = (void *) 0xFEC97000;   // Base Address For Atari Style Bitmap Control
-    unsigned int * BufferB                  = (void *) 0x00800000;   // Base Address
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
+#define GUI_CTRL        ((volatile unsigned long *)0xFEC80100)  /* bit 0 fetch on; bits 2:1 depth (0 = 8 bpp) */
+#define GUI_BASE        ((volatile unsigned long *)0xFEC80104)  /* the first pixel's address in the SDRAM */
+#define GUI_STRIDE      ((volatile unsigned long *)0xFEC80108)  /* bytes per line; 0 = packed */
+#define GUI_PALETTE     ((volatile unsigned long *)0xFEC82000)  /* 256 x $00RRGGBB */
+#define GUI_WIDTH       1280
+#define GUI_HEIGHT      1024                                    /* 960 in the 1280 x 960 mode: the rest is not shown */
 
-    unsigned int i,j,k;
-
-    VKYII_LGCY_CFG[0] = 0x00100103;     //  Set the Graphics mode in 1280x1024
-    VKYII_LGCY_CFG[1] = 0x00000000;     //  Turn off border
-    VKYIII_TOSGRAPH_CTRL[0] = 0x00000001;   // Enable in 1bpp
-
-    for (j = 0; j < 64; j++) {
-        k = j * 640;
-        for (i = 0; i < 320; i++ ) {    //8 lines
-            BufferB[i + k] = 0xFF00FF00;
-        }
-
-        for (i = 320; i < 640; i++ ) {  //8 lines
-            BufferB[i + k] = 0x00FF00FF;
-        }
-    }
-    return(0);
-}
-
-/*
- * memtext_enable_test - TEST MEMTEXT: switch on the MemText mode (8x8 font, characters at $0040_0000, colours at $0040_A000, a grey colour table)
- * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0; the text memory is not filled, the screen stays in that mode
- *
- * The MemText registers moved from GAVIN's memory region to VICKY III's channel B.
- */
-short memtext_enable_test(short channel, int argc, const char * argv[]) {
-    // New Memory Address for the Memtext system, moved from GAVIN's memory region to VICKY III's Channel B
-    unsigned int * VKYII_LGCY_CFG       = (void *) 0xFEC80000;   // Base Address
-    unsigned int * VKYIII_MEMTXT_CTRL   = (void *) 0xFEC98000;   // Base Address For Memtext Control
-    unsigned int * VKYIII_MEMTXT_LUT    = (void *) 0xFEC99000;   // Base Address For Memtext Lookup Table
-    unsigned int y;
-
-    *VKYII_LGCY_CFG = 0x00004003;   // Text Mode Enable but it ids
-    VKYIII_MEMTXT_CTRL[0] = 0x00004103;   // Enable Block 8x8 FONT
-    VKYIII_MEMTXT_CTRL[1] = 0x00010001;   // Cursor X:Y
-    VKYIII_MEMTXT_CTRL[2] = 0x00400000;   // text Starting Address (160x120x2 = 0x9600)
-    VKYIII_MEMTXT_CTRL[3] = 0x0040A000;   // Color Starting Address
-    VKYIII_MEMTXT_CTRL[4] = 0xFF404040;   // Cursor X:Y
-
-    // Init the LUT with grey scale
-    for (y = 0; y < 256; y++) {
-        VKYIII_MEMTXT_LUT[y] = 0xFF000000 | ( y << 16)  | (y << 8 ) | (y);
-    }
-
-    return(0);
-}
-
-/*
- * cli_test_bitmap - TEST BITMAP: show a grey ramp on bitmap 0 of screen 0 until ESC, then go back to text
- * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
- */
 short cli_test_bitmap(short channel, int argc, const char * argv[]) {
-    int i,m,p;
-    unsigned char j;
-    unsigned short k;
+    volatile unsigned char * picture;
+    unsigned long frame;
+    unsigned long i;
+    short x, y;
+
+    frame = mem_sdram_alloc((uint32_t)GUI_WIDTH * GUI_HEIGHT, 0, MEM_OWNER_TEST, "bitmap");
+    if (frame == 0) {
+        print(channel, "TEST BITMAP: not enough free SDRAM for the picture (1280 KB)\n");
+        return ERR_GENERAL;
+    }
+
+    /* A grey palette, and a ramp from black (left) to white (right) on every line */
+    for (i = 0; i < 256; i++) {
+        GUI_PALETTE[i] = (i << 16) | (i << 8) | i;
+    }
+    picture = (volatile unsigned char *)frame;
+    for (y = 0; y < GUI_HEIGHT; y++) {
+        for (x = 0; x < GUI_WIDTH; x++) {
+            *picture++ = (unsigned char)(((long)x * 255) / (GUI_WIDTH - 1));
+        }
+    }
+    cache_flush();                      /* the picture must be in the SDRAM, not only in the cache */
+
+    *GUI_BASE = frame;
+    *GUI_STRIDE = 0;
+    *GUI_CTRL = 1;                      /* fetch on, 8 bpp, not doubled */
+    sys_txt_set_mode(0, TXT_MODE_BITMAP);
+
+    while (sys_kbd_scancode() != 0x01) {
+        /* until ESC */
+    }
+
+    sys_txt_set_mode(0, TXT_MODE_TEXT);
+    *GUI_CTRL = 0;
+    mem_sdram_free(frame);
+    return 0;
+}
+#else
+short cli_test_bitmap(short channel, int argc, const char * argv[]) {
+    int i;
     short scan_code;
 
     // Switch to bitmap mode
     sys_txt_set_mode(0, TXT_MODE_BITMAP);
 
     *BM0_Control_Reg = 0x00000001;      // Enable BM0
-    *BM0_Addy_Pointer_Reg = 0x00000000; //Pointing to Starting of VRAM Bank A
-    // *BorderControlReg_L = 0x00000800;   // Enable
-    k = 0;
+    *BM0_Addy_Pointer_Reg = 0x00000000; // The start of the video RAM
     for (i = 0; i< 256; i++) {
         LUT_0[4*i] = i;
         LUT_0[4*i+1] = i;
@@ -476,6 +468,7 @@ short cli_test_bitmap(short channel, int argc, const char * argv[]) {
 
     return 0;
 }
+#endif
 
 /*
  * cli_test_uart - TEST UART [1 | 2]: loopback test of a serial port at 9600 8N1
@@ -585,7 +578,8 @@ short cli_test_rtc(short channel, int argc, const char * argv[]) {
 /*
  * mem_test_run - TEST MEM: write $55, $AA and $00 to every byte and read each back
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name); SYS (default):
- *         $0001_0000 up to the top of RAM; MERA: the SDRAM, $0200_0000 - $05FF_FFFF
+ *         $0001_0000 up to the top of RAM; SDRAM (2.2.0; was MERA, still accepted): the SDRAM,
+ *         $0200_0000 - $05FF_FFFF
  * Output: 0, or ERR_GENERAL at the first byte that read back wrong
  */
 static short mem_test_run(short channel, int argc, const char * argv[]) {
@@ -598,11 +592,11 @@ static short mem_test_run(short channel, int argc, const char * argv[]) {
 
 #if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
     if (argc > 1) {
-        if ((strcmp(argv[1], "MERA") == 0) || (strcmp(argv[1], "mera") == 0)) {
+        if ((strcicmp(argv[1], "SDRAM") == 0) || (strcicmp(argv[1], "MERA") == 0)) {
             mem_start = 0x02000000;
             mem_end = 0x06000000;
 
-            print(channel, "\x1B[H\x1B[2JTesting MERA memory...");
+            print(channel, "\x1B[H\x1B[2JTesting the SDRAM...");
         }
     }
 #endif
@@ -644,18 +638,18 @@ static short mem_test_run(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * cli_mem_test - TEST MEM [SYS | MERA]: run the memory test
+ * cli_mem_test - TEST MEM [SYS | SDRAM]: run the memory test
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
  * Output: 0, or ERR_GENERAL
  *
- * 2.2.0: MERA writes all of the SDRAM, so it takes all of it from the allocator first; it does
+ * 2.2.0: TEST MEM SDRAM writes all of the SDRAM, so it takes all of it from the allocator first; it does
  * not run while any SDRAM block is in use (MEM shows them).
  */
 short cli_mem_test(short channel, int argc, const char * argv[]) {
     t_mem_sdram_info sdram;
     short result;
 
-    if (argc > 1 && ((strcmp(argv[1], "MERA") == 0) || (strcmp(argv[1], "mera") == 0))) {
+    if (argc > 1 && ((strcicmp(argv[1], "SDRAM") == 0) || (strcicmp(argv[1], "MERA") == 0))) {
         mem_sdram_get_info(&sdram);
         if (sdram.size == 0 || !mem_test_claim(channel, sdram.base, sdram.size, "TEST MEM")) {
             return ERR_GENERAL;
@@ -1230,7 +1224,6 @@ short cli_test_lan(short channel, int argc, const char * argv[]) {
     return total ? -1 : 0;
 }
 
-
 /*
  * 2.0.20 (2026-11-06): LANNET [seconds] [ip] [peer ip] - the LAN9221 on a real network (cable plugged in).
  *  - waits for the PHY link and prints speed / duplex (auto-negotiation);
@@ -1561,37 +1554,6 @@ short cli_test_filecmp(short screen, int argc, const char * argv[]) {
     return result;
 }
 
-/*
- * cli_test_create - TEST CREATE <path>: make a new file holding "Hello, world!"
- * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0, or ERR_GENERAL (also when the file already exists)
- */
-short cli_test_create(short screen, int argc, const char * argv[]) {
-    short n;
-
-    if (argc > 1) {
-        short channel = fsys_open(argv[1], FA_CREATE_NEW | FA_WRITE);
-        if (channel >= 0) {
-            char * message = "Hello, world!\n";
-            n = chan_write(channel, (const uint8_t *)message, strlen(message));
-            if (n <= 0) {
-                err_print(screen, "Unable to write to file", n);
-            }
-
-            fsys_close(channel);
-            return 0;
-
-        } else {
-            err_print(screen, "Unable to open to file", channel);
-            return ERR_GENERAL;
-        }
-
-    } else {
-        print(screen, "USAGE: TEST CREATE <path>\n");
-        return ERR_GENERAL;
-    }
-}
-
 #if HAS_PARALLEL_PORT
 
 /*
@@ -1823,122 +1785,6 @@ short cmd_test_ansi(short screen, int argc, const char * argv[]) {
 }
 
 /*
- * cli_test_textscroll - TEST TEXTSCROLL byte | word: fill the text memory with letters, wait 3 s, then move it all one character left with byte or word copies
- * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
- */
-static short cli_test_textscroll (short screen, int argc, const char * argv[]) {
-    int i;
-    char c = 'A';
-    char *scr;
-    char *dst;
-
-    if (argc != 2) {
-        print(screen, "USAGE: TEST TEXTSCROLL byte | word\n");
-        return 0;
-    }
-
-#if HAS_DUAL_SCREEN
-    switch (screen) {
-    case TXT_SCREEN_A2560K_A:
-        scr = (char*)ScreenText_A;
-        break;
-    case TXT_SCREEN_A2560K_B:
-        scr = (char*)ScreenText_B;
-        break;
-    default:
-        // How would we even get here ??
-        // TODO return error somehow
-        return 0;
-    }
-#elif MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS
-    scr = (char*)ScreenText_A;
-#else
-    print(screen, "TEXTSCROLL: not on this machine\n");
-    return 0;
-#endif
-
-    // Fill screen byte by byte
-    const int line_length = 640/8; // # chars on a line
-    const int full_screen_size= line_length*480/8;
-    unsigned long jiffies = sys_time_jiffies() + 60*3;
-
-    if (strcmp("word", argv[1]) == 0) {
-        short *dstw;
-        char w[2] = { 'A', 'B' };
-
-        // Fill using words
-        for (i=0, dstw=(short*)scr; i<full_screen_size/2; i++) {
-            if (w[0] > 'Y' || (i % (line_length/2)) == 0) {
-                w[0] = 'A';
-                w[1] = 'B';
-            }
-
-            *dstw++ = *((short*)&w);
-            w[0] += 2;
-            w[1] += 2;
-        }
-
-        // Wait a bit
-        while (sys_time_jiffies() < jiffies);
-
-        for (i=0, dstw = (short*)scr; i<(full_screen_size-line_length)/2; i++) {
-            *dstw = dstw[1];
-            dstw++;
-        }
-    }
-    else if (strcmp("byte", argv[1]) == 0) {
-        // Fill using bytes
-        for (i=0, dst=scr; i<full_screen_size; i++) {
-            if (c > 'Z' || (i % line_length) == 0)
-                c = 'A';
-            *dst++ = c++;
-        }
-
-        // Wait a bit
-        while (sys_time_jiffies() < jiffies);
-
-        for (i=0, dst = scr; i<full_screen_size-line_length; i++) {
-            *dst = dst[1];
-            dst++;
-        }
-    }
-    else
-        print(screen, "Unrecognized option!\n");
-
-    return 0;
-}
-
-/*
- * cli_test_background - TEST BACKGROUND <0xaarrggbb>: show a colour as the background of screen A for 3 s
- * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
- */
-static short cli_test_background (short screen, int argc, const char * argv[]) {
-    if (argc != 2) {
-        print (screen, "AARRGGBB color code missing.");
-        return 0;
-    }
-
-    uint32_t jiffies = sys_time_jiffies() + 60*3;
-
-    uint32_t old_ctrl = *MasterControlReg_A;
-    uint32_t old_rgb = *BackGroundControlReg_A;
-    uint32_t rgb = (uint32_t)cli_eval_number(argv[1]);
-
-    *MasterControlReg_A = (old_ctrl & 0xfffffff0) | (VKY3_MCR_TEXT_EN|VKY3_MCR_TEXT_OVRLY|VKY3_MCR_GRAPH_EN);
-    *BackGroundControlReg_A = rgb;
-
-    // Wait a bit
-    while (sys_time_jiffies() < jiffies);
-
-    *MasterControlReg_A = old_ctrl; // Bitmap+screen overlay
-    *BackGroundControlReg_A = old_rgb;
-
-    return 0;
-}
-
-/*
  * sdram_check - print one check of TEST SDRAM and count it
  * Input:  screen = where to print
  *         ok = whether the check passed
@@ -2086,64 +1932,66 @@ short cli_test_sdram(short screen, int argc, const char * argv[]) {
     return (passed == total) ? 0 : ERR_GENERAL;
 }
 
+/* 2.2.0: the TEST features in alphabetical order, one help style ("NAME args: what it checks").
+ * The developer tests, which check the MCP itself rather than the hardware, come last, from
+ * TEST_FIRST_DEVELOPER on; TEST without a feature lists them under their own heading. Taken out
+ * in 2.2.0 (not tests): BACKGROUND, CREATE, MEMTEXT, TEXTSCROLL, TOSGRAPH, VGEDEMO. */
+#define TEST_FIRST_DEVELOPER "NETPOOL"
+
 const t_cli_test_feature cli_test_features[] = {
-    {"ANSI", "ANSI: test the ANSI escape codes", cmd_test_ansi},
-    {"BACKGROUND", "BACKGROUND <0xaarrggbb>: set the background color to the given RGB color", cli_test_background},
-    {"BITMAP", "BITMAP: test the bitmap screen", cli_test_bitmap},
-    {"CREATE", "CREATE <path>: test creating a file", cli_test_create},
-    {"BLIT", "BLIT [mode] [secs]: GUI blitter test (0 random blits + lists, checked; 4 diag; speed 1-22)", cli_test_blit},
-    {"DAC", "DAC [0|2|3] [secs]: DAC player (0 the 19 checks, 2 test tone, 3 scales + chord)", cli_test_dac},
-    {"FILECMP", "FILECMP <a> [<b>]: read files (time, KB/s) and compare them", cli_test_filecmp},
-    {"LAN", "LAN [frames] [16|32] [maxlen]: LAN9221 FIFO test in PHY loopback (the cable may stay in)", cli_test_lan},
-    {"LANNET", "LANNET [secs] [ip] [peer]: LAN9221 on the network - link, ARP, answers ping (cable in)", cli_test_lannet},
-    {"LANBUS", "LANBUS [count]: LAN9221 bus integrity - BYTE_TEST reads, FIFO_INT write/read-back", cli_test_lanbus},
-    {"IDE", "IDE: test reading the MBR of the IDE drive", cli_test_ide},
+    {"ANSI", "ANSI: show the ANSI escape codes (colours, cursor moves)", cmd_test_ansi},
+    {"BITMAP", "BITMAP: a grey ramp on the bitmap screen (ESC stops)", cli_test_bitmap},
+    {"BLIT", "BLIT [mode] [secs]: GUI blitter (0 checked blits, 4 diagnosis, 1-22 speed)", cli_test_blit},
+    {"DAC", "DAC [0|2|3] [secs]: DAC player (0 the 19 checks, 2 tone, 3 scales + chord)", cli_test_dac},
 #if HAS_FLOPPY
-    {"FDC", "FDC DSKCHG | [<lba> [WRITE <data>]]: test reading/writing the MBR from the floppy drive", cli_test_fdc},
+    {"FDC", "FDC DSKCHG | [<lba> [WRITE <data>]]: read or write a floppy sector", cli_test_fdc},
 #endif
+    {"FILECMP", "FILECMP <a> [<b>]: read files (time, KB/s) and compare them", cli_test_filecmp},
 #if HAS_SNES_GAMEPAD
-    {"GDMA", "GDMA [mode] [secs]: GDMA test (0 random transfers over all banks, checked; 4 diag; speed 1-13)", cli_test_gdma},
-    {"GAMEPAD", "GAMEPAD [0 | 1]: test SNES gamepads", cli_test_gamepad},
+    {"GAMEPAD", "GAMEPAD [0|1]: show the buttons of a SNES gamepad", cli_test_gamepad},
 #endif
-    {"JOY", "JOY: test the joystick", cli_test_joystick},
+    {"GDMA", "GDMA [mode] [secs]: GDMA (0 checked transfers, 4 diagnosis, 1-13 speed)", cli_test_gdma},
+    {"IDE", "IDE: read sector 0 (the partition table) of the hard drive", cli_test_ide},
+    {"JOY", "JOY: show the joystick's directions and buttons", cli_test_joystick},
+    {"LAN", "LAN [frames] [16|32] [maxlen]: LAN9221 FIFO in PHY loopback", cli_test_lan},
+    {"LANBUS", "LANBUS [count]: LAN9221 bus (BYTE_TEST reads, FIFO_INT read-back)", cli_test_lanbus},
+    {"LANNET", "LANNET [secs] [ip] [peer]: LAN9221 on the network (link, ARP, ping)", cli_test_lannet},
 #if HAS_PARALLEL_PORT
-    {"LPT", "LPT: test the parallel port", cli_test_lpt},
+    {"LPT", "LPT: set the parallel port's lines with the F keys (ESC stops)", cli_test_lpt},
 #endif
-    {"MEM", "MEM [SYS|MERA]: test reading and writing of system or MERA memory", cli_mem_test},
+    {"MEM", "MEM [SYS|SDRAM]: write and read back the system RAM or the SDRAM", cli_mem_test},
 #if HAS_SUPERIO
-    {"MIDILOOP", "MIDILOOP: perform a loopback test on the MIDI ports", midi_loop_test},
-    {"MIDIRX", "MIDIRX: perform a receive test on the MIDI ports", midi_rx_test},
+    {"MIDILOOP", "MIDILOOP: MIDI out to MIDI in (a cable between them)", midi_loop_test},
+    {"MIDIRX", "MIDIRX: show what comes in on MIDI in", midi_rx_test},
     {"MIDITX", "MIDITX: send a note to a MIDI keyboard", midi_tx_test},
 #endif
-    {"OPL3", "OPL3 <delay>: test the OPL3 sound chip, with some optional delay between bytes", opl3_test},
-#if HAS_OPN
-    {"OPN", "OPN [EXT|INT]: test the OPN sound chip", opn_test},
-#endif
 #if HAS_OPM
-    {"OPM", "OPM [EXT|INT]: test the OPM sound chip", opm_test},
+    {"OPM", "OPM [EXT|INT]: play on the OPM sound chip", opm_test},
 #endif
-    {"NETPOOL", "NETPOOL: check the network pool allocator (network off)", cli_test_netpool},
-    {"PANIC", "PANIC: test the kernel panic mechanism", cli_test_panic},
-    {"PS2", "PS2: test the PS/2 keyboard", cli_test_ps2},
-    {"PSG", "PSG [EXT|INTL|INTR|INTS]: test the PSG sound chip", psg_test},
+#if HAS_OPN
+    {"OPN", "OPN [EXT|INT]: play on the OPN sound chip", opn_test},
+#endif
+    {"OPL3", "OPL3 [delay]: play on the OPL3 sound chip", opl3_test},
 #if HAS_PARALLEL_PORT
-    {"PRINT", "PRINT: sent text to the printer", cmd_test_print},
+    {"PRINT", "PRINT: send text to the printer", cmd_test_print},
 #endif
+    {"PS2", "PS2: show the PS/2 keyboard's scan codes", cli_test_ps2},
+    {"PSG", "PSG [EXT|INTL|INTR|INTS]: play on the PSG sound chip", psg_test},
 #if HAS_FLOPPY
-    {"RECALIBRATE", "RECALIBRATE: recalibrate the floppy drive", cli_test_recalibrate},
+    {"RECALIBRATE", "RECALIBRATE: move the floppy head to track 0", cli_test_recalibrate},
 #endif
-    {"RTC", "RTC: Test the RTC interrupts", cli_test_rtc},
+    {"RTC", "RTC: the real-time clock's 250 ms interrupt (ESC stops)", cli_test_rtc},
 #if HAS_FLOPPY
-    {"SEEK", "SEEK <track>: move the floppy drive head to a track", cli_test_seek},
+    {"SEEK", "SEEK <track>: move the floppy head to a track", cli_test_seek},
 #endif
-    {"SDRAM", "SDRAM: check the SDRAM block allocator (allocate, free, claim; gives all back)", cli_test_sdram},
-    {"SID", "SID [EXT|INT]: test the SID sound chips", sid_test},
-    {"UART","UART [1|2]: test the serial port",cli_test_uart},
-    {"VGE", "VGE: run the VGE board checks (V1 - V5)", cli_test_vge},
-    {"VGEDEMO", "VGEDEMO: 256 bouncing VGE sprites with collision (any key stops)", cli_test_vgedemo},
-    {"TEXTSCROLL", "TEXTSCROLL [byte|word]: fills the text memory with A..Z then scroll one char to the left", cli_test_textscroll},
-    {"MEMTEXT", "MEMTEXT: Enable MemText Mode", memtext_enable_test},
-    {"TOSGRAPH", "TOSGRAPH: Enable TOSGraph Mode", tosgraph_enable_test},
+    {"SID", "SID [EXT|INT]: play on the SID sound chips", sid_test},
+    {"UART", "UART [1|2]: send text, show what comes back (loopback plug)", cli_test_uart},
+    {"VGE", "VGE: the VGE board checks (V1 - V5)", cli_test_vge},
+
+    /* Developer tests (TEST_FIRST_DEVELOPER on) */
+    {"NETPOOL", "NETPOOL: the network pool allocator (with the network off)", cli_test_netpool},
+    {"PANIC", "PANIC: stop the MCP with a kernel panic", cli_test_panic},
+    {"SDRAM", "SDRAM: the SDRAM block allocator (allocate, free, claim)", cli_test_sdram},
     {"END", "END", 0}
 };
 
@@ -2153,17 +2001,25 @@ const t_cli_test_feature cli_test_features[] = {
  * Output: none
  */
 void test_help(short screen) {
-    p_cli_test_feature f;
     int i;
     int count;
 
-    print(screen, "USAGE: TEST <feature>\nFeatures supported...\n");
+    cli_pager_start(screen);            /* 2.2.0: the list is longer than a screen on some modes */
+    cli_pager_print("USAGE: TEST <feature> [arguments]\nHardware tests:\n");
 
     count = sizeof(cli_test_features) / sizeof(t_cli_test_feature);
     for (i = 0; i < count - 1; i++) {
+        if (strcmp(cli_test_features[i].name, TEST_FIRST_DEVELOPER) == 0) {
+            if (cli_pager_print("Developer tests (they check the MCP itself):\n")) {
+                return;
+            }
+        }
         if (cli_test_features[i].help != 0) {
-            print(screen, cli_test_features[i].help);
-            print(screen, "\n");
+            char line[100];
+            sprintf(line, "  %s\n", cli_test_features[i].help);
+            if (cli_pager_print(line)) {
+                return;                 /* q or ESC at -- more -- */
+            }
         }
     }
 }
@@ -2201,8 +2057,3 @@ short cmd_test(short screen, int argc, const char * argv[]) {
     return 0;
 }
 
-short cmd_Dummy (short screen, int argc, const char * argv[])
-{
-    argc = argc + 1;
-    return (argc);
-}
