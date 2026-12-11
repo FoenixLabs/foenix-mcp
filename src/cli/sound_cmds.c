@@ -564,6 +564,23 @@ short opl3_test(short channel, int argc, const char * argv[]) {
 #if HAS_MIDI_PORTS
 
 /*
+ * midi_open - open the MIDI port for a MIDI test, or say why it could not be opened
+ * Input:  channel = where to print
+ * Output: the MIDI channel (> 0), or 0 or less when it could not be opened (the message is printed;
+ *         the test then ends with one failed check)
+ */
+static short midi_open(short channel) {
+    char message[80];
+    short midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
+
+    if (midi <= 0) {
+        sprintf(message, "Couldn't open MIDI port: %s\n", sys_err_message(midi));
+        print(channel, message);
+    }
+    return midi;
+}
+
+/*
  * midi_tx_test - TEST MIDITX: play middle C on and off once a second on MIDI OUT, until ESC
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
  * Output: 0 (you listen, it does not check), or ERR_GENERAL when the port could not be opened
@@ -573,16 +590,13 @@ short opl3_test(short channel, int argc, const char * argv[]) {
 short midi_tx_test(short channel, int argc, const char * argv[]) {
     const char note_on[] = { 0x90, 0x3c, 0x3f };
     const char note_off[] = { 0x80, 0x3c, 0x00 };
-    char message[160];
     long target_jiffies;
     short midi;
     int i;
 
     test_esc_note(channel, "MIDITX");
-    midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
+    midi = midi_open(channel);
     if (midi <= 0) {
-        sprintf(message, "Couldn't open MIDI port: %s\n", sys_err_message(midi));
-        print(channel, message);
         return test_result(channel, "MIDITX", 1, 1);
     }
 
@@ -627,10 +641,8 @@ short midi_rx_test(short channel, int argc, const char * argv[]) {
     int i = 0;
 
     test_esc_note(channel, "MIDIRX");
-    midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
+    midi = midi_open(channel);
     if (midi <= 0) {
-        sprintf(message, "Couldn't open MIDI port: %s\n", sys_err_message(midi));
-        print(channel, message);
         return test_result(channel, "MIDIRX", 1, 1);
     }
 
@@ -673,10 +685,8 @@ short midi_loop_test(short channel, int argc, const char * argv[]) {
     test_esc_note(channel, "MIDILOOP");
     print(channel, "With a MIDI cable from MIDI OUT to MIDI IN: 127 bytes...\n");
 
-    midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
+    midi = midi_open(channel);
     if (midi <= 0) {
-        sprintf(message, "Couldn't open MIDI port: %s\n", sys_err_message(midi));
-        print(channel, message);
         return test_result(channel, "MIDILOOP", 1, 1);
     }
 
