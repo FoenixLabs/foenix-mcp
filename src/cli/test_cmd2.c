@@ -76,6 +76,38 @@ static short test_quit(short channel, unsigned short scancode) {
     return sys_chan_ioctrl(channel, CON_IOCTRL_BREAK, 0, 0);
 }
 
+/* test_esc_pressed - see test_cmds.h */
+short test_esc_pressed(short channel) {
+    return test_quit(channel, sys_kbd_scancode()) ? 1 : 0;
+}
+
+/* test_esc_note - see test_cmds.h */
+void test_esc_note(short channel, const char * name) {
+    char line[60];
+    sprintf(line, "TEST %s: ESC stops.\n", name);
+    print(channel, line);
+}
+
+/* test_result - see test_cmds.h */
+short test_result(short channel, const char * name, long failed, long total) {
+    char line[80];
+    if (failed == 0) {
+        sprintf(line, "TEST %s: PASS, %ld of %ld checks\n", name, total, total);
+    } else {
+        sprintf(line, "TEST %s: FAIL, %ld of %ld checks failed\n", name, failed, total);
+    }
+    print(channel, line);
+    return (failed == 0) ? 0 : ERR_GENERAL;
+}
+
+/* test_done - see test_cmds.h */
+short test_done(short channel, const char * name) {
+    char line[60];
+    sprintf(line, "TEST %s: done\n", name);
+    print(channel, line);
+    return 0;
+}
+
 /*
  * netpool_check_fill - does every byte of a block still hold its fill value?
  * Input:  block, size = the block
@@ -95,7 +127,7 @@ static short netpool_check_fill(uint8_t * block, size_t size, uint8_t value) {
 /*
  * cli_test_netpool - TEST NETPOOL: check the network pool allocator (2.1.0, see netpool.h)
  * Input:  channel = where to print; no arguments
- * Output: 0 if every check passed, -1 if one failed
+ * Output: 0 if every check passed, ERR_GENERAL if one failed
  *
  * Takes blocks of different sizes, fills each with its own pattern, gives them back in a mixed
  * order and checks that the pool joins the free blocks again, until it is one free block.
@@ -106,8 +138,8 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
     uint8_t * blocks[6];
     char buffer[100];
     t_netpool_info info;
-    short failed = 0;
-    short i;
+    long failed = 0;                /* 2.2.0: the number of the 9 checks that failed */
+    short i, overwritten = 0;
     uint16_t bad_before;
     void * big;
 
@@ -117,7 +149,7 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
     print(channel, buffer);
     if (info.start == 0 || info.used != 0) {
         print(channel, "FAIL: no pool, or the pool is in use (network on?)\n");
-        return -1;
+        return test_result(channel, "NETPOOL", 1, 1);
     }
     bad_before = info.bad_frees;
 
@@ -128,7 +160,7 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
             (uint32_t)blocks[i] < info.start || (uint32_t)blocks[i] + sizes[i] > info.start + info.size) {
             sprintf(buffer, "FAIL: block %d (%lu bytes) at 0x%08lX\n", i, (unsigned long)sizes[i], (unsigned long)blocks[i]);
             print(channel, buffer);
-            return -1;
+            return test_result(channel, "NETPOOL", 1, 2);
         }
         memset(blocks[i], 0x11 * (i + 1), sizes[i]);
     }
@@ -138,9 +170,10 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
         if (netpool_check_fill(blocks[i], sizes[i], 0x11 * (i + 1))) {
             sprintf(buffer, "FAIL: block %d was overwritten\n", i);
             print(channel, buffer);
-            failed = 1;
+            overwritten = 1;
         }
     }
+    failed += overwritten;
     netpool_info(&info);
     sprintf(buffer, "6 blocks taken: used %lu in %u blocks, largest free %lu\n",
         (unsigned long)info.used, (unsigned)info.blocks_used, (unsigned long)info.largest_free);
@@ -154,7 +187,7 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
     big = netpool_alloc(8192 + 8192);
     if (big != (void *)blocks[2]) {
         print(channel, "FAIL: the freed blocks 2-4 were not joined\n");
-        failed = 1;
+        failed++;
     }
     netpool_free(big);
 
@@ -162,18 +195,18 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
     if (netpool_check_fill(blocks[0], sizes[0], 0x11) || netpool_check_fill(blocks[1], sizes[1], 0x22) ||
         netpool_check_fill(blocks[5], sizes[5], 0x66)) {
         print(channel, "FAIL: a block in use was overwritten\n");
-        failed = 1;
+        failed++;
     }
 
     /* 5. too big, and calloc */
     if (netpool_alloc(NETPOOL_SIZE) != 0) {
         print(channel, "FAIL: a block as big as the pool was given\n");
-        failed = 1;
+        failed++;
     }
     big = netpool_calloc(100, 20);
     if (big == 0 || netpool_check_fill((uint8_t *)big, 2000, 0)) {
         print(channel, "FAIL: calloc\n");
-        failed = 1;
+        failed++;
     }
     netpool_free(big);
 
@@ -183,7 +216,7 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
     netpool_info(&info);
     if (info.bad_frees != bad_before + 2) {
         print(channel, "FAIL: a wrong free was not caught\n");
-        failed = 1;
+        failed++;
     }
 
     /* 7. give back the rest: one free block again */
@@ -195,18 +228,19 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
     print(channel, buffer);
     if (info.used != 0 || info.largest_free != info.size - 8) {
         print(channel, "FAIL: the pool is not one free block again\n");
-        failed = 1;
+        failed++;
     }
 
-    print(channel, failed ? "NETPOOL: FAILED\n" : "NETPOOL: all checks passed\n");
-    return failed ? -1 : 0;
+    /* The checks: the pool is free, six blocks taken, none overwritten, freed blocks joined, the
+       others untouched, too big refused, calloc, wrong frees caught, one free block again */
+    return test_result(channel, "NETPOOL", failed, 9);
 }
 
 /*
  * cli_test_ps2 - TEST PS2: show the scan codes of a PS/2 keyboard, until ESC (or CTRL-C on the
  * A2560K's built-in keyboard)
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
+ * Output: 0 (it shows, it does not check)
  *
  * Reads the PS/2 driver's queue directly, so the codes shown are the PS/2 keyboard's only, also
  * on the A2560K where the console reads the built-in keyboard. Each code is the MCP scan code
@@ -215,7 +249,8 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
 short cli_test_ps2(short channel, int argc, const char * argv[]) {
     unsigned short scancode;
 
-    print(channel, "Press keys on a PS/2 keyboard... ESC to quit.\n");
+    test_esc_note(channel, "PS2");
+    print(channel, "Press keys on a PS/2 keyboard.\n");
 
     do {
         scancode = kbd_get_scancode();
@@ -226,18 +261,19 @@ short cli_test_ps2(short channel, int argc, const char * argv[]) {
         }
     } while (!test_quit(channel, scancode));
 
-    return 0;
+    return test_done(channel, "PS2");
 }
 
 /*
- * cli_test_joystick - TEST JOY: show the state of the joystick ports whenever it changes
+ * cli_test_joystick - TEST JOY: show the state of the joystick ports whenever it changes, until ESC
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
+ * Output: 0 (it shows, it does not check)
  *
  * The A2560U reads the ports directly; the others read the GABE joystick register in Atari mode.
  * Both stop on ESC (or CTRL-C on the A2560K's built-in keyboard).
  */
 short cli_test_joystick(short channel, int argc, const char * argv[]) {
+    test_esc_note(channel, "JOY");
 #if MODEL == MODEL_FOENIX_A2560U
     volatile uint16_t * const atari_db9 = (uint16_t *)0xb00500;
     uint16_t current,previous;
@@ -245,7 +281,7 @@ short cli_test_joystick(short channel, int argc, const char * argv[]) {
     current = previous = ~*atari_db9;
 
     // CAVEAT: this tests the hardware, not the MCP Device driver.
-    while (sys_kbd_scancode() != 0x01) {
+    while (!test_esc_pressed(channel)) {
         if ((current = ~*atari_db9) == previous)
             continue;
         else {
@@ -291,8 +327,7 @@ short cli_test_joystick(short channel, int argc, const char * argv[]) {
     volatile unsigned int * game_ctrl_port = (volatile unsigned int *)0xFEC00504;
     unsigned int joy_state = 0, old_joy_state = 0xffffffff;
 
-    sprintf(message, "Plug a joystick into either port 0 or port 1... ESC to quit.\n");
-    print(channel, message);
+    print(channel, "Plug a joystick into either port 0 or port 1.\n");
 
     /* Make sure we're in Atari joystick mode */
     *game_ctrl_port = 0;
@@ -304,15 +339,15 @@ short cli_test_joystick(short channel, int argc, const char * argv[]) {
             sprintf(message, "Joystick: %08X\n", joy_state);
             print(channel, message);
         }
-    } while (!test_quit(channel, sys_kbd_scancode()));
+    } while (!test_esc_pressed(channel));
 #endif
-    return 0;
+    return test_done(channel, "JOY");
 }
 
 /*
  * cli_test_gamepad - TEST GAMEPAD [0 | 1]: show the state of the SNES gamepads on a port, until ESC
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
+ * Output: 0 (it shows, it does not check)
  */
 short cli_test_gamepad(short channel, int argc, const char * argv[]) {
     char message[160];
@@ -327,7 +362,6 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
     unsigned int game_state_1 = 0;
     unsigned int old_game_state_0 = 0xffffffff;
     unsigned int old_game_state_1 = 0xffffffff;
-    unsigned short scancode = 0;
     unsigned short port = 0;
 
     if (argc > 1) {
@@ -337,7 +371,8 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
         }
     }
 
-    sprintf(message, "Testing SNES gamepad port %d... ESC to quit.\n", (short)port);
+    test_esc_note(channel, "GAMEPAD");
+    sprintf(message, "Showing SNES gamepad port %d.\n", (short)port);
     print(channel, message);
 
     /* Make sure we're in SNES mode */
@@ -351,7 +386,7 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
 
     *game_ctrl_port = game_ctrl;
 
-    while (scancode != 0x01) {
+    while (!test_esc_pressed(channel)) {
         /* Start transferring the data and wait for completion */
         *game_ctrl_port = game_ctrl | 0x00000080;
         do {
@@ -372,19 +407,17 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
             sprintf(message, "Gamepads: %08X %08X\n", game_state_0, game_state_1);
             print(channel, message);
         }
-
-        scancode = sys_kbd_scancode();
     }
 
     *game_ctrl_port = 0;
-    return 0;
+    return test_done(channel, "GAMEPAD");
 }
 
 /*
  * cli_test_bitmap - TEST BITMAP: show a grey ramp on the main screen's bitmap until ESC, then go
  * back to text
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0, or ERR_GENERAL when the SDRAM has no room for the picture
+ * Output: 0 (it shows, it does not check), or ERR_GENERAL when the SDRAM has no room for the picture
  *
  * 2.2.0: on the A2560K and A2560X the bitmap of channel B is the GUI mode: an 8 bpp frame buffer
  * in the SDRAM, shown from GUI_BASE, with a palette of $00RRGGBB longs (see the hardware
@@ -406,6 +439,7 @@ short cli_test_bitmap(short channel, int argc, const char * argv[]) {
     unsigned long i;
     short x, y;
 
+    test_esc_note(channel, "BITMAP");
     frame = mem_sdram_alloc((uint32_t)GUI_WIDTH * GUI_HEIGHT, 0, MEM_OWNER_TEST, "bitmap");
     if (frame == 0) {
         print(channel, "TEST BITMAP: not enough free SDRAM for the picture (1280 KB)\n");
@@ -429,19 +463,20 @@ short cli_test_bitmap(short channel, int argc, const char * argv[]) {
     *GUI_CTRL = 1;                      /* fetch on, 8 bpp, not doubled */
     sys_txt_set_mode(0, TXT_MODE_BITMAP);
 
-    while (sys_kbd_scancode() != 0x01) {
+    while (!test_esc_pressed(channel)) {
         /* until ESC */
     }
 
     sys_txt_set_mode(0, TXT_MODE_TEXT);
     *GUI_CTRL = 0;
     mem_sdram_free(frame);
-    return 0;
+    return test_done(channel, "BITMAP");
 }
 #else
 short cli_test_bitmap(short channel, int argc, const char * argv[]) {
     int i;
-    short scan_code;
+
+    test_esc_note(channel, "BITMAP");
 
     // Switch to bitmap mode
     sys_txt_set_mode(0, TXT_MODE_BITMAP);
@@ -459,76 +494,124 @@ short cli_test_bitmap(short channel, int argc, const char * argv[]) {
         VRAM_Bank0[i] = i & 0xff;
     }
 
-    do {
-        scan_code = sys_kbd_scancode();
-    } while (scan_code != 0x01);
+    while (!test_esc_pressed(channel)) {
+        /* until ESC */
+    }
 
     // Go back to text mode
     sys_txt_set_mode(0, TXT_MODE_TEXT);
 
-    return 0;
+    return test_done(channel, "BITMAP");
 }
 #endif
 
 /*
- * cli_test_uart - TEST UART [1 | 2]: loopback test of a serial port at 9600 8N1
- * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0 (also when the port could not be opened)
+ * uart_loop - the loopback check of one serial port at 9600 8N1 (TEST UART)
+ * Input:  channel = where to print
+ *         cdev = CDEV_COM1 or CDEV_COM2
+ *         failed, total = the checks, counted on (each byte sent is one)
+ * Output: 1 when ESC was pressed (stop the test), else 0
  *
- * Sends the printable characters over and over and prints what comes back, until ESC: with a
- * loopback plug the text sent shows up on the screen.
+ * Sends UART_TEST_BYTES bytes one at a time and waits up to 0.1 s for each to come back. A port
+ * that cannot be opened is one failed check; a port where the first 10 bytes do not come back
+ * (no loopback plug) is not tried further.
  */
-short cli_test_uart(short channel, int argc, const char * argv[]) {
-    char c, c_out;
-    short scan_code;
-    char buffer[160];
-    short cdev = CDEV_COM1;
-    short uart = -1;
-    short uart_index = 0;
-    unsigned long uart_address = 0;
+#define UART_TEST_BYTES 500
 
-    if (argc > 1) {
-        // Get the COM port number
-        short port = (short)cli_eval_number(argv[1]);
-        if (port <= 1) cdev = CDEV_COM1;
-        if (port >= 2) cdev = CDEV_COM2;
-    }
+static short uart_loop(short channel, short cdev, long * failed, long * total) {
+    char buffer[100];
+    short uart;
+    long sent = 0, bad = 0;
+    long until;
+    short c, c_out;
+    short esc = 0;
 
-    uart_index = cdev - CDEV_COM1;
-    uart_address = (unsigned long)uart_get_base(uart_index);
-
-    sprintf(buffer, "Serial port loopback test of COM%d at %p...\n", cdev - CDEV_COM1 + 1, (void*)uart_address);
+    sprintf(buffer, "COM%d at 9600 8N1, with a loopback plug: %d bytes...\n", cdev - CDEV_COM1 + 1, UART_TEST_BYTES);
     print(channel, buffer);
 
     uart = sys_chan_open(cdev, (const uint8_t *)"9600,8,1,NONE", 0);
-    if (uart >= 0) {
-        sprintf(buffer, "COM%d: 9600, no parity, 1 stop bit, 8 data bits\nPress ESC to finish.\n", cdev - CDEV_COM1 + 1);
+    if (uart < 0) {
+        sprintf(buffer, "  unable to open COM%d: %d\n", cdev - CDEV_COM1 + 1, uart);
         print(channel, buffer);
-
-        c_out = ' ';
-        do {
-            sys_chan_write_b(uart, c_out++);
-            if (c_out > '}') {
-                c_out = ' ';
-                sys_chan_write_b(uart, '\r');
-                sys_chan_write_b(uart, '\n');
-            }
-
-            if (sys_chan_status(uart) & CDEV_STAT_READABLE) {
-                c = sys_chan_read_b(uart);
-                if (c != 0) {
-                    sys_chan_write_b(channel, c);
-                }
-            }
-
-            scan_code = sys_kbd_scancode();
-        } while (scan_code != 0x01);
-    } else {
-        sprintf(buffer, "Unable to open the serial port: %d\n", uart);
-        print(channel, buffer);
+        (*failed)++;
+        (*total)++;
+        return 0;
     }
 
-    return 0;
+    /* Throw away anything already waiting */
+    while (sys_chan_status(uart) & CDEV_STAT_READABLE) {
+        sys_chan_read_b(uart);
+    }
+
+    c_out = ' ';
+    while (sent < UART_TEST_BYTES) {
+        if (test_esc_pressed(channel)) {
+            esc = 1;
+            break;
+        }
+
+        sys_chan_write_b(uart, (uint8_t)c_out);
+        sent++;
+
+        /* Wait for it to come back */
+        c = -1;
+        until = sys_time_jiffies() + 6;
+        while (sys_time_jiffies() < until) {
+            if (sys_chan_status(uart) & CDEV_STAT_READABLE) {
+                c = sys_chan_read_b(uart) & 0xff;
+                break;
+            }
+        }
+
+        if (c != c_out) {
+            bad++;
+            if (bad <= 5) {
+                if (c < 0) {
+                    sprintf(buffer, "  byte %ld: sent %02X, nothing came back\n", sent, c_out);
+                } else {
+                    sprintf(buffer, "  byte %ld: sent %02X, got %02X\n", sent, c_out, c);
+                }
+                print(channel, buffer);
+            }
+            if (bad == sent && sent >= 10) {
+                print(channel, "  nothing came back: is the loopback plug in?\n");
+                break;
+            }
+        }
+
+        if (++c_out > '~') {
+            c_out = ' ';
+        }
+    }
+
+    sys_chan_close(uart);
+    sprintf(buffer, "  COM%d: %ld of %ld bytes came back\n", cdev - CDEV_COM1 + 1, sent - bad, sent);
+    print(channel, buffer);
+    *failed += bad;
+    *total += sent;
+    return esc;
+}
+
+/*
+ * cli_test_uart - TEST UART [1 | 2]: loopback test of the serial ports, COM1 and COM2 (or one)
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 when every byte came back, ERR_GENERAL when one did not or a port could not be opened
+ *
+ * 2.2.0: needs a loopback plug (TX to RX) on each port tested; each byte sent is one check, of
+ * both ports together. ESC stops early. Before 2.2.0 it tested one port and only showed what came
+ * back.
+ */
+short cli_test_uart(short channel, int argc, const char * argv[]) {
+    long failed = 0, total = 0;
+
+    test_esc_note(channel, "UART");
+    if (argc > 1) {
+        short port = (short)cli_eval_number(argv[1]);
+        uart_loop(channel, (port >= 2) ? CDEV_COM2 : CDEV_COM1, &failed, &total);
+    } else if (!uart_loop(channel, CDEV_COM1, &failed, &total)) {
+        uart_loop(channel, CDEV_COM2, &failed, &total);
+    }
+    return test_result(channel, "UART", failed, total);
 }
 
 /*
@@ -544,12 +627,10 @@ short cli_test_panic(short channel, int argc, const char * argv[]) {
 /*
  * cli_test_rtc - TEST RTC: switch on the RTC periodic interrupt (250 ms) and print a line each time the jiffy count changes, until ESC
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0; the RTC interrupt stays on
+ * Output: 0 (it shows, it does not check); the RTC interrupt stays on
  */
 short cli_test_rtc(short channel, int argc, const char * argv[]) {
     char buffer[160];
-    char * spinner = "|/-\\";
-    short count = 0;
     long ticks;
 
     *RTC_RATES = 0x0e;          /* Periodic interrupt rate: 250 ms */
@@ -558,10 +639,11 @@ short cli_test_rtc(short channel, int argc, const char * argv[]) {
 
     ticks = sys_time_jiffies();
 
+    test_esc_note(channel, "RTC");
     sprintf(buffer, "Waiting for updated ticks starting from %ld\n", ticks);
     print(channel, buffer);
 
-    while (sys_kbd_scancode() != 0x01) {
+    while (!test_esc_pressed(channel)) {
         if (ticks < sys_time_jiffies()) {
             /* We got the periodic interrupt */
 
@@ -572,93 +654,132 @@ short cli_test_rtc(short channel, int argc, const char * argv[]) {
         }
     }
 
-    return 0;
+    return test_done(channel, "RTC");
 }
 
 /*
- * mem_test_run - TEST MEM: write $55, $AA and $00 to every byte and read each back
- * Input:  channel, argc, argv = the command line (argv[0] is the feature name); SYS (default):
- *         $0001_0000 up to the top of RAM; SDRAM (2.2.0; was MERA, still accepted): the SDRAM,
- *         $0200_0000 - $05FF_FFFF
- * Output: 0, or ERR_GENERAL at the first byte that read back wrong
+ * mem_test_range - write $55, $AA and $00 to every byte of a range and read each back (TEST MEM)
+ * Input:  channel = where to print
+ *         mem_start, mem_end = the range: the first byte, and the byte after the last
+ *         failed, total = the checks, counted on (each byte tested is one)
+ * Output: 1 when ESC was pressed (stop the test), else 0
+ *
+ * 2.2.0: the test goes on after a bad byte (the first 5 are shown); the address is shown and ESC
+ * read every 64 KB. Before 2.2.0 it stopped at the first bad byte.
  */
-static short mem_test_run(short channel, int argc, const char * argv[]) {
+static short mem_test_range(short channel, unsigned long mem_start, unsigned long mem_end, long * failed, long * total) {
     volatile unsigned char * memory = 0x00000000;
-    t_sys_info sys_info;
-    unsigned long mem_start = 0x00010000;
-    unsigned long mem_end = sys_mem_get_ramtop();
-    char message[160];
+    char message[80];
     unsigned long i;
+    unsigned char got;
+    short pattern;
+    short esc = 0;
+    static const unsigned char patterns[3] = { 0x55, 0xAA, 0x00 };  /* every other bit 1, then 0, then clear */
 
-#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
-    if (argc > 1) {
-        if ((strcicmp(argv[1], "SDRAM") == 0) || (strcicmp(argv[1], "MERA") == 0)) {
-            mem_start = 0x02000000;
-            mem_end = 0x06000000;
-
-            print(channel, "\x1B[H\x1B[2JTesting the SDRAM...");
-        }
-    }
-#endif
-
-    sprintf(message, "\x1B[H\x1B[2JTesting memory from %p to %p\n", (void*)mem_start, (void*)mem_end);
+    sprintf(message, "Testing memory from %p to %p\n", (void*)mem_start, (void*)(mem_end - 1));
     print(channel, message);
 
     for (i = mem_start; i < mem_end; i++) {
-        memory[i] = 0x55; /* Every other bit starting with 1 */
-        if (memory[i] != 0x55) {
-            sprintf(message, "\x1B[1;2H\x1B[KFailed to write 0x55... read %02X at %p\n\n", memory[i], (void*)i);
-            print(channel, message);
-            return ERR_GENERAL;
+        for (pattern = 0; pattern < 3; pattern++) {
+            memory[i] = patterns[pattern];
+            got = memory[i];
+            if (got != patterns[pattern]) {
+                (*failed)++;
+                if (*failed <= 5) {
+                    sprintf(message, "\r  %p: wrote %02X, read %02X\n", (void*)i, patterns[pattern], got);
+                    print(channel, message);
+                }
+                break;
+            }
         }
 
-        memory[i] = 0xAA; /* Every other bit starting with 0 */
-        if (memory[i] != 0xAA) {
-            sprintf(message, "\x1B[1;2H\x1B[KFailed to write 0xAA... read %02X at %p\n\n", memory[i], (void*)i);
+        if ((i & 0xffff) == 0) {
+            /* Every 64 KB: show where it is, and stop on ESC */
+            sprintf(message, "\r  %p", (void*)i);
             print(channel, message);
-            return ERR_GENERAL;
-        }
-
-        memory[i] = 0x00;
-        if (memory[i] != 0x00) {
-            sprintf(message, "\x1B[1;2H\x1B[KFailed to write 0x00... read %02X at %p\n\nX", memory[i], (void*)i);
-            print(channel, message);
-            return ERR_GENERAL;
-        }
-
-        if ((i % 1024) == 0) {
-            sprintf(message, "\x1B[1;2H\x1B[0KMemory tested: %p", (void*)i);
-            print(channel, message);
+            if (test_esc_pressed(channel)) {
+                i++;
+                esc = 1;
+                break;
+            }
         }
     }
 
-    print(channel, "\x1B[1;3H\x1B[0KMemory passed basic tests.\n\n");
-
-    return 0;
+    print(channel, "\r");
+    *total += (long)(i - mem_start);
+    return esc;
 }
+
+#define MEM_TEST_GAPS 16                /* TEST MEM SDRAM: the free ranges it tests, at most */
 
 /*
  * cli_mem_test - TEST MEM [SYS | SDRAM]: run the memory test
- * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0, or ERR_GENERAL
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name). SYS (default):
+ *         $0001_0000 up to the top of RAM; SDRAM (2.2.0; was MERA, still accepted): the free SDRAM
+ * Output: 0 when every byte held all three values, ERR_GENERAL when one did not
  *
- * 2.2.0: TEST MEM SDRAM writes all of the SDRAM, so it takes all of it from the allocator first; it does
- * not run while any SDRAM block is in use (MEM shows them).
+ * 2.2.0: TEST MEM SDRAM tests the SDRAM that is free: the gaps between the blocks in use (MEM shows
+ * them; the network pool and the MMU tables are always there). Each gap is first taken from the
+ * allocator, so nothing else gets it during the test, and given back afterwards. Before, the test
+ * wanted all of the SDRAM and so never ran.
  */
 short cli_mem_test(short channel, int argc, const char * argv[]) {
-    t_mem_sdram_info sdram;
-    short result;
+    long failed = 0, total = 0;
 
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
     if (argc > 1 && ((strcicmp(argv[1], "SDRAM") == 0) || (strcicmp(argv[1], "MERA") == 0))) {
+        static uint32_t gap_start[MEM_TEST_GAPS], gap_end[MEM_TEST_GAPS];
+        t_mem_sdram_info sdram;
+        t_mem_block block;
+        uint32_t here;
+        short gaps = 0, i, esc;
+        char message[100];
+
         mem_sdram_get_info(&sdram);
-        if (sdram.size == 0 || !mem_test_claim(channel, sdram.base, sdram.size, "TEST MEM")) {
+        if (sdram.size == 0) {
+            print(channel, "This machine has no SDRAM.\n");
             return ERR_GENERAL;
         }
-        result = mem_test_run(channel, argc, argv);
-        mem_sdram_free(sdram.base);
-        return result;
+
+        /* The gaps between the blocks in use (they come sorted by address) */
+        here = sdram.base;
+        for (i = 0; mem_sdram_get_block(i, &block) == 0; i++) {
+            sprintf(message, "Skipped, in use: $%08lX - $%08lX %s\n", (unsigned long)block.start,
+                    (unsigned long)(block.start + block.pages * MEM_PAGE_SIZE - 1), block.name);
+            print(channel, message);
+            if (block.start > here && gaps < MEM_TEST_GAPS) {
+                gap_start[gaps] = here;
+                gap_end[gaps++] = block.start;
+            }
+            here = block.start + block.pages * MEM_PAGE_SIZE;
+        }
+        if (sdram.base + sdram.size > here && gaps < MEM_TEST_GAPS) {
+            gap_start[gaps] = here;
+            gap_end[gaps++] = sdram.base + sdram.size;
+        }
+
+        test_esc_note(channel, "MEM");
+        for (i = 0; i < gaps; i++) {
+            if (!mem_test_claim(channel, gap_start[i], gap_end[i] - gap_start[i], "TEST MEM")) {
+                failed++;
+                total++;
+                continue;
+            }
+            esc = mem_test_range(channel, gap_start[i], gap_end[i], &failed, &total);
+            mem_sdram_free(gap_start[i]);
+            if (esc) {
+                break;
+            }
+        }
+        print(channel, "\n");
+        return test_result(channel, "MEM", failed, total);
     }
-    return mem_test_run(channel, argc, argv);
+#endif
+
+    test_esc_note(channel, "MEM");
+    mem_test_range(channel, 0x00010000UL, sys_mem_get_ramtop(), &failed, &total);
+    print(channel, "\n");
+    return test_result(channel, "MEM", failed, total);
 }
 
 #if HAS_FLOPPY
@@ -666,68 +787,51 @@ short cli_mem_test(short channel, int argc, const char * argv[]) {
 /*
  * cli_test_recalibrate - TEST RECALIBRATE: move the floppy head to track 0 and say whether that worked
  * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
+ * Output: 0 when it worked, ERR_GENERAL when not (one check)
  */
 short cli_test_recalibrate(short screen, int argc, const char * argv[]) {
-    char buffer[80];                /* 2.2.0: messages only (was unsigned char [512]) */
-    short i;
-    short result;
+    short failed;
 
     bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_ON, 0, 0);
-
-    sprintf(buffer, "Recalibrating the floppy drive\n");
-    print(screen, buffer);
-
-    if (fdc_recalibrate() == 0) {
-        sprintf(buffer, "Success\n");
-        print(screen, buffer);
-    } else {
-        sprintf(buffer, "Failed\n");
-        print(screen, buffer);
-    }
-
+    print(screen, "Recalibrating the floppy drive\n");
+    failed = (fdc_recalibrate() == 0) ? 0 : 1;
     bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_OFF, 0, 0);
-    return 0;
+    return test_result(screen, "RECALIBRATE", failed, 1);
 }
 
 /*
  * cli_test_seek - TEST SEEK <track>: move the floppy head to a track and say whether that worked
  * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
+ * Output: 0 when it worked, ERR_GENERAL when not (one check)
  */
 short cli_test_seek(short screen, int argc, const char * argv[]) {
-    char buffer[80];                /* 2.2.0: messages only (was unsigned char [512]) */
-    short i;
+    char buffer[80];
     unsigned char cylinder;
-    short result;
+    short failed;
 
-    bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_ON, 0, 0);
-
+    if (argc < 2) {
+        print(screen, "USAGE: TEST SEEK <track>\n");
+        return ERR_GENERAL;
+    }
     cylinder = (unsigned char)cli_eval_number(argv[1]);
 
+    bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_ON, 0, 0);
     sprintf(buffer, "Seeking to %d\n", (short)cylinder);
     print(screen, buffer);
-
-    if (fdc_seek(cylinder) == 0) {
-        sprintf(buffer, "Success\n");
-        print(screen, buffer);
-    } else {
-        sprintf(buffer, "Failed\n");
-        print(screen, buffer);
-    }
-
+    failed = (fdc_seek(cylinder) == 0) ? 0 : 1;
     bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_OFF, 0, 0);
-    return 0;
+    return test_result(screen, "SEEK", failed, 1);
 }
 
 /*
  * cli_test_fdc - TEST FDC DSKCHG | [<lba> [WRITE <data>]]: test the floppy drive
  * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0, or the error
+ * Output: 0 when it passed (DSKCHG: always), ERR_GENERAL when not
  *
  * DSKCHG prints the disk-change register before and after a recalibrate and a seek. Otherwise
  * the sector (default 0) is read and dumped; with WRITE it is first filled with <data> (default
- * $AA) and written.
+ * $AA) and written. 2.2.0: the checks are starting the drive, the write, the read, and (with
+ * WRITE) that the sector read back holds <data>.
  */
 short cli_test_fdc(short screen, int argc, const char * argv[]) {
     unsigned char buffer[512];
@@ -739,6 +843,7 @@ short cli_test_fdc(short screen, int argc, const char * argv[]) {
     short is_write = 0;
     short is_change_test = 0;
     unsigned char data = 0xAA;
+    long failed = 0, total = 0;
 
     if (argc > 1) {
         if ((strcmp(argv[1], "DSKCHG") == 0) || (strcmp(argv[1], "dskchg") == 0)) {
@@ -773,14 +878,17 @@ short cli_test_fdc(short screen, int argc, const char * argv[]) {
 
         sprintf(message, "FDC_DIR: %02X\n", *FDC_DIR);
         print(screen, message);
+        bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_OFF, 0, 0);
+        return test_done(screen, "FDC");
 
     } else {
+        total++;
         result = bdev_init(BDEV_FDC);
         if (result != 0) {
             sprintf((char *)buffer, "Could not initialize FDC: %s\n", sys_err_message(result));
             print(screen, (char *)buffer);
             bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_OFF, 0, 0);
-            return result;
+            return test_result(screen, "FDC", 1, total);
         }
 
         for (i = 0; i < 512; i++) {
@@ -788,43 +896,54 @@ short cli_test_fdc(short screen, int argc, const char * argv[]) {
         }
 
         if (is_write) {
+            total++;
             n = bdev_write(BDEV_FDC, lba, buffer, 512);
             if (n < 0) {
-                dump_buffer(screen, buffer, 512, 1);
                 sprintf(message, "Unable to write sector %lu: %s\n", lba, err_message(n));
                 print(screen, message);
-                bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_OFF, 0, 0);
-                return n;
+                failed++;
             }
         }
 
         for (i = 0; i < 512; i++) {
-            buffer[i] = 0xAA;
+            buffer[i] = (data == 0x55) ? 0xAA : 0x55;   /* not <data>, so a read that did nothing shows */
         }
 
+        total++;
         n = bdev_read(BDEV_FDC, lba, buffer, 512);
         if (n < 0) {
-            dump_buffer(screen, buffer, 512, 1);
             sprintf(message, "Unable to read sector %lu: %s\n", lba, err_message(n));
             print(screen, message);
-            bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_OFF, 0, 0);
-            return n;
+            failed++;
+        } else {
+            dump_buffer(screen, buffer, 512, 1);
+            print(screen, "\n\n");
+            if (is_write) {
+                total++;
+                for (i = 0; i < 512; i++) {
+                    if (buffer[i] != data) {
+                        sprintf(message, "The sector read back differs at byte %d\n", i);
+                        print(screen, message);
+                        failed++;
+                        break;
+                    }
+                }
+            }
         }
-
-        dump_buffer(screen, buffer, 512, 1);
-
-        print(screen, "\n\n");
     }
 
     bdev_ioctrl(BDEV_FDC, FDC_CTRL_MOTOR_OFF, 0, 0);
-    return 0;       // 2.1.0: success did not return anything
+    return test_result(screen, "FDC", failed, total);
 }
 #endif
 
 /*
  * cli_test_ide - TEST IDE: read sector 0 (the MBR) of the IDE drive and dump it
  * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0, or the error
+ * Output: 0 when it passed, ERR_GENERAL when not
+ *
+ * 2.2.0: two checks: the sector can be read, and it ends with the $55 $AA signature that a
+ * partition table or a FAT boot sector has.
  */
 short cli_test_ide(short screen, int argc, const char * argv[]) {
     unsigned char buffer[512];
@@ -832,12 +951,16 @@ short cli_test_ide(short screen, int argc, const char * argv[]) {
 
     if (n <= 0) {
         err_print(screen, "Unable to read MBR", n);
-        return n;
+        return test_result(screen, "IDE", 2, 2);
     }
 
     dump_buffer(screen, buffer, 512, 1);
     print(screen, "\n\n");
-    return 0;
+    if (buffer[510] != 0x55 || buffer[511] != 0xAA) {
+        print(screen, "Sector 0 does not end with $55 $AA\n");
+        return test_result(screen, "IDE", 1, 2);
+    }
+    return test_result(screen, "IDE", 0, 2);
 }
 
 /* 2.0.16 (2026-11-05): LAN9221 tests ported from the A2560Me MCP (same GAVIN byte order: BYTE_TEST long = $21436587) */
@@ -1144,13 +1267,17 @@ short cli_test_lanbus(short channel, int argc, const char * argv[]) {
     print(channel, message);
     for (b = 31; b >= 0; b--) { sprintf(message, " %lu", bits_wr[b]); print(channel, message); }
     print(channel, "\n");
-    return (rd_err + wr_err + rb_err) ? -1 : 0;
+    /* 2.2.0: each read and each write/read pair is one check */
+    return test_result(channel, "LANBUS", rd_err + wr_err + rb_err, 2 * n);
 }
 
 /*
  * cli_test_lan - TEST LAN [frames] [16 | 32] [maxlen]: the LAN9221 FIFO test (see above)
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0 when every frame came back right, else -1
+ * Output: 0 when every frame came back right, else ERR_GENERAL
+ *
+ * 2.2.0: each access width run (32-bit, 16-bit) is one check; a LAN9221 that does not answer
+ * fails the one check there is.
  */
 short cli_test_lan(short channel, int argc, const char * argv[]) {
     char message[160];
@@ -1158,7 +1285,7 @@ short cli_test_lan(short channel, int argc, const char * argv[]) {
     short frames = 200, width = 0, w;
     unsigned long bt, t;
     unsigned short b0, b1;
-    long errs, bad, total = 0;
+    long errs, bad, failed = 0, checks = 0;
 
     if (argc > 1) frames = (short)cli_eval_number(argv[1]);
     if (argc > 2) width = (short)cli_eval_number(argv[2]);
@@ -1171,9 +1298,9 @@ short cli_test_lan(short channel, int argc, const char * argv[]) {
     b0 = LAN_W(LAN_BYTE_TEST); b1 = LAN_W(LAN_BYTE_TEST + 2); bt = LAN_L(LAN_BYTE_TEST);
     sprintf(message, "BYTE_TEST: words %04X %04X (expect 2143 6587), longword %08lX (expect 21436587)\n", b0, b1, bt);
     print(channel, message);
-    if (bt != 0x21436587UL) { sprintf(message, "LAN9221 not answering correctly - stopped\n"); print(channel, message); return -1; }
+    if (bt != 0x21436587UL) { sprintf(message, "LAN9221 not answering correctly - stopped\n"); print(channel, message); return test_result(channel, "LAN", 1, 1); }
     for (t = 0; t < 100000 && !(lan_rd(LAN_PMT_CTRL) & 1); t++) ;
-    if (!(lan_rd(LAN_PMT_CTRL) & 1)) { sprintf(message, "LAN9221 not READY - stopped\n"); print(channel, message); return -1; }
+    if (!(lan_rd(LAN_PMT_CTRL) & 1)) { sprintf(message, "LAN9221 not READY - stopped\n"); print(channel, message); return test_result(channel, "LAN", 1, 1); }
 
     /* MCP 134: a network cable with a link partner upsets the PHY loopback (frames cut at 136 bytes, loss of carrier):
        warn when the PHY has a link (basic status bit 2, read twice: the bit latches low) */
@@ -1185,12 +1312,12 @@ short cli_test_lan(short channel, int argc, const char * argv[]) {
        cable; MAC: full duplex + promiscuous, TX + RX on. (MAC-internal loopback still runs on the PHY's MII clocks,
        which change speed while the PHY auto-negotiates: frames were cut after 136 bytes.) */
     if (lan_mac_wr(1, 0) || lan_phy_wr(0, 0x6100)) {
-        sprintf(message, "MAC / PHY access failed - stopped\n"); print(channel, message); return -1;
+        sprintf(message, "MAC / PHY access failed - stopped\n"); print(channel, message); return test_result(channel, "LAN", 1, 1);
     }
     for (t = 0; t < sys_scale_loops(300000); t++) ;                         /* let the PHY settle (a few ms) */
     lan_wr(0x58, 0xFFFFFFFFUL);                                               /* clear INT_STS */
     if (lan_mac_wr(1, (1UL << 20) | (1UL << 18) | (1UL << 3) | (1UL << 2))) {
-        sprintf(message, "MAC CSR busy - stopped\n"); print(channel, message); return -1;
+        sprintf(message, "MAC CSR busy - stopped\n"); print(channel, message); return test_result(channel, "LAN", 1, 1);
     }
     lan_wr(0x74, lan_rd(0x74) | 0x00100000UL);                                /* 2.0.20: HW_CFG.SF, store and forward */
     lan_wr(LAN_TX_CFG, 0x0000C000UL);                                         /* TX status + data dump */
@@ -1216,12 +1343,13 @@ short cli_test_lan(short channel, int argc, const char * argv[]) {
                 (errs == 0 && bad == 0) ? "PASS" : "FAIL");
         lan_wr(0x58, 0xFFFFFFFFUL);
         print(channel, message);
-        total += (errs < 0 ? 1 : errs) + bad;
+        checks++;
+        if (errs != 0 || bad != 0) failed++;
     }
     lan_mac_wr(1, 0);                                                        /* MAC off again */
     lan_phy_wr(0, 0x3300);                                                   /* PHY: auto-negotiation on, restart */
     lan_wr(LAN_TX_CFG, 0);
-    return total ? -1 : 0;
+    return test_result(channel, "LAN", failed, checks);
 }
 
 /*
@@ -1325,13 +1453,16 @@ static void lan_arp(unsigned char * f, short op, const unsigned char * tha, cons
 /*
  * cli_test_lannet - TEST LANNET [seconds] [ip] [peer]: the LAN9221 on a real network (see above)
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0 when the peer answered and no frame went wrong, else -1
+ * Output: 0 when the peer answered and no frame went wrong, else ERR_GENERAL
+ *
+ * 2.2.0: five checks: the link came up, the peer answered, no bad frame came in, the TX FIFO was
+ * never full, and no frame went out with an error status. ESC stops the run early.
  */
 short cli_test_lannet(short channel, int argc, const char * argv[]) {
     char message[160];
     unsigned char my_ip[4], peer[4];
     unsigned short bmsr = 0, pscsr = 0;
-    long secs = 30, t0, now, last_arp = -1000;
+    long secs = 30, t0, now, last_arp = -1000, last_key = 0;
     long n_good = 0, n_bad = 0, n_bc = 0, n_mc = 0, n_uc = 0, n_arp_req = 0, n_ping = 0, n_tx_err = 0;
     unsigned long maxlen = 0, t, sts, len, v;
     short i, words, have_peer = 0, fdx, speed;
@@ -1343,9 +1474,9 @@ short cli_test_lannet(short channel, int argc, const char * argv[]) {
     peer[3] = 1;
     if (argc > 3 && lan_parse_ip(argv[3], peer)) { print(channel, "LANNET: bad peer IP address\n"); return -1; }
 
-    if (LAN_L(LAN_BYTE_TEST) != 0x21436587UL) { print(channel, "LANNET: LAN9221 not answering (BYTE_TEST)\n"); return -1; }
+    if (LAN_L(LAN_BYTE_TEST) != 0x21436587UL) { print(channel, "LANNET: LAN9221 not answering (BYTE_TEST)\n"); return test_result(channel, "LANNET", 1, 1); }
     for (t = 0; t < 100000 && !(lan_rd(LAN_PMT_CTRL) & 1); t++) ;
-    if (!(lan_rd(LAN_PMT_CTRL) & 1)) { print(channel, "LANNET: LAN9221 not READY\n"); return -1; }
+    if (!(lan_rd(LAN_PMT_CTRL) & 1)) { print(channel, "LANNET: LAN9221 not READY\n"); return test_result(channel, "LANNET", 1, 1); }
 
     /* PHY: auto-negotiation on (TEST LAN leaves it so too); wait up to 6 s for the link */
     lan_mac_wr(1, 0);
@@ -1353,14 +1484,14 @@ short cli_test_lannet(short channel, int argc, const char * argv[]) {
     if (!(bmsr & 0x1000)) lan_phy_wr(0, 0x3300);
     t0 = rtc_get_jiffies();
     do {
-        if (lan_phy_rd(1, &bmsr) || lan_phy_rd(1, &bmsr)) { print(channel, "LANNET: PHY access failed\n"); return -1; }
+        if (lan_phy_rd(1, &bmsr) || lan_phy_rd(1, &bmsr)) { print(channel, "LANNET: PHY access failed\n"); return test_result(channel, "LANNET", 1, 1); }
         if ((bmsr & 0x0024) == 0x0024) break;                                 /* link up + auto-negotiation done */
     } while (rtc_get_jiffies() - t0 < 360);
     if (!(bmsr & 0x0004)) {
         int b = bmsr;
         sprintf(message, "LANNET: no link (PHY status %04X) - is the cable plugged in?\n", b);
         print(channel, message);
-        return -1;
+        return test_result(channel, "LANNET", 1, 5);
     }
     lan_phy_rd(31, &pscsr);
     speed = ((pscsr >> 2) & 1) ? 10 : (((pscsr >> 3) & 1) ? 100 : 0);
@@ -1391,8 +1522,16 @@ short cli_test_lannet(short channel, int argc, const char * argv[]) {
     (void)lan_rd(LAN_RX_DROP);                                                /* clears on read */
 
     lan_tx_bad = 0; lan_tx_last_bad = 0;
+    test_esc_note(channel, "LANNET");
     t0 = rtc_get_jiffies();
     while ((now = rtc_get_jiffies()) - t0 < secs * 60) {
+        if (now != last_key) {
+            /* Once a jiffy, not on every frame: is ESC pressed? */
+            last_key = now;
+            if (test_esc_pressed(channel)) {
+                break;
+            }
+        }
         if (!have_peer && now - last_arp >= 60) {
             lan_arp(lan_tx_buf, 1, lan_my_mac, my_ip, peer);
             if (lan_send(lan_tx_buf, 60)) n_tx_err++;
@@ -1475,7 +1614,7 @@ short cli_test_lannet(short channel, int argc, const char * argv[]) {
     }
     lan_mac_wr(1, 0);
     lan_wr(LAN_TX_CFG, 0);
-    return (n_bad || !have_peer || n_tx_err || lan_tx_bad) ? -1 : 0;
+    return test_result(channel, "LANNET", (n_bad ? 1 : 0) + (have_peer ? 0 : 1) + (n_tx_err ? 1 : 0) + (lan_tx_bad ? 1 : 0), 5);
 }
 
 /*
@@ -1510,7 +1649,10 @@ static long filecmp_read(short screen, const char * path, unsigned char * dst, l
 /*
  * filecmp_run - read file a to $0300_0000 and file b to $0380_0000, then compare them byte by byte
  * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0 (also when the files differ), or ERR_GENERAL without a file
+ * Output: 0 when it passed, ERR_GENERAL when not
+ *
+ * 2.2.0: the checks are reading a; with b also reading b, the same size, and the same bytes.
+ * Before 2.2.0 it returned 0 also when the files differed.
  */
 static short filecmp_run(short screen, int argc, const char * argv[]) {
     char message[100];
@@ -1519,25 +1661,25 @@ static short filecmp_run(short screen, int argc, const char * argv[]) {
     long na, nb, i, ja, jb;
     if (argc < 2) { print(screen, "USAGE: TEST FILECMP <path a> [<path b>]\n"); return ERR_GENERAL; }
     na = filecmp_read(screen, argv[1], a, &ja);
-    if (na < 0 || argc < 3) return 0;
+    if (na < 0) return test_result(screen, "FILECMP", 1, (argc < 3) ? 1 : 4);
+    if (argc < 3) return test_result(screen, "FILECMP", 0, 1);
     nb = filecmp_read(screen, argv[2], b, &jb);
-    if (nb < 0) return 0;
+    if (nb < 0) return test_result(screen, "FILECMP", 1, 4);
     if (na != nb) { sprintf(message, "FILECMP: sizes differ (%ld / %ld)\n", na, nb); print(screen, message); }
     for (i = 0; i < na && i < nb; i++) {
         if (a[i] != b[i]) {
             sprintf(message, "FILECMP: first difference at %ld: %02X / %02X\n", i, a[i], b[i]);
             print(screen, message);
-            return 0;
+            return test_result(screen, "FILECMP", (na != nb) ? 2 : 1, 4);
         }
     }
-    if (na == nb) print(screen, "FILECMP: SAME\n");
-    return 0;
+    return test_result(screen, "FILECMP", (na != nb) ? 1 : 0, 4);
 }
 
 /*
  * cli_test_filecmp - TEST FILECMP <a> [<b>]: read files (time, KB/s) and compare them (2.0.14)
  * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0, or ERR_GENERAL (also when the SDRAM area is in use)
+ * Output: 0 when it passed, ERR_GENERAL when not (also when the SDRAM area is in use)
  *
  * Shows the speed of the file systems on /sd and /hd. 2.2.0: takes its 16 MB of SDRAM
  * ($0300_0000 - $03FF_FFFF) from the allocator first.
@@ -1559,16 +1701,15 @@ short cli_test_filecmp(short screen, int argc, const char * argv[]) {
 /*
  * cli_test_lpt - TEST LPT: set the parallel port's lines with the function keys, until ESC
  * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
+ * Output: 0 (you check the lines, it does not)
  */
 short cli_test_lpt(short screen, int argc, const char * argv[]) {
     char message[160];
     unsigned char scancode;
 
-    sprintf(message, "Test parallel port:\nF1: DATA='B'  F2: DATA='A'  F3: STRB=1  F4: STRB=0\n");
-    print(screen, message);
-    sprintf(message, "F5: INIT=1  F6: INIT=0  F7: SEL=1  F8: SEL=0\nESC: Quit\n");
-    print(screen, message);
+    test_esc_note(screen, "LPT");
+    print(screen, "F1: DATA='B'  F2: DATA='A'  F3: STRB=1  F4: STRB=0\n");
+    print(screen, "F5: INIT=1  F6: INIT=0  F7: SEL=1  F8: SEL=0\n");
 
     unsigned char ctrl = 0;
     *LPT_CTRL_PORT = ctrl;
@@ -1629,7 +1770,7 @@ short cli_test_lpt(short screen, int argc, const char * argv[]) {
                 break;
 
             case 0x01:      /* ESC */
-                return 0;
+                return test_done(screen, "LPT");
 
             case 0x02:      /* 1 */
                 *LPT_DATA_PORT = '\r';
@@ -1639,30 +1780,33 @@ short cli_test_lpt(short screen, int argc, const char * argv[]) {
                 break;
         }
     }
-
-    return 0;
 }
 
 /*
  * cmd_test_print - TEST PRINT: send test lines to the printer, until ESC or an error
  * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
+ * Output: 0 when every line went out, ERR_GENERAL when the printer could not be opened or a line
+ *         failed (2.2.0: each line is one check)
  */
 short cmd_test_print(short screen, int argc, const char * argv[]) {
     const char * test_pattern = "0123456789ABCDEFGHIJKLMNOPQRTSUVWZXYZ\r\n";
 
     char message[160];
-    unsigned short scancode = 0;
+    long failed = 0, total = 0;
+    short lpt;
 
+    test_esc_note(screen, "PRINT");
     print(screen, "Initializing printer...\n");
 
-    short lpt = sys_chan_open(CDEV_LPT, 0, 0);
+    lpt = sys_chan_open(CDEV_LPT, 0, 0);
     if (lpt > 0) {
-        print(screen, "Sending test patterns to printer (ESC to quit)...\n");
+        print(screen, "Sending test patterns to printer...\n");
 
-        while (scancode != 0x01) {
+        while (!test_esc_pressed(screen)) {
             short result = sys_chan_write(lpt, (const unsigned char *)test_pattern, strlen(test_pattern));
+            total++;
             if (result != 0) {
+                failed++;
                 sprintf(message, "Unable to print: %s\n", err_message(result));
                 print(screen, message);
 
@@ -1670,10 +1814,10 @@ short cmd_test_print(short screen, int argc, const char * argv[]) {
                 print(screen, message);
                 break;
             }
-            scancode = sys_kbd_scancode();
         }
 
         sys_chan_close(lpt);
+        return test_result(screen, "PRINT", failed, total);
     } else if (lpt == 0) {
         print(screen, "Unable to print: got a bad channel number.\n");
 
@@ -1681,14 +1825,14 @@ short cmd_test_print(short screen, int argc, const char * argv[]) {
         sprintf(message, "Could not open channel to printer: %s\n", err_message(lpt));
         print(screen, message);
     }
-    return 0;
+    return test_result(screen, "PRINT", 1, 1);
 }
 #endif
 
 /*
  * cmd_test_ansi - TEST ANSI: show the ANSI escape codes at work (cursor moves, colours, insert, delete, erase, regions)
  * Input:  screen, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
+ * Output: 0 (it shows, you judge)
  */
 short cmd_test_ansi(short screen, int argc, const char * argv[]) {
     t_rect old_region, region;
@@ -1777,11 +1921,9 @@ short cmd_test_ansi(short screen, int argc, const char * argv[]) {
     print(screen, "\x1b[4;1H\x1b[2J");
 
     txt_set_region(screen, &old_region);
-    print(screen, "\x1b[35;1H\x1b[0;44;37mDone!");
+    print(screen, "\x1b[35;1H\x1b[0m");
     txt_set_color(screen, old_foreground, old_background);
-    print(screen, "\n");
-
-    return 0;
+    return test_done(screen, "ANSI");
 }
 
 /*
@@ -1927,9 +2069,7 @@ short cli_test_sdram(short screen, int argc, const char * argv[]) {
     sdram_check(screen, info.free == start.free && info.blocks == start.blocks && info.largest_free == start.largest_free,
                 message, &passed, &total);
 
-    sprintf(message, "TEST SDRAM: %d of %d checks passed\n", passed, total);
-    print(screen, message);
-    return (passed == total) ? 0 : ERR_GENERAL;
+    return test_result(screen, "SDRAM", total - passed, total);
 }
 
 /* 2.2.0: the TEST features in alphabetical order, one help style ("NAME args: what it checks").
@@ -1940,7 +2080,7 @@ short cli_test_sdram(short screen, int argc, const char * argv[]) {
 
 const t_cli_test_feature cli_test_features[] = {
     {"ANSI", "ANSI: show the ANSI escape codes (colours, cursor moves)", cmd_test_ansi},
-    {"BITMAP", "BITMAP: a grey ramp on the bitmap screen (ESC stops)", cli_test_bitmap},
+    {"BITMAP", "BITMAP: a grey ramp on the bitmap screen", cli_test_bitmap},
     {"BLIT", "BLIT [mode] [secs]: GUI blitter (0 checked blits, 4 diagnosis, 1-22 speed)", cli_test_blit},
     {"DAC", "DAC [0|2|3] [secs]: DAC player (0 the 19 checks, 2 tone, 3 scales + chord)", cli_test_dac},
 #if HAS_FLOPPY
@@ -1957,11 +2097,11 @@ const t_cli_test_feature cli_test_features[] = {
     {"LANBUS", "LANBUS [count]: LAN9221 bus (BYTE_TEST reads, FIFO_INT read-back)", cli_test_lanbus},
     {"LANNET", "LANNET [secs] [ip] [peer]: LAN9221 on the network (link, ARP, ping)", cli_test_lannet},
 #if HAS_PARALLEL_PORT
-    {"LPT", "LPT: set the parallel port's lines with the F keys (ESC stops)", cli_test_lpt},
+    {"LPT", "LPT: set the parallel port's lines with the F keys", cli_test_lpt},
 #endif
-    {"MEM", "MEM [SYS|SDRAM]: write and read back the system RAM or the SDRAM", cli_mem_test},
+    {"MEM", "MEM [SYS|SDRAM]: write and read back the system RAM or the free SDRAM", cli_mem_test},
 #if HAS_SUPERIO
-    {"MIDILOOP", "MIDILOOP: MIDI out to MIDI in (a cable between them)", midi_loop_test},
+    {"MIDILOOP", "MIDILOOP: check that bytes come back (cable MIDI out to in)", midi_loop_test},
     {"MIDIRX", "MIDIRX: show what comes in on MIDI in", midi_rx_test},
     {"MIDITX", "MIDITX: send a note to a MIDI keyboard", midi_tx_test},
 #endif
@@ -1980,12 +2120,12 @@ const t_cli_test_feature cli_test_features[] = {
 #if HAS_FLOPPY
     {"RECALIBRATE", "RECALIBRATE: move the floppy head to track 0", cli_test_recalibrate},
 #endif
-    {"RTC", "RTC: the real-time clock's 250 ms interrupt (ESC stops)", cli_test_rtc},
+    {"RTC", "RTC: the real-time clock's 250 ms interrupt", cli_test_rtc},
 #if HAS_FLOPPY
     {"SEEK", "SEEK <track>: move the floppy head to a track", cli_test_seek},
 #endif
     {"SID", "SID [EXT|INT]: play on the SID sound chips", sid_test},
-    {"UART", "UART [1|2]: send text, show what comes back (loopback plug)", cli_test_uart},
+    {"UART", "UART [1|2]: COM1 and COM2 (or one): bytes come back (loopback plugs)", cli_test_uart},
     {"VGE", "VGE: the VGE board checks (V1 - V5)", cli_test_vge},
 
     /* Developer tests (TEST_FIRST_DEVELOPER on) */
@@ -2005,7 +2145,9 @@ void test_help(short screen) {
     int count;
 
     cli_pager_start(screen);            /* 2.2.0: the list is longer than a screen on some modes */
-    cli_pager_print("USAGE: TEST <feature> [arguments]\nHardware tests:\n");
+    cli_pager_print("USAGE: TEST <feature> [arguments]\n"
+                    "A test that checks ends with PASS or FAIL; ESC stops one that runs on.\n"
+                    "Hardware tests:\n");
 
     count = sizeof(cli_test_features) / sizeof(t_cli_test_feature);
     for (i = 0; i < count - 1; i++) {
