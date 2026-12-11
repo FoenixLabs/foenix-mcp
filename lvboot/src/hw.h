@@ -1,5 +1,5 @@
 /*
- * hw.h - Gen1 LVGL boot loader: the registers it uses, per machine (make MACHINE=K25 | K40 | K60 | X40 | X60).
+ * hw.h - Gen1 LVGL boot loader: the registers it uses, per series (make MACHINE=A2560K | A2560X).
  * Port of the A2560Me loader (FoenixMCP_Gen2/lvboot), 2026-11-06. Everything is polled; interrupts stay masked.
  * Sources: the Gen1 K25 Hardware Reference (rev 0.4) and the Gen1 work area notes (multiboot.md, gui_mode.md).
  *
@@ -14,43 +14,38 @@
 #define REG16(a)        (*(volatile uint16_t *)(a))
 #define REG8(a)         (*(volatile uint8_t *)(a))
 
-#if defined(MACHINE_K25)
-# define MACHINE_NAME   "A2560K (K25)"
-# define BUS_KHZ        25000UL             /* default bus clock (the timer calibration replaces it) */
+/* One loader per series (1.5): MACHINE_A2560K covers the K25, K40 and K60, MACHINE_A2560X the X40, X60 and GenX. The
+ * board within the series is read from the FPGA at start-up (GAVIN_CPU, GAVIN_SPEED below); board.c has the details. */
+#if defined(MACHINE_A2560K)
+# define SERIES_NAME    "A2560K"
 # define MACHINE_HAS_MO_KEYBOARD 1          /* the built-in keyboard ("Mo") at $FEC0_0040 */
-#elif defined(MACHINE_K60)
-# define MACHINE_NAME   "A2560K (K60)"         /* MC68LC060 66.67 MHz, bus 33.33 MHz (GAVIN: CPU 11, speed 6) */
-# define BUS_KHZ        33333UL
-# define MACHINE_HAS_MO_KEYBOARD 1
-# define BOOT_MIN_BUILD 0x1205UL            /* first K60 build with BOOT_SEL */
-#elif defined(MACHINE_K40)
-# define MACHINE_NAME   "A2560K (K40)"         /* MC68040V 33.33 MHz (GAVIN: CPU 6, speed 3) */
-# define BOOT_MIN_BUILD 0x1301UL            /* first K40 build with BOOT_SEL */
-# define BUS_KHZ        33333UL
-# define MACHINE_HAS_MO_KEYBOARD 1
-#elif defined(MACHINE_X40) || defined(MACHINE_X60)
-/* The name ends in the board, as on the K: the Gen1 debug tools read "A2560X (X60)" from the image to check that
- * the loader fits the board (lvboot 1.3 had it; 1.4 and 1.5 said only "A2560X", and the check failed) */
-# if defined(MACHINE_X60)
-#  define MACHINE_NAME  "A2560X (X60)"         /* MC68LC060 */
-# else
-#  define MACHINE_NAME  "A2560X (X40)"         /* MC68040V; also the GenX */
-# endif
-# define BUS_KHZ        33333UL
+#elif defined(MACHINE_A2560X)
+# define SERIES_NAME    "A2560X"
 # define MACHINE_HAS_MO_KEYBOARD 0          /* PS/2 keyboard through the SuperIO */
+#else
+# error "build with MACHINE_A2560K or MACHINE_A2560X (make MACHINE=A2560K | A2560X)"
 #endif
+
+/* The board, the bus clock and the first FPGA build with BOOT_SEL, from the FPGA's ID register (board.c) */
+const char * hw_machine_name(void);         /* "A2560K (K25)", "A2560K (K40)", "A2560K (K60)", "A2560X (X40)", ... */
+uint32_t hw_bus_khz(void);                  /* default bus clock, until the timer calibration replaces it */
+uint32_t hw_boot_min_build(void);           /* first FPGA build of this board with BOOT_SEL */
+int hw_is_68060(void);                      /* 1 on a 68LC060 (K60, X60) */
+#define MACHINE_NAME    hw_machine_name()
+#define BUS_KHZ         hw_bus_khz()
+#define BOOT_MIN_BUILD  hw_boot_min_build()
 
 /* GAVIN */
 #define GAVIN_CTRL      REG32(0xFEC00000)   /* bit 8 = LPC_RSTn (SuperIO out of reset; 1 after reset on Gen1) */
 #define GAVIN_ID        REG32(0xFEC0000C)   /* [31:16] FPGA build number in hex digits ($1112 = build 1112) */
 #define FPGA_BUILD      ((GAVIN_ID >> 16) & 0xFFFFUL)
+#define GAVIN_CPU       ((GAVIN_ID >> 12) & 0xFUL)  /* 6 = MC68040V, 11 = MC68LC060 (as the MCP reads it) */
+#define GAVIN_SPEED     ((GAVIN_ID >> 4) & 0xFUL)   /* 2 = 25 MHz bus (K25), 3 = 33 MHz (K40), 6 = K60 */
+#define GAVIN_CPU_060   11UL
 #define BOOT_SEL        REG32(0xFEC00030)   /* write $B0 << 24 | layout << 4 | block: reboot into that block (1110+) */
 #define BOOT_INFO       REG32(0xFEC00034)   /* [7] chosen by BOOT_SEL, [6] fell back to block 0 */
 #define BOOT_BASE       REG32(0xFEC00038)   /* CPU address of the block this boot came from */
 #define BOOT_KEY        0xB0000000UL
-#ifndef BOOT_MIN_BUILD
-#define BOOT_MIN_BUILD  0x1110UL            /* first K25 build with BOOT_SEL */
-#endif
 
 /* timers: 0-2 count the bus clock, 3 counts channel A frames (60 Hz), 4 channel B frames */
 #define TIMER_TCR0      REG32(0xFEC00200)
@@ -73,7 +68,7 @@
 #define SDX_SLOW        0x02
 #define SDX_BUSY        0x80
 /* 1.5: SD card-detect pin (1 = slot empty), in the DIP switch register as the MCP reads it (dev/sdc.c SD0_STAT) */
-#if defined(MACHINE_X40) || defined(MACHINE_X60)
+#if defined(MACHINE_A2560X)
 # define SD_CD_REG      REG16(0xFEC0051A)
 # define SD_CD_EMPTY    0x0100
 #else

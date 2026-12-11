@@ -1,4 +1,20 @@
-# Gen1 LVGL boot loader (K25 first)
+# Gen1 LVGL boot loader (A2560K and A2560X)
+
+**Building (1.5):** one loader per series. `make MACHINE=A2560K` gives `lvboot_a2560k.bin` for the K25, K40 and K60;
+`make MACHINE=A2560X` gives `lvboot_a2560x.bin` for the X40, X60 and GenX (on macOS / Linux:
+`VBCC=../vbcc PATH=~/opt/vbcc/bin:$PATH make MACHINE=A2560K`). The loader reads the board from the FPGA's ID
+register at start-up (CPU number and bus speed: src/board.c): its name, the bus clock to start with, the first
+FPGA build with BOOT_SEL, and on a 68LC060 the superscalar switch (PCR). The code is for the 68040 and also runs on
+the 68LC060: it uses no instruction the 060 leaves out. The old names still work (`MACHINE=K25` builds the A2560K
+loader, `MACHINE=X60` the A2560X loader).
+
+**Writing it (1.5):** `tools/a2560_gen1_dbg_lvboot_1_5.py` is the Gen1 debug tool (1.1; Python 3 with pyserial). It
+writes the boot flash through the debug port, for example
+`python3 tools/a2560_gen1_dbg_lvboot_1_5.py --port <port> --flash lvboot_a2560k.bin --block 0` (make a `--backup`
+first; `--help` lists everything). It knows both series loaders, takes the board's series from the loader now in
+block 0 (or from `--board K25 | K40 | K60 | X40 | X60`) and refuses a loader of the other series. The earlier tool,
+`a2560_gen1_dbg.py` (1.0), looks for one A2560K board's name and refuses lvboot 1.5. Tested on a K25, not yet on an
+A2560X.
 
 **1.5 (2026-11-25):** a fast start after a warm reset. Nothing on the board resets the SD card (not the reset button,
 not REBOOT, not a debug-port release), and the reset button resets the IDE drive just before lvboot runs (after a
@@ -9,8 +25,8 @@ once (card-detect pin); the SD card is mounted again only after a read error, no
 gets up to 10 s to finish its reset (was 3 s), and a drive left in the middle of a command gets an ATA software reset.
 Also in 1.5: a keyboard in the PS/2 socket of an A2560K (wired to the 8042's second port) is seen as a keyboard, not
 as a mouse (it answers $AB to the ID command), and its untranslated set 2 codes are turned into set 1.
-The X builds call themselves "A2560X (X40)" / "A2560X (X60)" again, as 1.3 did (1.4 said only "A2560X"): the Gen1
-debug tools read that name to check that a loader fits the board.
+One loader per series instead of one per board (K25, K40, K60, X40, X60): see "Building" above. It shows the board
+it runs on, "A2560K (K40)" or "A2560X (X60)", read from the FPGA.
 
 **1.4 (2026-11-21):** an entry shows the name its flash block gives itself, so lvboot never needs to know how a
 program is called. Any program in a flash block (the MCP, EmuTOS, ...) can carry a block info record in its 680x0

@@ -3,6 +3,7 @@
  *
  * Time: timer 0 counts the bus clock (25 MHz on the K25). board_init() measures it against the channel A frame
  * counter (timer 3, 60 Hz) so the millisecond tick is right whatever the bus clock is; without frames it keeps BUS_KHZ.
+ * Board: one loader serves a whole series (1.5); hw_machine_name() and friends read the board from the FPGA.
  * Console: SuperIO COM1 (16550 at I/O $3F8, 115200 8N1 = divisor 1; COM50 on the host PC). On a cold boot nothing has
  * configured the SuperIO yet: board_init() switches on its logical device 4 (COM1) itself, as the MCP's superio_init().
  * Output is for debugging; input gives the same keys as the keyboard (handy for remote tests).
@@ -12,9 +13,54 @@
 #include "hw.h"
 #include "board.h"
 
-static uint32_t ticks_per_ms = BUS_KHZ;     /* replaced by the measured value */
+static uint32_t ticks_per_ms;               /* BUS_KHZ, then the measured value (board_init) */
 static uint32_t last_ticks, frac_ticks, now_ms;
 static int com_ok;
+
+/*
+ * hw_is_68060 - is the CPU a 68LC060?
+ * Input: none (reads the CPU number in the FPGA's ID register)
+ * Output: 1 on a K60 or X60, 0 on a 68040V machine
+ */
+int hw_is_68060(void) {
+    return GAVIN_CPU == GAVIN_CPU_060;
+}
+
+/*
+ * hw_machine_name - the name of this board, as the menu and the debug console show it
+ * Input: none (the series is built in; the board comes from the FPGA: CPU number and bus speed)
+ * Output: "A2560K (K25)", "A2560K (K40)", "A2560K (K60)", "A2560X (X40)" or "A2560X (X60)"
+ */
+const char * hw_machine_name(void) {
+#if defined(MACHINE_A2560K)
+    if (hw_is_68060()) return "A2560K (K60)";
+    return (GAVIN_SPEED == 2) ? "A2560K (K25)" : "A2560K (K40)";
+#else
+    return hw_is_68060() ? "A2560X (X60)" : "A2560X (X40)";     /* the GenX shows as an X40, as in the MCP */
+#endif
+}
+
+/*
+ * hw_bus_khz - the bus clock to start with, until board_init has measured it
+ * Input: none (the bus speed number in the FPGA's ID register)
+ * Output: 25000 on the K25 (speed 2), 33333 on the other boards
+ */
+uint32_t hw_bus_khz(void) {
+    return (GAVIN_SPEED == 2) ? 25000UL : 33333UL;
+}
+
+/*
+ * hw_boot_min_build - the first FPGA build of this board that has BOOT_SEL
+ * Input: none (the board, as hw_machine_name finds it)
+ * Output: $1205 on the K60, $1301 on the K40, $1110 on the K25 and the A2560X
+ */
+uint32_t hw_boot_min_build(void) {
+#if defined(MACHINE_A2560K)
+    if (hw_is_68060()) return 0x1205UL;
+    if (GAVIN_SPEED != 2) return 0x1301UL;
+#endif
+    return 0x1110UL;
+}
 
 static void sio_write(uint8_t index, uint8_t value) { SIO_INDEX = index; SIO_DATA = value; }
 
@@ -38,7 +84,7 @@ static void com1_init(void) {
 }
 
 void board_init(void) {
-    uint32_t f, t0, t1, guard;
+    uint32_t f, t0, t1, guard, limit;
 
     TIMER_TCR0 = TCR_ENABLE | TCR_CLEAR | TCR_COUNT_UP;     /* timer 0: free-running up-counter on the bus clock */
     TIMER_TCR0 = TCR_ENABLE | TCR_COUNT_UP;
@@ -46,14 +92,16 @@ void board_init(void) {
     TIMER_TCR1 = TCR_ENABLE | TCR_COUNT_UP;
 
     com1_init();
+    ticks_per_ms = BUS_KHZ;
+    limit = ticks_per_ms * 500UL;          /* about 0.5 s */
 
     /* measure: bus clock ticks over 6 frames (100 ms); give up after about 0.5 s and keep BUS_KHZ */
     guard = TIMER_VALUE0;
     f = TIMER_VALUE3;
-    while (TIMER_VALUE3 == f && TIMER_VALUE0 - guard < BUS_KHZ * 500UL) ;
+    while (TIMER_VALUE3 == f && TIMER_VALUE0 - guard < limit) ;
     t0 = TIMER_VALUE0;
     f = TIMER_VALUE3;
-    while (TIMER_VALUE3 - f < 6 && TIMER_VALUE0 - guard < BUS_KHZ * 500UL) ;
+    while (TIMER_VALUE3 - f < 6 && TIMER_VALUE0 - guard < limit) ;
     t1 = TIMER_VALUE0;
     if (TIMER_VALUE3 - f >= 6 && t1 - t0 > 1000000UL)
         ticks_per_ms = (t1 - t0) / 100;
