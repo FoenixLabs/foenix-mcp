@@ -52,7 +52,6 @@ struct s_kbd_a2560k {
 
 struct s_kbd_a2560k g_kbd_a2560k_control;
 static short kbd_a2560k_leds = 0;
-static unsigned char g_kbd_a2560k_break_sc = 0x2E;   // Scancode for the BREAK key (must be pressed with CTRL)
 
 /*
  * Mapping of "codepoints" 0x80 - 0x98 (function keys, etc)
@@ -344,10 +343,8 @@ void kbd_a2560k_enqueue_scan(unsigned char scan_code) {
     if ((scan_code != 0) && (scan_code != 0x80)) {
         unsigned char is_break = scan_code & 0x80;
 
-        // If CTRL-C pressed, treat it as a break
-        if ((scan_code == g_kbd_a2560k_break_sc) & ((g_kbd_a2560k_control.modifiers & KBD_MOD_CTRL) != 0)) {
-            g_kbd_a2560k_control.status |= KBD_STAT_BREAK;
-        }
+        /* 2.2.0: Ctrl+C is no longer BREAK: it is Copy (clipboard.h). BREAK is Foenix+ESC; the
+           MCP's own stop key is ESC. */
 
         switch (scan_code & 0x7f) {
             case 0x01:
@@ -596,9 +593,6 @@ short kbd_a2560k_layout(const char * tables) {
         g_kbd_a2560k_control.keys_unmodified[i] = tables[i];
         g_kbd_a2560k_control.keys_shift[i] = tables[i + 128];
         g_kbd_a2560k_control.keys_control[i] = tables[i + 256];
-        if (g_kbd_a2560k_control.keys_control[i] == 0x03) {
-            g_kbd_a2560k_break_sc = i;
-        }
         g_kbd_a2560k_control.keys_control_shift[i] = tables[i + 384];
         g_kbd_a2560k_control.keys_caps[i] = tables[i + 512];
         g_kbd_a2560k_control.keys_caps_shift[i] = tables[i + 640];

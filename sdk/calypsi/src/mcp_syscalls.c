@@ -331,6 +331,18 @@ short sys_mem_info(p_mem_info info) {
     return (short) syscall(KFN_MEM_INFO, &params);
 }
 
+/* 2.2.0: put text on the clipboard (KFN_CLIP_SET) */
+short sys_clip_set(const char * text, long length) {
+    t_syscall_params params = {.arg1 = (int32_t) text, .arg2 = (int32_t) length};
+    return (short) syscall(KFN_CLIP_SET, &params);
+}
+
+/* 2.2.0: get the text on the clipboard (KFN_CLIP_GET) */
+long sys_clip_get(char * buffer, long size) {
+    t_syscall_params params = {.arg1 = (int32_t) buffer, .arg2 = (int32_t) size};
+    return (long) syscall(KFN_CLIP_GET, &params);
+}
+
 /* Set a system variable (KFN_VAR_SET) */
 short sys_var_set(const char * name, const char * value) {
     t_syscall_params params = {.arg1 = (int32_t) name, .arg2 = (int32_t) value};

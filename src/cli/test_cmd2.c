@@ -66,7 +66,7 @@ typedef struct s_cli_test_feature {
  * test_quit - should a test that loops until a key stop now?
  * Input:  channel = the console channel the test prints to
  *         scancode = the last scan code read (0 if none)
- * Output: non-zero for ESC (pressed, on either keyboard) or BREAK (CTRL-C on the A2560K's
+ * Output: non-zero for ESC (pressed, on either keyboard) or BREAK (Foenix+ESC on the A2560K's
  *         built-in keyboard, which the console reports; the other keyboards have no BREAK)
  */
 static short test_quit(short channel, unsigned short scancode) {
@@ -370,7 +370,7 @@ static void ps2t_checks(short channel, long * failed, long * total) {
 #endif
 
 /*
- * cli_test_ps2 - TEST PS2: check the PS/2 keyboard, then show its scan codes until ESC (or CTRL-C
+ * cli_test_ps2 - TEST PS2: check the PS/2 keyboard, then show its scan codes until ESC (or Foenix+ESC
  * on the A2560K's built-in keyboard)
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
  * Output: 0 when the checks passed, ERR_GENERAL when not (the A2560U only shows the codes: 0)
@@ -413,7 +413,7 @@ short cli_test_ps2(short channel, int argc, const char * argv[]) {
  * Output: 0 (it shows, it does not check)
  *
  * The A2560U reads the ports directly; the others read the GABE joystick register in Atari mode.
- * Both stop on ESC (or CTRL-C on the A2560K's built-in keyboard).
+ * Both stop on ESC (or Foenix+ESC on the A2560K's built-in keyboard).
  */
 short cli_test_joystick(short channel, int argc, const char * argv[]) {
     test_esc_note(channel, "JOY");

@@ -100,6 +100,8 @@
 #define KFN_MEM_ALLOC           0x46    /* 2.2.0: Get a block of SDRAM */
 #define KFN_MEM_FREE            0x47    /* 2.2.0: Give a block of SDRAM back */
 #define KFN_MEM_INFO            0x48    /* 2.2.0: How much SDRAM there is and how much is free */
+#define KFN_CLIP_SET            0x49    /* 2.2.0: Put text on the clipboard */
+#define KFN_CLIP_GET            0x4A    /* 2.2.0: Get the text on the clipboard */
 
 /* Misc calls */
 
@@ -595,6 +597,25 @@ extern short sys_mem_free(unsigned long address);
  * Output: 0, or ERR_BAD_ARGUMENT
  */
 extern short sys_mem_info(p_mem_info info);
+
+/*
+ * sys_clip_set - put text on the clipboard, which the command line and VI share (Ctrl+C, Ctrl+X,
+ * Ctrl+V) (2.2.0)
+ * Input:  text = the text (any bytes; it need not end in a 0)
+ *         length = how many bytes, 0 - 32768 (0 empties the clipboard)
+ * Output: 0; ERR_BAD_ARGUMENT for a length out of range; ERR_OUT_OF_MEMORY when the MCP has no
+ *         room (the clipboard is then empty)
+ */
+extern short sys_clip_set(const char * text, long length);
+
+/*
+ * sys_clip_get - get the text on the clipboard (2.2.0)
+ * Input:  buffer = where the text goes, followed by a 0 (may be 0 when size is 0)
+ *         size = the buffer's size: at most size - 1 bytes of text are copied
+ * Output: the length of the whole text on the clipboard, also when it did not all fit, so
+ *         sys_clip_get(0, 0) asks for the length; ERR_BAD_ARGUMENT for a size below 0
+ */
+extern long sys_clip_get(char * buffer, long size);
 
 /***
  *** Miscellaneous

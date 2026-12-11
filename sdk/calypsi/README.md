@@ -126,6 +126,31 @@ sys_mem_free((unsigned long)buffer);
 - Don't use fixed SDRAM addresses: ask the MCP. A future machine may have its
   SDRAM elsewhere, or none.
 
+## The clipboard (MCP 2.2.0)
+
+The MCP's command line and VI share a clipboard: the user selects text with
+Shift and the arrow keys, copies with Ctrl+C, cuts with Ctrl+X and pastes with
+Ctrl+V. A program can use the same clipboard:
+
+```c
+#include <mcp/syscalls.h>
+
+char text[256];
+long length;
+
+sys_clip_set("Hello", 5);                 /* copy: the MCP keeps its own copy */
+length = sys_clip_get(text, sizeof(text));  /* paste: the text, followed by a 0 */
+if (length >= (long)sizeof(text)) {
+    /* only the first 255 bytes are in text; sys_clip_get(0, 0) gives the length */
+}
+```
+
+- The clipboard holds up to 32 KB of any bytes; use `\n` for line ends.
+- It keeps its text after the program ends, until the next copy or the next
+  start.
+- Ctrl+C is Copy, not BREAK: stop a program with ESC, as the MCP's own
+  commands do.
+
 ## Building the libraries
 
 On the computer with Calypsi:
@@ -144,6 +169,9 @@ make                              # every library in lib/, and test/sdktest.pgz
 - text in the top bar
 - `sys_proc_elevate` (2.2.0: the program goes on in supervisor mode; refused in 2.1.x)
 - a file written and read with `fopen`
+- `sys_fsys_mkdir`: a folder made, checked and deleted
+- the clipboard (`sys_clip_set`, `sys_clip_get`); the test's text stays on
+  it, so Ctrl+V on the command line shows it
 - SDRAM blocks (`sys_mem_info`, `sys_mem_alloc`, `sys_mem_free`); it leaves
   one block for the MCP to free at the end, so `TEST SDRAM` afterwards shows
   0 blocks in use

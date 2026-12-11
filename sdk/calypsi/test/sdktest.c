@@ -13,6 +13,8 @@
  *   the MCP frees it when the program ends (TEST SDRAM then shows 0 blocks in use)
  * - 2.2.0: sys_fsys_mkdir makes a folder (before 2.2.0 it always gave "general error"); the folder
  *   is checked with sys_fsys_stat and removed again with sys_fsys_delete
+ * - 2.2.0: sys_clip_set and sys_clip_get. The clipboard keeps the test's text afterwards: Ctrl+V
+ *   on the command line shows it
  */
 
 #include <stdio.h>
@@ -181,6 +183,22 @@ int main(int argc, char * argv[]) {
         show_result("sys_fsys_delete", sys_fsys_delete("sdktest.dir"));
     }
     printf("\n");
+
+    /* 2.2.0: the clipboard, which the command line and VI share */
+    {
+        static const char text[] = "copied by sdktest";
+        char back[40];
+        long length;
+
+        show_result("sys_clip_set", sys_clip_set(text, (long)strlen(text)));
+        length = sys_clip_get(back, sizeof(back));
+        printf("sys_clip_get           %ld \"%s\" %s\n", length, back,
+               ((length == (long)strlen(text)) && (strcmp(back, text) == 0)) ? "ok" : "WRONG");
+        length = sys_clip_get(back, 7);
+        printf("  in 7 bytes: %ld \"%s\" %s\n", length, back,
+               ((length == (long)strlen(text)) && (strcmp(back, "copied") == 0)) ? "ok" : "WRONG");
+        printf("  (Ctrl+V on the command line pastes it)\n\n");
+    }
 
     /* 2.2.0: SDRAM blocks */
     test_sdram();

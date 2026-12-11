@@ -41,7 +41,7 @@ extern void test_esc_note(short channel, const char * name);
 
 /*
  * test_esc_pressed - 2.2.0: should a test that runs until ESC stop now? Reads one scan code, if
- * there is one; CTRL-C on the A2560K's built-in keyboard counts too.
+ * there is one; Foenix+ESC (BREAK) on the A2560K's built-in keyboard counts too.
  * Input:  channel = the console channel the test prints to
  * Output: 1 to stop, 0 to go on
  */

@@ -27,6 +27,7 @@
 #include "dev/txt_screen.h"
 #include "sys_general.h"
 #include "variables.h"
+#include "clipboard.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
 #include "dev/kbd_a2560k.h"
@@ -240,6 +241,12 @@ ASMCALL unsigned long syscall_dispatch(int32_t function, int32_t param0, int32_t
 
                 case KFN_MEM_INFO:
                     return mem_sys_info((p_mem_info)param0);
+
+                case KFN_CLIP_SET:      /* 2.2.0: the clipboard */
+                    return clip_set((const char *)param0, (long)param1);
+
+                case KFN_CLIP_GET:
+                    return clip_get((char *)param0, (long)param1);
 
                 case KFN_VAR_SET:
                     return var_set((const char *)param0, (const char *)param1);
