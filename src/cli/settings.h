@@ -79,6 +79,14 @@ extern const char * cli_fkey_command(short number, short shifted);
 extern short cli_cmd_set(short screen, int argc, const char * argv[]);
 
 /*
+ * cli_cursor_apply - give a screen the cursor SET CURSOR chose (2.2.0; the CLI calls it after
+ * every command, as a program may have changed the cursor)
+ * Input:  screen = the text screen
+ * Output: none
+ */
+extern void cli_cursor_apply(short screen);
+
+/*
  * cli_cmd_get - the GET command: GET <name>, GET HELP, GET FX (all function keys), GET NET, GET PATH
  * Input:  screen, argc, argv as for every command
  * Output: 0, or a negative error

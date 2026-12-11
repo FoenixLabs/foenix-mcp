@@ -11,6 +11,7 @@
 #include "utilities.h"
 #include "A2560U/VICKYIII_a2560u.h"
 #include "dev/txt_screen.h"
+#include "dev/txt_cells.h"
 #include "dev/txt_a2560u.h"
 
 extern const unsigned char MSX_CP437_8x8_bin[];
@@ -49,6 +50,7 @@ const t_extent a2560u_fonts[] = {               /* The list of supported font re
 };
 t_rect a2560u_region;                     /* The current region */
 t_point a2560u_cursor;                    /* The current cursor position */
+static t_soft_cursor a2560u_softcur;            /* 2.2.0: the steady cursor (SET CURSOR ... 0), see txt_cells.h */
 t_extent a2560u_resolution;               /* The current display resolution */
 t_extent a2560u_font_size;                /* The current font size */
 t_extent a2560u_max_size;                 /* The size of the screen in characters (without border removed) */
@@ -166,6 +168,7 @@ static short txt_a2560u_set_resolution(short width, short height) {
             height = 480;
         }
     }
+    txt_softcur_hide(&a2560u_softcur);     /* 2.2.0: the screen changes under it */
 
     DEBUG2("Setting resolution %dx%d", width, height);
 
@@ -253,14 +256,43 @@ static short txt_a2560u_set_font(short width, short height, const unsigned char 
     }
 }
 
-/* txt_a2560u_set_cursor - txt_set_cursor */
+/*
+ * a2560u_cursor_cell - the text memory cell under the cursor
+ * Input:  none
+ * Output: its address
+ */
+static volatile unsigned char * a2560u_cursor_cell(void) {
+    return (volatile unsigned char *)ScreenText_A + (a2560u_region.origin.y + a2560u_cursor.y) * a2560u_max_size.width +
+           a2560u_region.origin.x + a2560u_cursor.x;
+}
+
+/*
+ * txt_a2560u_set_cursor - txt_set_cursor. 2.2.0: rate TXT_CURSOR_STEADY switches the hardware cursor
+ * off and lets the driver draw a steady one (see txt_cells.h).
+ */
 static void txt_a2560u_set_cursor(short enable, short rate, char c) {
-    *CursorControlReg = ((a2560u_color & 0xff) << 24) | ((c & 0xff) << 16) | ((rate & 0x03) << 1) | (enable & 0x01);
+    txt_softcur_hide(&a2560u_softcur);
+    a2560u_softcur.c = (unsigned char)c;
+    a2560u_softcur.visible = enable ? 1 : 0;
+    a2560u_softcur.steady = (rate == TXT_CURSOR_STEADY) ? 1 : 0;
+    if (a2560u_softcur.steady) {
+        *CursorControlReg = ((a2560u_color & 0xff) << 24) | ((c & 0xff) << 16);           /* hardware cursor off */
+        txt_softcur_show(&a2560u_softcur, a2560u_cursor_cell());
+    } else {
+        *CursorControlReg = ((a2560u_color & 0xff) << 24) | ((c & 0xff) << 16) | ((rate & 0x03) << 1) | (enable & 0x01);
+    }
 }
 
 /* txt_a2560u_set_cursor_visible - txt_set_cursor_visible */
 static void txt_a2560u_set_cursor_visible(short enable) {
-    if (enable) {
+    a2560u_softcur.visible = enable ? 1 : 0;
+    if (a2560u_softcur.steady) {
+        if (enable) {
+            txt_softcur_show(&a2560u_softcur, a2560u_cursor_cell());
+        } else {
+            txt_softcur_hide(&a2560u_softcur);
+        }
+    } else if (enable) {
         *CursorControlReg |= 0x01;
     } else {
         *CursorControlReg &= ~0x01;
@@ -281,6 +313,7 @@ static short txt_a2560u_get_region(p_rect region) {
 
 /* txt_a2560u_set_region - txt_set_region */
 static short txt_a2560u_set_region(const p_rect region) {
+    txt_softcur_hide(&a2560u_softcur);     /* 2.2.0: shown again at the next set_xy */
     DEBUG7("SET REGION %p x:%d, y:%d, w:%d, h:%d (visible:%d,%d)", region, region->origin.x, region->origin.y, region->size.width, region->size.height, a2560u_visible_size.width, a2560u_visible_size.height);
 
     if ((region->size.width == 0) || (region->size.height == 0)) {
@@ -336,8 +369,18 @@ static char read_swapped_byte(const uint8_t *addr) {
     }
 }
 
-/* txt_a2560u_scroll - txt_scroll */
+static void txt_a2560u_scroll_cells(short horizontal, short vertical);
+
+/* txt_a2560u_scroll - txt_scroll (2.2.0: hides the steady cursor while the cells move) */
 static void txt_a2560u_scroll(short horizontal, short vertical) {
+    txt_softcur_hide(&a2560u_softcur);
+    txt_a2560u_scroll_cells(horizontal, vertical);
+    txt_softcur_show(&a2560u_softcur, a2560u_cursor_cell());
+}
+
+/* txt_a2560u_scroll_cells - move the cells of the region (the scroll itself; set_xy calls it with the
+   steady cursor already hidden) */
+static void txt_a2560u_scroll_cells(short horizontal, short vertical) {
     short x, x0, x1, x2, x3, dx;
     short y, y0, y1, y2, y3, dy;
 
@@ -431,6 +474,7 @@ static void txt_a2560u_scroll(short horizontal, short vertical) {
 static void txt_a2560u_fill(char c) {
     int x;
     int y;
+    txt_softcur_hide(&a2560u_softcur);
 
     for (y = 0; y < a2560u_region.size.height; y++) {
         int offset_row = (a2560u_region.origin.y + y) * a2560u_max_size.width;
@@ -440,10 +484,13 @@ static void txt_a2560u_fill(char c) {
             ColorText_A[offset] = a2560u_color;
         }
     }
+    txt_softcur_show(&a2560u_softcur, a2560u_cursor_cell());
 }
 
 /* txt_a2560u_set_xy - txt_set_xy */
 static void txt_a2560u_set_xy(short x, short y) {
+    txt_softcur_hide(&a2560u_softcur);
+
     /* Make sure X is within range for the current region... "print" a newline if not */
     if (x < 0) {
         x = 0;
@@ -456,7 +503,7 @@ static void txt_a2560u_set_xy(short x, short y) {
     if (y < 0) {
         y = 0;
     } else if (y >= a2560u_region.size.height) {
-        txt_a2560u_scroll(0, y - a2560u_region.size.height + 1);
+        txt_a2560u_scroll_cells(0, y - a2560u_region.size.height + 1);
         y = a2560u_region.size.height - 1;
     }
 
@@ -465,6 +512,7 @@ static void txt_a2560u_set_xy(short x, short y) {
 
     /* Set register */
     *CursorPositionReg = (((a2560u_region.origin.y + y) & 0xffff) << 16) | ((a2560u_region.origin.x + x) & 0xffff);
+    txt_softcur_show(&a2560u_softcur, a2560u_cursor_cell());
 }
 
 /* txt_a2560u_get_xy - txt_get_xy */
@@ -478,6 +526,7 @@ static void txt_a2560u_put(char c) {
     short x;
     short y;
     unsigned int offset;
+    txt_softcur_hide(&a2560u_softcur);
 
     x = a2560u_region.origin.x + a2560u_cursor.x;
     y = a2560u_region.origin.y + a2560u_cursor.y;
@@ -542,7 +591,7 @@ DEBUG("txt_a2560u_init");
     txt_a2560u_set_font(8, 8, MSX_CP437_8x8_bin);             /* Use 8x8 font */
 
     /* Set the cursor */
-    txt_a2560u_set_cursor(1, 0, 0xB1);
+    txt_a2560u_set_cursor(1, TXT_CURSOR_STEADY, 0xB1);     /* 2.2.0: steady (SET CURSOR) */
 
     /* Set the border */
     txt_a2560u_set_border(16, 16);                            /* Set up the border */

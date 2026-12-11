@@ -27,6 +27,7 @@
 #include "mmu.h"
 #include "cache.h"
 #include "vicky_general.h"
+#include "features.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
 #include "dev/kbd_a2560k.h"
@@ -443,6 +444,107 @@ static short cli_mmu_get(short channel, char * value, short size) {
     return 0;
 }
 
+/*
+ * SET CURSOR [SOLID|PATTERN|_] [0-5] (2.2.0): the shape of the text cursor and how fast it
+ * blinks. Either word may be left out: SET CURSOR 2 changes only the speed, SET CURSOR _ only the
+ * shape. The speed is how often the cursor changes (on to off, or off to on) a second. The text
+ * hardware offers four blink speeds: it changes every 60, 30, 15 or 12 frames, so 1, 2, 4 or 5
+ * times a second (3 is taken as 4); 0 is a steady cursor, which the MCP draws itself (see
+ * txt_cells.h). The default: PATTERN, 0 (until 2.1.x: PATTERN, blinking once a second).
+ */
+#define CURSOR_SOLID    0xDB            /* the full block of the MCP's font (CP437) */
+#define CURSOR_PATTERN  0xB1            /* the medium shade, the MCP's cursor so far */
+
+static unsigned char cli_cursor_char = CURSOR_PATTERN;
+static short cli_cursor_speed = 0;
+static const short cli_cursor_rates[6] = { TXT_CURSOR_STEADY, 0, 1, 2, 2, 3 };    /* speed -> txt_set_cursor's rate */
+
+/*
+ * cli_cursor_apply - give a screen the cursor SET CURSOR chose (at start, and after every
+ * command: a program may have changed the cursor)
+ * Input:  screen = the text screen
+ * Output: none
+ */
+void cli_cursor_apply(short screen) {
+    txt_set_cursor(screen, 1, cli_cursor_rates[cli_cursor_speed], (char)cli_cursor_char);
+}
+
+/*
+ * cli_cursor_word - read one word of SET CURSOR
+ * Input:  word = SOLID, PATTERN, _ or a speed 0 - 5
+ *         c, speed = where the shape or the speed goes (the other is left alone)
+ * Output: 0, or ERR_BAD_ARGUMENT when the word is none of these
+ */
+static short cli_cursor_word(const char * word, unsigned char * c, short * speed) {
+    if (strcicmp(word, "SOLID") == 0) {
+        *c = CURSOR_SOLID;
+    } else if (strcicmp(word, "PATTERN") == 0) {
+        *c = CURSOR_PATTERN;
+    } else if (strcmp(word, "_") == 0) {
+        *c = '_';
+    } else if (word[0] >= '0' && word[0] <= '5' && word[1] == 0) {
+        *speed = word[0] - '0';
+    } else {
+        return ERR_BAD_ARGUMENT;
+    }
+    return 0;
+}
+
+/*
+ * cli_cursor_cmd_set - SET CURSOR with one or two words (cli_cmd_set)
+ * Input:  channel = the console, for messages; argc, argv = the SET command line
+ * Output: 0, or ERR_BAD_ARGUMENT
+ */
+static short cli_cursor_cmd_set(short channel, int argc, const char * argv[]) {
+    unsigned char c = cli_cursor_char;
+    short speed = cli_cursor_speed;
+    short i;
+
+    for (i = 2; i < argc; i++) {
+        if (cli_cursor_word(argv[i], &c, &speed)) {
+            break;
+        }
+    }
+    if (argc < 3 || i < argc) {
+        print(channel, "USAGE: SET CURSOR [SOLID|PATTERN|_] [0-5]   (0 = steady, 1-5 = changes a second)\n");
+        return ERR_BAD_ARGUMENT;
+    }
+    cli_cursor_char = c;
+    cli_cursor_speed = speed;
+    for (i = 0; i < (HAS_DUAL_SCREEN ? 2 : 1); i++) {
+        cli_cursor_apply(i);
+    }
+    return 0;
+}
+
+/*
+ * cli_cursor_set - SET CURSOR <word> through the settings table (cli_set_value); cli_cmd_set
+ * sends every SET CURSOR line to cli_cursor_cmd_set itself
+ * Input:  channel = the console; value = one word
+ * Output: 0, or ERR_BAD_ARGUMENT
+ */
+static short cli_cursor_set(short channel, const char * value) {
+    const char * argv[3];
+    argv[0] = "SET";
+    argv[1] = "CURSOR";
+    argv[2] = value;
+    return cli_cursor_cmd_set(channel, 3, argv);
+}
+
+/*
+ * cli_cursor_get - GET CURSOR: the shape and the speed, for example "PATTERN 0"
+ * Input:  channel = not used; value, size = where to put the text
+ * Output: 0
+ */
+static short cli_cursor_get(short channel, char * value, short size) {
+    char text[20];
+    (void)channel;
+    sprintf(text, "%s %d", (cli_cursor_char == CURSOR_SOLID) ? "SOLID" : ((cli_cursor_char == '_') ? "_" : "PATTERN"),
+            cli_cursor_speed);
+    strncpy(value, text, size);
+    return 0;
+}
+
 short cli_cmd_set(short channel, int argc, const char * argv[]) {
     char message[160];
     short result;
@@ -454,6 +556,10 @@ short cli_cmd_set(short channel, int argc, const char * argv[]) {
     } else if ((argc >= 2) && (strcicmp(argv[1], "NET") == 0)) {
         /* 2.1.0: SET NET <name> <value> has two words after SET NET */
         return net_cmd_set(channel, argc, argv);
+
+    } else if ((argc >= 2) && (strcicmp(argv[1], "CURSOR") == 0)) {
+        /* 2.2.0: SET CURSOR takes one or two words */
+        return cli_cursor_cmd_set(channel, argc, argv);
 
     } else if ((argc >= 3) && (strcicmp(argv[1], "PATH") == 0)) {
         /* 2.2.0: SET PATH ADD <folder> has two words after SET PATH */
@@ -1182,6 +1288,7 @@ void cli_set_init() {
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     cli_set_register("BG", "BG <name>|RGBrrrgggbbb -- background colour (see SET HELP)", cli_bg_set, cli_bg_get);
 #endif
+    cli_set_register("CURSOR", "CURSOR [SOLID|PATTERN|_] [0-5] -- the text cursor: shape, and changes a second (0 = steady, the default)", cli_cursor_set, cli_cursor_get);
     cli_set_register("DATE", "DATE yyyy-mm-dd -- set the date in the realtime clock", cli_date_set, cli_date_get);
 
     if (info.screens == 1) {
