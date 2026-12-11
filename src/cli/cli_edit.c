@@ -20,7 +20,6 @@
 #include "cli/cli.h"
 #include "net/net.h"
 #include "cli/settings.h"
-#include "path.h"
 #include "cli/cli_edit.h"
 #include "syscalls.h"
 
@@ -408,34 +407,6 @@ static void cli_complete_take(t_cli_completion * comp, const char * name, short 
 }
 
 /*
- * cli_complete_seen - 2.2.0: is this file name also in the current folder, or in a path folder
- * before this one? Then TAB already offers it (or the search would find that one first).
- *
- * Input:  name = a file name from path folder number before; before = that folder's index
- * Output: 1 if it is already there, 0 if not
- */
-static short cli_complete_seen(const char * name, short before) {
-    char path[MAX_PATH_LEN];
-    t_file_info info;
-    short p;
-
-    if (sys_fsys_stat(name, &info) == 0) {
-        return 1;
-    }
-    for (p = 0; p < before; p++) {
-        if (strlen(path_folder(p)) + strlen(name) + 2 < MAX_PATH_LEN) {
-            strcpy(path, path_folder(p));
-            strcat(path, "/");
-            strcat(path, name);
-            if (sys_fsys_stat(path, &info) == 0) {
-                return 1;
-            }
-        }
-    }
-    return 0;
-}
-
-/*
  * cli_complete_scan - go through every candidate for a completion: the files and folders in the
  * folder, and for the first word on the line also the built-in commands
  * Input:  comp = the completion to fill (or 0 when printing)
@@ -481,30 +452,9 @@ static void cli_complete_scan(t_cli_completion * comp, const char * folder,
         sys_fsys_closedir(dir);
     }
 
-    /* 2.2.0: for the first word, the programs in the folders of the search path too (by name, each
-     * name once: a name that is also in the current folder or an earlier path folder is left out) */
-    if (commands_too) {
-        short p;
-        for (p = 0; p < path_count(); p++) {
-            char root[MAX_PATH_LEN];
-            /* A drive's root as "/sd/" (see fsys.c, fsys_find_runnable) */
-            strcpy(root, path_folder(p));
-            if (root[0] == '/' && strchr(root + 1, '/') == 0) {
-                strcat(root, "/");
-            }
-            dir = sys_fsys_opendir(root);
-            if (dir < 0) {
-                continue;                       /* a drive that is not there: skipped */
-            }
-            while ((sys_fsys_readdir(dir, &info) == 0) && (info.name[0] != 0)) {
-                if ((info.attributes & (FSYS_AM_HID | FSYS_AM_DIR)) == 0 && fsys_is_executable(info.name) &&
-                    !cli_complete_seen(info.name, p)) {
-                    cli_complete_take(comp, info.name, 0, prefix, prefix_len, list_channel, &column, width);
-                }
-            }
-            sys_fsys_closedir(dir);
-        }
-    }
+    /* 2.2.0: the folders of the search path are not searched: reading every path folder on each
+     * TAB was slow and offered names the user did not expect. A program in a path folder still
+     * runs when its name is typed in full. */
 
     if (list_channel >= 0) {
         print(list_channel, "\n");
