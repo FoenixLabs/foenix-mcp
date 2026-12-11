@@ -79,8 +79,9 @@ name is free. Without an option both are on. `SYSINFO` shows the option, and
 
 ## Building
 
-Since version 2.2.0 the MCP is built with the [Calypsi](https://www.calypsi.cc/)
-compiler, version 5.19 or newer (see "Building with Calypsi" below). VBCC
+Since 2.1.0 [Calypsi](https://www.calypsi.cc/) is the preferred compiler for
+the MCP; since 2.2.0 it is built with Calypsi 5.19, and the build needs 5.19
+or newer (see "Building with Calypsi" below). VBCC
 still builds it as well, with `COMPILER=vbcc` (see "Building on a Mac"). The
 released image is the one for the A2560K K25 / K40 in flash block 1; the other
 images follow when they are released again.
