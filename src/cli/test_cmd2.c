@@ -37,6 +37,7 @@
 #include "gabe_reg.h"
 #include "vicky_general.h"
 #include "netpool.h"
+#include "net/net.h"
 #include "memory.h"
 #include "cache.h"
 #include "cli/mem_cmds.h"
@@ -1511,6 +1512,26 @@ static long lan_run(short channel, short w32, short frames, long *bad_bytes) {
 }
 
 /*
+ * lan_net_is_on - refuse a LAN test while the network is on (2.2.0)
+ * Input:  channel = where to print; name = the test's name
+ * Output: 1 when the network is on (the test must not run), 0 when it is off
+ *
+ * While the network is on, FELINC reads the LAN9221's receive FIFO whenever the MCP waits for
+ * a key, and the tests check for ESC between frames: FELINC then takes the test's frames, or
+ * reads between the two halves of a 16-bit access. TEST LAN failed its 16-bit run that way.
+ */
+static short lan_net_is_on(short channel, const char * name) {
+    char message[100];
+
+    if (net_state() == NET_STATE_OFF) {
+        return 0;
+    }
+    sprintf(message, "TEST %s: the network is on; switch it off first with NET OFF\n", name);
+    print(channel, message);
+    return 1;
+}
+
+/*
  * cli_test_lanbus - TEST LANBUS [count]: LAN9221 local-bus data integrity, read errors apart from write errors
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
  * Output: 0, or -1 when an access went wrong
@@ -1527,6 +1548,9 @@ short cli_test_lanbus(short channel, int argc, const char * argv[]) {
     unsigned long bits_rd[32], bits_wr[32], v, w, r1, r2, x;
     short b;
 
+    if (lan_net_is_on(channel, "LANBUS")) {
+        return ERR_GENERAL;
+    }
     if (argc > 1) n = cli_eval_number(argv[1]);
     for (b = 0; b < 32; b++) { bits_rd[b] = 0; bits_wr[b] = 0; }
 
@@ -1583,6 +1607,9 @@ short cli_test_lan(short channel, int argc, const char * argv[]) {
     unsigned short b0, b1;
     long errs, bad, failed = 0, checks = 0;
 
+    if (lan_net_is_on(channel, "LAN")) {
+        return ERR_GENERAL;
+    }
     if (argc > 1) frames = (short)cli_eval_number(argv[1]);
     if (argc > 2) width = (short)cli_eval_number(argv[2]);
     lan_maxlen = 1514;
@@ -1646,271 +1673,6 @@ short cli_test_lan(short channel, int argc, const char * argv[]) {
     lan_phy_wr(0, 0x3300);                                                   /* PHY: auto-negotiation on, restart */
     lan_wr(LAN_TX_CFG, 0);
     return test_result(channel, "LAN", failed, checks);
-}
-
-/*
- * 2.0.20 (2026-11-06): LANNET [seconds] [ip] [peer ip] - the LAN9221 on a real network (cable plugged in).
- *  - waits for the PHY link and prints speed / duplex (auto-negotiation);
- *  - MAC address 02:46:4E:58:4B:25 (locally administered), IP default 192.168.0.245;
- *  - sends an ARP request for the peer (default: x.x.x.1 of the IP) once a second until it answers;
- *  - answers ARP requests and pings (ICMP echo) for the IP, so the PC can "ping -l 1472 <ip>" (full 1514-byte frames);
- *  - counts every received frame (good / bad status, broadcast / multicast / unicast, longest) for the run time.
- */
-static unsigned char lan_rx_buf[1536];
-static const unsigned char lan_my_mac[6] = { 0x02, 0x46, 0x4E, 0x58, 0x4B, 0x25 };
-
-/*
- * lan_parse_ip - read an IP address "a.b.c.d"
- * Input:  s = the text
- *         ip = where the 4 bytes go
- * Output: 0, or -1 when s is not an IP address
- */
-static short lan_parse_ip(const char * s, unsigned char * ip) {
-    short i, n;
-    for (i = 0; i < 4; i++) {
-        n = 0;
-        if (*s < '0' || *s > '9') return -1;
-        while (*s >= '0' && *s <= '9') { n = n * 10 + (*s - '0'); s++; }
-        if (n > 255) return -1;
-        ip[i] = (unsigned char)n;
-        if (i < 3) { if (*s != '.') return -1; s++; }
-    }
-    return *s ? -1 : 0;
-}
-
-static long lan_tx_bad = 0;
-static unsigned long lan_tx_last_bad = 0;
-
-/*
- * lan_send - send one frame, with 32-bit FIFO accesses
- * Input:  buf, len = the frame (padded to 60 bytes)
- * Output: 0, or -1 when the TX FIFO stays full
- *
- * TX status words of earlier frames are read first; a bad one is counted in lan_tx_bad.
- */
-static short lan_send(const unsigned char * buf, short len) {
-    unsigned long t, v;
-    short i, words;
-    static unsigned short tag = 0;
-    if (len < 60) len = 60;
-    words = (len + 3) / 4;
-    for (t = 0; t < 200000 && (lan_rd(LAN_TX_FIFO_INF) & 0xFFFFUL) < (unsigned long)(4 * words + 16); t++) ;
-    if (t >= 200000) return -1;
-    while (lan_rd(LAN_TX_FIFO_INF) & 0x00FF0000UL) {                         /* old TX status words */
-        unsigned long ts = lan_rd(LAN_TX_STS);
-        if (ts & 0x8000UL) { lan_tx_bad++; lan_tx_last_bad = ts; }
-    }
-    lan_fifo_wr(LAN_TX_DATA, lan_bswap32(0x00003000UL | (unsigned long)len), 1);
-    lan_fifo_wr(LAN_TX_DATA, lan_bswap32(((unsigned long)(tag++) << 16) | (unsigned long)len), 1);
-    for (i = 0; i < words; i++) {
-        v = ((unsigned long)buf[4*i] << 24) | ((unsigned long)buf[4*i+1] << 16) | ((unsigned long)buf[4*i+2] << 8) | (unsigned long)buf[4*i+3];
-        lan_fifo_wr(LAN_TX_DATA, v, 1);
-    }
-    return 0;
-}
-
-/*
- * lan_csum - the Internet checksum (one's complement sum of 16-bit words)
- * Input:  p, n = the bytes
- * Output: the checksum, to store as it is
- */
-static unsigned short lan_csum(const unsigned char * p, short n) {
-    unsigned long s = 0;
-    short i;
-    for (i = 0; i + 1 < n; i += 2) s += ((unsigned long)p[i] << 8) | p[i + 1];
-    if (n & 1) s += (unsigned long)p[n - 1] << 8;
-    while (s >> 16) s = (s & 0xFFFFUL) + (s >> 16);
-    return (unsigned short)~s;
-}
-
-/*
- * lan_arp - build an ARP frame (60 bytes) from the test's MAC address
- * Input:  f = where the frame goes
- *         op = 1 for a request (broadcast), 2 for a reply
- *         tha = the MAC address to answer (not used for a request)
- *         my_ip = the sender's IP address
- *         tpa = the IP address asked for or answered
- * Output: none
- */
-static void lan_arp(unsigned char * f, short op, const unsigned char * tha, const unsigned char * my_ip, const unsigned char * tpa) {
-    short i;
-    for (i = 0; i < 60; i++) f[i] = 0;
-    for (i = 0; i < 6; i++) {
-        f[i] = (op == 1) ? 0xFF : tha[i];
-        f[6 + i] = lan_my_mac[i];
-        f[22 + i] = lan_my_mac[i];
-        f[32 + i] = (op == 1) ? 0 : tha[i];
-    }
-    f[12] = 0x08; f[13] = 0x06; f[14] = 0x00; f[15] = 0x01; f[16] = 0x08; f[17] = 0x00; f[18] = 6; f[19] = 4;
-    f[20] = 0x00; f[21] = (unsigned char)op;
-    for (i = 0; i < 4; i++) { f[28 + i] = my_ip[i]; f[38 + i] = tpa[i]; }
-}
-
-/*
- * cli_test_lannet - TEST LANNET [seconds] [ip] [peer]: the LAN9221 on a real network (see above)
- * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0 when the peer answered and no frame went wrong, else ERR_GENERAL
- *
- * 2.2.0: five checks: the link came up, the peer answered, no bad frame came in, the TX FIFO was
- * never full, and no frame went out with an error status. ESC stops the run early.
- */
-short cli_test_lannet(short channel, int argc, const char * argv[]) {
-    char message[160];
-    unsigned char my_ip[4], peer[4];
-    unsigned short bmsr = 0, pscsr = 0;
-    long secs = 30, t0, now, last_arp = -1000, last_key = 0;
-    long n_good = 0, n_bad = 0, n_bc = 0, n_mc = 0, n_uc = 0, n_arp_req = 0, n_ping = 0, n_tx_err = 0;
-    unsigned long maxlen = 0, t, sts, len, v;
-    short i, words, have_peer = 0, fdx, speed;
-
-    my_ip[0] = 192; my_ip[1] = 168; my_ip[2] = 0; my_ip[3] = 245;
-    if (argc > 1) secs = cli_eval_number(argv[1]);
-    if (argc > 2 && lan_parse_ip(argv[2], my_ip)) { print(channel, "LANNET: bad IP address\n"); return -1; }
-    for (i = 0; i < 3; i++) peer[i] = my_ip[i];
-    peer[3] = 1;
-    if (argc > 3 && lan_parse_ip(argv[3], peer)) { print(channel, "LANNET: bad peer IP address\n"); return -1; }
-
-    if (LAN_L(LAN_BYTE_TEST) != 0x21436587UL) { print(channel, "LANNET: LAN9221 not answering (BYTE_TEST)\n"); return test_result(channel, "LANNET", 1, 1); }
-    for (t = 0; t < 100000 && !(lan_rd(LAN_PMT_CTRL) & 1); t++) ;
-    if (!(lan_rd(LAN_PMT_CTRL) & 1)) { print(channel, "LANNET: LAN9221 not READY\n"); return test_result(channel, "LANNET", 1, 1); }
-
-    /* PHY: auto-negotiation on (TEST LAN leaves it so too); wait up to 6 s for the link */
-    lan_mac_wr(1, 0);
-    lan_phy_rd(0, &bmsr);
-    if (!(bmsr & 0x1000)) lan_phy_wr(0, 0x3300);
-    t0 = rtc_get_jiffies();
-    do {
-        if (lan_phy_rd(1, &bmsr) || lan_phy_rd(1, &bmsr)) { print(channel, "LANNET: PHY access failed\n"); return test_result(channel, "LANNET", 1, 1); }
-        if ((bmsr & 0x0024) == 0x0024) break;                                 /* link up + auto-negotiation done */
-    } while (rtc_get_jiffies() - t0 < 360);
-    if (!(bmsr & 0x0004)) {
-        int b = bmsr;
-        sprintf(message, "LANNET: no link (PHY status %04X) - is the cable plugged in?\n", b);
-        print(channel, message);
-        return test_result(channel, "LANNET", 1, 5);
-    }
-    lan_phy_rd(31, &pscsr);
-    speed = ((pscsr >> 2) & 1) ? 10 : (((pscsr >> 3) & 1) ? 100 : 0);
-    fdx = (pscsr >> 4) & 1;
-    {
-        int sp = speed, a = my_ip[0], b = my_ip[1], c = my_ip[2], d = my_ip[3], st = bmsr, sc = pscsr;
-        const char * dx = fdx ? "full" : "half";
-        long jl = rtc_get_jiffies() - t0;
-        sprintf(message, "Link up: %d Mbit/s %s duplex (PHY status %04X, special %04X, %ld jiffies). IP %d.%d.%d.%d, MAC 02:46:4E:58:4B:25\n",
-                sp, dx, st, sc, jl, a, b, c, d);
-        print(channel, message);
-    }
-
-    /* MAC address, then the MAC: TX + RX on, duplex as negotiated, broadcast accepted, no promiscuous */
-    lan_mac_wr(2, ((unsigned long)lan_my_mac[5] << 8) | lan_my_mac[4]);
-    lan_mac_wr(3, ((unsigned long)lan_my_mac[3] << 24) | ((unsigned long)lan_my_mac[2] << 16) | ((unsigned long)lan_my_mac[1] << 8) | lan_my_mac[0]);
-    lan_wr(LAN_RX_CFG, 0x00008000UL);                                         /* RX dump */
-    for (t = 0; t < 100000 && (lan_rd(LAN_RX_CFG) & 0x00008000UL); t++) ;
-    lan_wr(0x58, 0xFFFFFFFFUL);
-    lan_mac_wr(1, (fdx ? (1UL << 20) : 0) | (1UL << 3) | (1UL << 2));
-    /* 2.0.20: HW_CFG.SF (store and forward): send a frame only once all of it is in the TX FIFO. Without it the
-       transmitter starts early, our CPU writes the FIFO slower than 100 Mbit/s empties it, and long frames underrun
-       (INT_STS TDFU, the transmitter stops) */
-    lan_wr(0x74, lan_rd(0x74) | 0x00100000UL);
-    lan_wr(LAN_TX_CFG, 0x0000C000UL);                                         /* TX status + data dump */
-    for (t = 0; t < 100000 && (lan_rd(LAN_TX_CFG) & 0x0000C000UL); t++) ;
-    lan_wr(LAN_TX_CFG, 0x00000002UL);
-    (void)lan_rd(LAN_RX_DROP);                                                /* clears on read */
-
-    lan_tx_bad = 0; lan_tx_last_bad = 0;
-    test_esc_note(channel, "LANNET");
-    t0 = rtc_get_jiffies();
-    while ((now = rtc_get_jiffies()) - t0 < secs * 60) {
-        if (now != last_key) {
-            /* Once a jiffy, not on every frame: is ESC pressed? */
-            last_key = now;
-            if (test_esc_pressed(channel)) {
-                break;
-            }
-        }
-        if (!have_peer && now - last_arp >= 60) {
-            lan_arp(lan_tx_buf, 1, lan_my_mac, my_ip, peer);
-            if (lan_send(lan_tx_buf, 60)) n_tx_err++;
-            last_arp = now;
-        }
-        if (!(lan_rd(LAN_RX_FIFO_INF) & 0x00FF0000UL)) continue;
-        sts = lan_bswap32(lan_fifo_rd(LAN_RX_STS, 1));
-        len = (sts >> 16) & 0x3FFF;                                           /* includes the 4 CRC bytes */
-        words = (short)((len + 3) / 4);
-        for (i = 0; i < words; i++) {
-            v = lan_fifo_rd(LAN_RX_DATA, 1);
-            if (4 * i + 3 < (short)sizeof(lan_rx_buf)) {
-                lan_rx_buf[4*i] = (unsigned char)(v >> 24); lan_rx_buf[4*i+1] = (unsigned char)(v >> 16);
-                lan_rx_buf[4*i+2] = (unsigned char)(v >> 8); lan_rx_buf[4*i+3] = (unsigned char)v;
-            }
-        }
-        if (sts & 0x8000UL) {
-            if (n_bad++ < 5) { sprintf(message, "  bad RX status %08lX (length %lu)\n", sts, len); print(channel, message); }
-            continue;
-        }
-        n_good++;
-        if (len > maxlen) maxlen = len;
-        if (sts & 0x2000UL) n_bc++; else if (sts & 0x0400UL) n_mc++; else n_uc++;
-        if (len < 46 || len > sizeof(lan_rx_buf)) continue;
-        /* ARP for us */
-        if (lan_rx_buf[12] == 0x08 && lan_rx_buf[13] == 0x06 && lan_rx_buf[38] == my_ip[0] && lan_rx_buf[39] == my_ip[1] &&
-            lan_rx_buf[40] == my_ip[2] && lan_rx_buf[41] == my_ip[3]) {
-            if (lan_rx_buf[21] == 1) {                                        /* request: answer it */
-                lan_arp(lan_tx_buf, 2, &lan_rx_buf[22], my_ip, &lan_rx_buf[28]);
-                if (lan_send(lan_tx_buf, 60)) n_tx_err++;
-                n_arp_req++;
-            } else if (lan_rx_buf[21] == 2 && !have_peer && lan_rx_buf[28] == peer[0] && lan_rx_buf[29] == peer[1] &&
-                       lan_rx_buf[30] == peer[2] && lan_rx_buf[31] == peer[3]) {
-                int a = peer[0], b = peer[1], c = peer[2], d = peer[3];
-                int m0 = lan_rx_buf[22], m1 = lan_rx_buf[23], m2 = lan_rx_buf[24], m3 = lan_rx_buf[25], m4 = lan_rx_buf[26], m5 = lan_rx_buf[27];
-                long ms = (now - t0) * 1000 / 60;
-                sprintf(message, "  ARP reply: %d.%d.%d.%d is %02X:%02X:%02X:%02X:%02X:%02X (after %ld ms)\n", a, b, c, d, m0, m1, m2, m3, m4, m5, ms);
-                print(channel, message);
-                have_peer = 1;
-            }
-            continue;
-        }
-        /* ICMP echo request to us (IPv4) */
-        if (lan_rx_buf[12] == 0x08 && lan_rx_buf[13] == 0x00 && lan_rx_buf[23] == 1 && lan_rx_buf[30] == my_ip[0] &&
-            lan_rx_buf[31] == my_ip[1] && lan_rx_buf[32] == my_ip[2] && lan_rx_buf[33] == my_ip[3]) {
-            short ihl = (short)(lan_rx_buf[14] & 0x0F) * 4;
-            short tot = (short)(((unsigned short)lan_rx_buf[16] << 8) | lan_rx_buf[17]);
-            short icmp = 14 + ihl, ilen = tot - ihl;
-            unsigned short cs;
-            if (lan_rx_buf[icmp] != 8 || 14 + tot > (short)len - 4) continue;
-            if (lan_csum(&lan_rx_buf[icmp], ilen) != 0) { if (n_bad++ < 5) print(channel, "  ping with a bad ICMP checksum\n"); continue; }
-            for (i = 0; i < 14 + tot; i++) lan_tx_buf[i] = lan_rx_buf[i];
-            for (i = 0; i < 6; i++) { lan_tx_buf[i] = lan_rx_buf[6 + i]; lan_tx_buf[6 + i] = lan_my_mac[i]; }
-            for (i = 0; i < 4; i++) { lan_tx_buf[26 + i] = my_ip[i]; lan_tx_buf[30 + i] = lan_rx_buf[26 + i]; }
-            lan_tx_buf[icmp] = 0; lan_tx_buf[icmp + 2] = 0; lan_tx_buf[icmp + 3] = 0;
-            cs = lan_csum(&lan_tx_buf[icmp], ilen);
-            lan_tx_buf[icmp + 2] = (unsigned char)(cs >> 8); lan_tx_buf[icmp + 3] = (unsigned char)cs;
-            if (lan_send(lan_tx_buf, 14 + tot)) n_tx_err++;
-            n_ping++;
-            if (n_ping <= 3 || (n_ping % 50) == 0) {
-                int fl = 14 + tot;
-                long np = n_ping;
-                sprintf(message, "  ping %ld answered (%d-byte frame)\n", np, fl);
-                print(channel, message);
-            }
-        }
-    }
-    {
-        unsigned long drop = lan_rd(LAN_RX_DROP), ints = lan_rd(0x58), hw = lan_rd(0x74), tl = lan_tx_last_bad;
-        long tb = lan_tx_bad;
-        const char * pr = have_peer ? "answered" : "NO ANSWER";
-        sprintf(message, "LANNET %ld s: %ld good frames (%ld broadcast, %ld multicast, %ld unicast), %ld bad, longest %lu bytes, RX_DROP %lu\n",
-                secs, n_good, n_bc, n_mc, n_uc, n_bad, maxlen, drop);
-        print(channel, message);
-        sprintf(message, "  ARP for the peer: %s; ARP requests answered %ld; pings answered %ld; TX FIFO full %ld; INT_STS %08lX\n",
-                pr, n_arp_req, n_ping, n_tx_err, ints);
-        print(channel, message);
-        sprintf(message, "  TX status errors %ld (last %08lX), HW_CFG %08lX\n", tb, tl, hw);
-        print(channel, message);
-    }
-    lan_mac_wr(1, 0);
-    lan_wr(LAN_TX_CFG, 0);
-    return test_result(channel, "LANNET", (n_bad ? 1 : 0) + (have_peer ? 0 : 1) + (n_tx_err ? 1 : 0) + (lan_tx_bad ? 1 : 0), 5);
 }
 
 /*
@@ -2394,7 +2156,6 @@ const t_cli_test_feature cli_test_features[] = {
     {"JOY", "JOY: show the joystick's directions and buttons", cli_test_joystick},
     {"LAN", "LAN [frames] [16|32] [maxlen]: LAN9221 FIFO in PHY loopback", cli_test_lan},
     {"LANBUS", "LANBUS [count]: LAN9221 bus (BYTE_TEST reads, FIFO_INT read-back)", cli_test_lanbus},
-    {"LANNET", "LANNET [secs] [ip] [peer]: LAN9221 on the network (link, ARP, ping)", cli_test_lannet},
 #if HAS_PARALLEL_PORT
     {"LPT", "LPT: set the parallel port's lines with the F keys", cli_test_lpt},
 #endif
@@ -2405,10 +2166,10 @@ const t_cli_test_feature cli_test_features[] = {
     {"MIDITX", "MIDITX: send a note to a MIDI keyboard", midi_tx_test},
 #endif
 #if HAS_OPM
-    {"OPM", "OPM [EXT|INT]: play on the OPM sound chip", opm_test},
+    {"OPM", "OPM: play a chord on the OPM sound chip (YM2151)", opm_test},
 #endif
 #if HAS_OPN
-    {"OPN", "OPN [EXT|INT]: play on the OPN sound chip", opn_test},
+    {"OPN", "OPN: play a chord on the OPN sound chip (YM2612)", opn_test},
 #endif
     {"OPL3", "OPL3 [delay]: play on the OPL3 sound chip", opl3_test},
 #if HAS_PARALLEL_PORT
