@@ -216,8 +216,4 @@ extern short cli_process_line(short channel, char * command_line);
  */
 extern void cli_flag_cwd();
 
-/* cmd_Dummy - not a command (nothing calls it): padding at the end of test_cmd2.c, kept from an
- * old upload tool, where a byte lost at the end of a transfer fell on it instead of on code */
-extern short cmd_Dummy (short screen, int argc, const char * argv[]);
-
 #endif
