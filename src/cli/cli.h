@@ -90,6 +90,16 @@ extern short cli_pager_write(const char * text, short len);
 extern short cli_pager_print(const char * text);
 
 /*
+ * cli_size_text - a size in at most four digits: KB up to 9999 KB, then MB, GB or TB (1024 of one
+ * unit make the next), with as many decimals as fit in the four digits, cut off (not rounded, so
+ * a free space is never shown larger than it is). 2.2.0, the user's rule: the banner, DIR, LS and
+ * FORMAT all show sizes of drives this way, so they give the same number.
+ * Input:  kbytes = the size in KB (1024 bytes)
+ * Output: text = for example "3684KB", "9.994MB", "58.91MB", "13.95GB" (room for 12 characters)
+ */
+extern void cli_size_text(unsigned long kbytes, char * text);
+
+/*
  * cli_print_banner - the top of the command line's screen (2.2.0): four rows of colour bars in a
  * diagonal, and next to them the machine's name, the MCP's version and the free SRAM, SDRAM, hard
  * drive and SD card

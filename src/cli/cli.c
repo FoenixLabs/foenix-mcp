@@ -314,14 +314,8 @@ void cli_draw_window(short channel, const char * status, short is_active) {
     }
 }
 
-/*
- * cli_size_text - a size for the banner in at most four digits: KB up to 9999 KB, then MB, GB or
- * TB (1024 of one unit make the next), with as many decimals as fit in the four digits, cut off
- * (not rounded, so a free space is never shown larger than it is). 2.2.0, the user's rule.
- * Input:  kbytes = the size in KB (1024 bytes)
- * Output: text = for example "3684KB", "9.994MB", "58.91MB", "13.95GB" (room for 12 characters)
- */
-static void cli_size_text(unsigned long kbytes, char * text) {
+/* cli_size_text - see cli.h */
+void cli_size_text(unsigned long kbytes, char * text) {
     static const char * const units[] = { "KB", "MB", "GB", "TB" };
     unsigned long whole = kbytes;           /* the size in the unit, without the decimals */
     unsigned long rest = 0;                 /* what is left over, in 1/1024 of the unit */

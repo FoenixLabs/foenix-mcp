@@ -477,12 +477,10 @@ short cmd_dir(short screen, int argc, const char * argv[]) {
         // 2.0.34: the free space on the drive
         {
             unsigned long free_kb = 0;
+            char size[16];
             if (fsys_getfree(path, &free_kb) == 0) {
-                if (free_kb < 10UL * 1024) {
-                    sprintf(buffer, "%lu KB free\n", free_kb);
-                } else {
-                    sprintf(buffer, "%lu MB free\n", free_kb / 1024);
-                }
+                cli_size_text(free_kb, size);           /* 2.2.0: as the banner shows it */
+                sprintf(buffer, "%s free\n", size);
                 cli_pager_print(buffer);
             }
         }
@@ -719,11 +717,9 @@ static void ls_long(const char * path, p_dir_entry list) {
     sprintf(buffer, "%d folder%s, %d file%s, %lu bytes", folders, (folders == 1) ? "" : "s",
         files, (files == 1) ? "" : "s", total);
     if (fsys_getfree(path, &free_kb) == 0) {
-        if (free_kb < 10UL * 1024) {
-            sprintf(buffer + strlen(buffer), "; %lu KB free", free_kb);
-        } else {
-            sprintf(buffer + strlen(buffer), "; %lu MB free", free_kb / 1024);
-        }
+        char size[16];
+        cli_size_text(free_kb, size);                   /* 2.2.0: as the banner shows it */
+        sprintf(buffer + strlen(buffer), "; %s free", size);
     }
     strcat(buffer, "\n");
     cli_pager_print(buffer);
@@ -1018,7 +1014,8 @@ static short format_confirm(short screen) {
 short cmd_format(short screen, int argc, const char * argv[]) {
     static const char * drive_names[3] = { "/sd (SD card)", "/fd (floppy)", "/hd (hard drive)" };
     char message[160];
-    long sectors = 0;
+    char size[16];
+    unsigned long sectors = 0;          /* unsigned: a card of 1 TB or more has 2^31 sectors or more */
     short drive;
     short result;
 
@@ -1040,19 +1037,14 @@ short cmd_format(short screen, int argc, const char * argv[]) {
         sys_bdev_ioctrl(BDEV_FDC, FDC_CTRL_CHECK_CHANGE, 0, 0);
     }
     result = sys_bdev_ioctrl(drive, GET_SECTOR_COUNT, (unsigned char *)&sectors, sizeof(sectors));
-    if ((result != 0) || (sectors <= 0)) {
+    if ((result != 0) || (sectors == 0)) {
         sprintf(message, "No drive or disk found on %s.\n", drive_names[drive]);
         print(screen, message);
         return -1;
     }
 
-    if (sectors >= 2L * 1024 * 1024) {
-        sprintf(message, "Format %s, %ld MB? Everything on it will be lost.\n",
-                drive_names[drive], sectors / 2048);
-    } else {
-        sprintf(message, "Format %s, %ld KB? Everything on it will be lost.\n",
-                drive_names[drive], sectors / 2);
-    }
+    cli_size_text(sectors / 2, size);                   /* 2.2.0: as the banner shows sizes */
+    sprintf(message, "Format %s, %s? Everything on it will be lost.\n", drive_names[drive], size);
     print(screen, message);
     if (!format_confirm(screen)) {
         print(screen, "Not formatted.\n");
