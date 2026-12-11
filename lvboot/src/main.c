@@ -15,7 +15,7 @@
 
 int main(void) {
     board_init();
-    dbg_printf("\nGen1 LVGL boot loader %s (%s): FPGA build %04lX, bus clock %lu kHz, BOOT_INFO $%02lX, BOOT_BASE $%08lX\n",
+    dbg_printf("\nGen1 LVGL boot loader %s for the " SERIES_NAME " series (%s): FPGA build %04lX, bus clock %lu kHz, BOOT_INFO $%02lX, BOOT_BASE $%08lX\n",
                LOADER_VERSION, MACHINE_NAME, (unsigned long)FPGA_BUILD, (unsigned long)board_ticks_per_ms(),
                (unsigned long)(BOOT_INFO & 0xFF), (unsigned long)BOOT_BASE);
     lv_init();

@@ -6,7 +6,10 @@
 # Needs vbccm68k, vasmm68k_mot and vlink on the PATH, and VBCC pointing at the FoenixMCP_Gen2 vbcc folder (libvc).
 # VBCC finds "..." includes next to the source file only with backslash paths, hence $(subst /,\,$<).
 # 2026-11-13: SRCARG and PYTHON make the same Makefile work on macOS / Linux too (forward slashes, python3):
-#   cd lvboot && VBCC=../vbcc PATH=~/opt/vbcc/bin:$PATH make MACHINE=K25
+#   cd lvboot && VBCC=../vbcc PATH=~/opt/vbcc/bin:$PATH make MACHINE=A2560K
+# 1.5: one loader per series. MACHINE=A2560K (K25, K40, K60) or A2560X (X40, X60, GenX); the board comes from the FPGA
+# at start-up. The code is for the 68040 and runs on the 68LC060 too (it uses no instruction the 060 leaves out).
+# The old names still work: K25 / K40 / K60 build the A2560K loader, X40 / X60 the A2560X loader.
 
 VBCC    ?= E:/FoenixMCP_Gen1/vbcc
 ifeq ($(OS),Windows_NT)
@@ -16,31 +19,22 @@ else
 SRCARG   = $<
 PYTHON  ?= python3
 endif
-MACHINE ?= K25
-ifeq ($(MACHINE),K25)
-CPU     = 68040
-MACH    = k25
-else ifeq ($(MACHINE),K60)
-CPU     = 68060
-MACH    = k60
-else ifeq ($(MACHINE),X60)
-CPU     = 68060
-MACH    = x60
-else ifeq ($(MACHINE),K40)
-CPU     = 68040
-MACH    = k40
-else ifeq ($(MACHINE),X40)
-CPU     = 68040
-MACH    = x40
+MACHINE ?= A2560K
+ifneq ($(filter $(MACHINE),A2560K K25 K40 K60),)
+SERIES  = A2560K
+else ifneq ($(filter $(MACHINE),A2560X X40 X60 GENX),)
+SERIES  = A2560X
 else
-$(error MACHINE must be K25, K40, K60, X40 or X60)
+$(error MACHINE must be A2560K or A2560X (or one of their boards: K25, K40, K60, X40, X60))
 endif
+CPU     = 68040
+MACH    = $(shell echo $(SERIES) | tr A-Z a-z)
 CC      = vbccm68k
 AS      = vasmm68k_mot
 LD      = vlink
 INC     = -I. -Isrc -Ilvgl -Ifatfs -I$(VBCC)/targets/m68k-foenix/include
-CFLAGS  = -quiet -c99 -cpu=$(CPU) -DMACHINE_$(MACHINE)=1 -O=991 -sec-per-obj -dontwarn=51 -dontwarn=153 -dontwarn=208 $(INC) $(EXTRA)
-ASFLAGS = -quiet -Fvobj -m$(CPU) -nowarn=62 -DMACHINE_$(MACHINE)=1
+CFLAGS  = -quiet -c99 -cpu=$(CPU) -DMACHINE_$(SERIES)=1 -O=991 -sec-per-obj -dontwarn=51 -dontwarn=153 -dontwarn=208 $(INC) $(EXTRA)
+ASFLAGS = -quiet -Fvobj -m$(CPU) -nowarn=62 -DMACHINE_$(SERIES)=1
 
 OBJ     = build/$(MACH)
 LVSRC  := $(shell bash lvsources.sh)

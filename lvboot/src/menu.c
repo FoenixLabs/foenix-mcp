@@ -134,7 +134,9 @@ static void start_entry(int i, int opt) {
     uint32_t sel;
     stop_countdown();
     if (FPGA_BUILD < BOOT_MIN_BUILD || FPGA_BUILD > 0x9999UL) {     /* no BOOT_SEL in this FPGA: it would do nothing */
-        set_msg("This FPGA (build %04X) cannot boot a flash block: build 1110 or later is needed.%s", (int)FPGA_BUILD, "");
+        char need[8];
+        lv_snprintf(need, sizeof(need), "%04X", (int)BOOT_MIN_BUILD);
+        set_msg("This FPGA (build %04X) cannot boot a flash block: build %s or later is needed.", (int)FPGA_BUILD, need);
         return;
     }
     lv_snprintf(m, sizeof(m), "Starting %s ...", start_name(e, opt));

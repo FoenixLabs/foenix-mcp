@@ -230,16 +230,17 @@ rule and the settings for the other images are under "Building" above.
 ### Flashing and testing
 
 Give the image a name that says what it is, for example
-`foenixmcp_2_2_0_k25_k40_b1.bin`. Then use the Gen1 debug tool on the computer
+`foenixmcp_2_2_0_a2560k_b1.bin`. Then use the Gen1 debug tool (`a2560_gen1_dbg_lvboot_1_5.py`, in the
+binary release) on the computer
 that is connected to the A2560K's debug port. Name the port by its fixed
 name in `/dev/serial/by-id/` (here `usb-Exar_Corp._XR21B1411_...`): the
 `/dev/ttyUSBn` numbers can change after a reboot of that computer. Always
 make a full backup first: with it you can go back to the old flash.
 
 ```
-python3 a2560_gen1_dbg.py --port <port> --backup backups/flash_before.bin
-python3 a2560_gen1_dbg.py --port <port> --flash foenixmcp_2_2_0_k25_k40_b1.bin --block 1 --board K25 --dry-run
-python3 a2560_gen1_dbg.py --port <port> --flash foenixmcp_2_2_0_k25_k40_b1.bin --block 1 --board K25
+python3 a2560_gen1_dbg_lvboot_1_5.py --port <port> --backup backups/flash_before.bin
+python3 a2560_gen1_dbg_lvboot_1_5.py --port <port> --flash foenixmcp_2_2_0_a2560k_b1.bin --block 1 --dry-run
+python3 a2560_gen1_dbg_lvboot_1_5.py --port <port> --flash foenixmcp_2_2_0_a2560k_b1.bin --block 1
 ```
 
 The dry run checks the image and the board and writes nothing. The real
@@ -253,7 +254,8 @@ This copy of the MCP is maintained for the A2560K Gen1, tested on the
 A2560K25. The K25 and K40 use the same image: the MCP finds out at start-up
 which board it runs on. The details of every change are in the Git history.
 
-* **2.2.0** (in progress, released with lvboot 1.5): a fast, reliable start
+* **2.2.0** (in progress, released with lvboot 1.5, one loader per series,
+  and the Gen1 debug tool 1.1 for it): a fast, reliable start
   after a warm reset (SD card and IDE drive); the 64 MB SDRAM for programs;
   the 68040 MMU protects the MCP from programs; batch files with arguments and
   a search path (`PATH`); `FORMAT`, `SET COM1` / `SET COM2`; ANSI escape codes

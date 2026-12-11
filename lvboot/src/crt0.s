@@ -13,11 +13,7 @@
 ; Older FPGAs read 0 at $FEC0_0030: no choice, nothing happens.
 ; No interrupts are used: everything is polled, with SR = $2700.
 
-    ifd MACHINE_K60
-            machine 68060                   ; K60: MC68LC060 (same start-up as the 68040, plus the PCR below)
-    else
-            machine 68040
-    endif
+            machine 68040                   ; also runs on the 68LC060 of the K60 / X60 (PCR below, at run time)
 
             xref    _main
             xref    ___STACK
@@ -96,10 +92,15 @@ start:      move.w  #$2700,sr
             cinva   bc
             move.l  #$80008000,d0           ; DE + IE: data and instruction cache on (same bits on the 68060)
             movec   d0,cacr
-    ifd MACHINE_K60
+            move.l  $FEC0000C,d0            ; GAVIN_ID: [15:12] CPU number, 11 = MC68LC060
+            lsr.l   #8,d0
+            lsr.l   #4,d0
+            and.l   #$F,d0
+            cmp.l   #11,d0
+            bne.s   .no060
             moveq   #1,d0                   ; 68060 PCR: ESS = superscalar dispatch on (the FPU bits do not exist on the LC)
-            movec   d0,pcr
-    endif
+            dc.w    $4E7B,$0808             ; movec d0,pcr (written as words: the 68040 assembler does not know PCR)
+.no060:
             jsr     _main
 .halt:      bra.s   .halt
 
