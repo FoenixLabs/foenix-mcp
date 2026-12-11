@@ -52,6 +52,7 @@ t_extent a2560k_b_resolutions[6];           /* The list of display resolutions *
 t_extent a2560k_b_fonts[1];                 /* The list of font resolutions */
 t_rect a2560k_b_region;                     /* The current region */
 t_point a2560k_b_cursor;                    /* The current cursor position */
+static t_soft_cursor a2560k_b_softcur;            /* 2.2.0: the steady cursor (SET CURSOR ... 0), see txt_cells.h */
 t_extent a2560k_b_resolution;               /* The current display resolution */
 t_extent a2560k_b_font_size;                /* The current font size */
 t_extent a2560k_b_max_size;                 /* The size of the screen in characters (without border removed) */
@@ -163,6 +164,7 @@ short txt_a2560k_b_set_mode(short mode) {
 short txt_a2560k_b_set_resolution(short width, short height) {
     int i;
     unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;
+    txt_softcur_hide(&a2560k_b_softcur);     /* 2.2.0: the screen changes under it */
 
     /*
      * 2.0.28 fix: the mode bit (bit 8, VKY3_B_MODE0) must also go into msr_shadow_b.
@@ -260,9 +262,31 @@ short txt_a2560k_b_set_font(short width, short height, const unsigned char * dat
     }
 }
 
-/* txt_a2560k_b_set_cursor - txt_set_cursor */
+/*
+ * a2560k_b_cursor_cell - the text memory cell under the cursor
+ * Input:  none
+ * Output: its address
+ */
+static volatile unsigned char * a2560k_b_cursor_cell(void) {
+    return (volatile unsigned char *)VKY3_B_TEXT_MATRIX + (a2560k_b_region.origin.y + a2560k_b_cursor.y) * a2560k_b_max_size.width +
+           a2560k_b_region.origin.x + a2560k_b_cursor.x;
+}
+
+/*
+ * txt_a2560k_b_set_cursor - txt_set_cursor. 2.2.0: rate TXT_CURSOR_STEADY switches the hardware cursor
+ * off and lets the driver draw a steady one (see txt_cells.h).
+ */
 void txt_a2560k_b_set_cursor(short enable, short rate, char c) {
-    *VKY3_B_CCR = ((a2560k_b_color & 0xff) << 24) | ((c & 0xff) << 16) | ((rate & 0x03) << 1) | (enable & 0x01);
+    txt_softcur_hide(&a2560k_b_softcur);
+    a2560k_b_softcur.c = (unsigned char)c;
+    a2560k_b_softcur.visible = enable ? 1 : 0;
+    a2560k_b_softcur.steady = (rate == TXT_CURSOR_STEADY) ? 1 : 0;
+    if (a2560k_b_softcur.steady) {
+        *VKY3_B_CCR = ((a2560k_b_color & 0xff) << 24) | ((c & 0xff) << 16);           /* hardware cursor off */
+        txt_softcur_show(&a2560k_b_softcur, a2560k_b_cursor_cell());
+    } else {
+        *VKY3_B_CCR = ((a2560k_b_color & 0xff) << 24) | ((c & 0xff) << 16) | ((rate & 0x03) << 1) | (enable & 0x01);
+    }
 }
 
 /**
@@ -271,7 +295,14 @@ void txt_a2560k_b_set_cursor(short enable, short rate, char c) {
  * @param enable 0 to hide, any other number to make visible
  */
  void txt_a2560k_b_set_cursor_visible(short enable) {
-     if (enable) {
+     a2560k_b_softcur.visible = enable ? 1 : 0;
+     if (a2560k_b_softcur.steady) {
+         if (enable) {
+             txt_softcur_show(&a2560k_b_softcur, a2560k_b_cursor_cell());
+         } else {
+             txt_softcur_hide(&a2560k_b_softcur);
+         }
+     } else if (enable) {
          *VKY3_B_CCR |= 0x01;
      } else {
          *VKY3_B_CCR &= ~0x01;
@@ -287,6 +318,7 @@ void txt_a2560k_b_set_cursor(short enable, short rate, char c) {
  * @return 0 on success, any other number means the region was invalid
  */
  short txt_a2560k_b_set_region(p_rect region) {
+    txt_softcur_hide(&a2560k_b_softcur);     /* 2.2.0: shown again at the next set_xy */
      if ((region->size.width == 0) || (region->size.height == 0)) {
          /* Set the region to the default (full screen) */
          a2560k_b_region.origin.x = 0;
@@ -327,8 +359,18 @@ short txt_a2560k_b_get_color(unsigned char * foreground, unsigned char * backgro
     return 0;
 }
 
-/* txt_a2560k_b_scroll - txt_scroll */
+static void txt_a2560k_b_scroll_cells(short horizontal, short vertical);
+
+/* txt_a2560k_b_scroll - txt_scroll (2.2.0: hides the steady cursor while the cells move) */
 void txt_a2560k_b_scroll(short horizontal, short vertical) {
+    txt_softcur_hide(&a2560k_b_softcur);
+    txt_a2560k_b_scroll_cells(horizontal, vertical);
+    txt_softcur_show(&a2560k_b_softcur, a2560k_b_cursor_cell());
+}
+
+/* txt_a2560k_b_scroll_cells - move the cells of the region (the scroll itself; set_xy calls it with the
+   steady cursor already hidden) */
+static void txt_a2560k_b_scroll_cells(short horizontal, short vertical) {
     int x0, x1, x2, x3, dx;
     int y, y0, y1, y2, y3, dy;
     int width, distance, count;
@@ -412,15 +454,19 @@ void txt_a2560k_b_scroll(short horizontal, short vertical) {
 void txt_a2560k_b_fill(char c) {
     int y;
     int width = a2560k_b_max_size.width;
+    txt_softcur_hide(&a2560k_b_softcur);
 
     for (y = 0; y < a2560k_b_region.size.height; y++) {
         int offset = (a2560k_b_region.origin.y + y) * width + a2560k_b_region.origin.x;
         txt_cells_set(VKY3_B_TEXT_MATRIX + offset, VKY3_B_COLOR_MATRIX + offset, c, a2560k_b_color, a2560k_b_region.size.width, 1);
     }
+    txt_softcur_show(&a2560k_b_softcur, a2560k_b_cursor_cell());
 }
 
 /* txt_a2560k_b_set_xy - txt_set_xy */
 void txt_a2560k_b_set_xy(short x, short y) {
+    txt_softcur_hide(&a2560k_b_softcur);
+
     /* Make sure X is within range for the current region... "print" a newline if not */
     if (x < 0) {
         x = 0;
@@ -433,7 +479,7 @@ void txt_a2560k_b_set_xy(short x, short y) {
     if (y < 0) {
         y = 0;
     } else if (y >= a2560k_b_region.size.height) {
-        txt_a2560k_b_scroll(0, y - a2560k_b_region.size.height + 1);
+        txt_a2560k_b_scroll_cells(0, y - a2560k_b_region.size.height + 1);
         y = a2560k_b_region.size.height - 1;
     }
 
@@ -442,6 +488,7 @@ void txt_a2560k_b_set_xy(short x, short y) {
 
     /* Set register */
     *VKY3_B_CPR = (((a2560k_b_region.origin.y + y) & 0xffff) << 16) | ((a2560k_b_region.origin.x + x) & 0xffff);
+    txt_softcur_show(&a2560k_b_softcur, a2560k_b_cursor_cell());
 }
 
 /* txt_a2560k_b_get_xy - txt_get_xy */
@@ -455,6 +502,7 @@ void txt_a2560k_b_put(char c) {
     int x;
     int y;
     unsigned int offset;
+    txt_softcur_hide(&a2560k_b_softcur);
 
     x = a2560k_b_region.origin.x + a2560k_b_cursor.x;
     y = a2560k_b_region.origin.y + a2560k_b_cursor.y;
@@ -476,6 +524,7 @@ void txt_a2560k_b_put_run(const char * s, short count) {
     int y = a2560k_b_cursor.y;
     unsigned int offset;
     short i;
+    txt_softcur_hide(&a2560k_b_softcur);
 
     for (i = 0; i < count; i++) {
         offset = (a2560k_b_region.origin.y + y) * a2560k_b_max_size.width + a2560k_b_region.origin.x + x;
@@ -487,6 +536,7 @@ void txt_a2560k_b_put_run(const char * s, short count) {
             txt_a2560k_b_set_xy(x, y);
             x = a2560k_b_cursor.x;
             y = a2560k_b_cursor.y;
+            txt_softcur_hide(&a2560k_b_softcur);     /* the next character goes into that cell */
         }
     }
 
@@ -574,7 +624,7 @@ void txt_a2560k_b_init() {
     a2560k_b_font_size.height = 16;
 
     /* Set the cursor */
-    txt_a2560k_b_set_cursor(1, 0, 0xB1);
+    txt_a2560k_b_set_cursor(1, TXT_CURSOR_STEADY, 0xB1);     /* 2.2.0: steady (SET CURSOR) */
 
     /* Set the border.
      * 2.2.0: "#if MODEL_FOENIX_A2560X" was always true, so the A2560K got the A2560X's 8 px purple border.

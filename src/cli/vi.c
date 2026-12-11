@@ -35,8 +35,9 @@
  * program uses it (that is where programs are loaded). So a file can be megabytes, but a file
  * loaded there with LOAD for a later CALL is overwritten.
  *
- * The cursor is a steady block (the character under it in swapped colours): Vicky's own text
- * cursor always blinks, so VI hides it while it runs.
+ * The cursor is the MCP's own text cursor (SET CURSOR: steady by default). Until 2.2.0 VI hid it
+ * and drew a steady block of its own, because Vicky's cursor always blinks; the text driver now
+ * draws a steady cursor itself.
  *
  * The text always ends with a newline: every line, the last one too, ends with '\n'. A file
  * with CR LF line ends is shown without the CRs and written back with them.
@@ -103,8 +104,6 @@ static struct {
     short width;                /* columns on the screen */
     short rows;                 /* screen lines for text (one more is the status line) */
     short draw;                 /* VI_DRAW_...: what to draw before the next key */
-    short cx, cy;               /* where the cursor block is drawn (cx < 0: not drawn) */
-    char cc;                    /* the character under it */
     char * yank;                /* the line dd / yy kept, for p and P */
     long yank_len;              /* its length (0 = nothing kept) */
     char path[MAX_PATH_LEN];    /* the file */
@@ -533,53 +532,24 @@ static void vi_draw_status(void) {
 }
 
 /*
- * vi_cell - draw one character cell, in the normal or in swapped colours
+ * vi_cell - draw one character cell
  * Input:  x, y = the cell
  *         c = the character
- *         swapped = 1 for swapped colours (the cursor block), 0 for normal
  * Output: none
  */
-static void vi_cell(short x, short y, char c, short swapped) {
-    unsigned char fg, bg;
-
-    sys_txt_get_color(vi.dev, &fg, &bg);
-    if (swapped) {
-        sys_txt_set_color(vi.dev, bg, fg);
-    }
+static void vi_cell(short x, short y, char c) {
     sys_txt_set_xy(vi.dev, x, y);
     sys_chan_write_b(vi.channel, c);
-    if (swapped) {
-        sys_txt_set_color(vi.dev, fg, bg);
-    }
 }
 
 /*
- * vi_cursor_show - draw the cursor as a steady block: the character under it in swapped colours
+ * vi_cursor_show - put the MCP's text cursor on a cell (2.2.0: the text driver draws it, steady
+ * or blinking as SET CURSOR says)
  * Input:  x, y = the cell
- *         c = the character under the cursor
- * Output: none
- *
- * Vicky's text cursor on this screen always blinks (its control register only has blink rates),
- * so VI hides it and draws its own. The cell is remembered, to draw it normally again when the
- * cursor moves away.
- */
-static void vi_cursor_show(short x, short y, char c) {
-    vi.cx = x;
-    vi.cy = y;
-    vi.cc = c;
-    vi_cell(x, y, c, 1);
-}
-
-/*
- * vi_cursor_hide - draw the cell under the cursor block normally again
- * Input:  none
  * Output: none
  */
-static void vi_cursor_hide(void) {
-    if (vi.cx >= 0) {
-        vi_cell(vi.cx, vi.cy, vi.cc, 0);
-        vi.cx = -1;
-    }
+static void vi_cursor_show(short x, short y) {
+    sys_txt_set_xy(vi.dev, x, y);
 }
 
 /*
@@ -591,9 +561,6 @@ static void vi_redraw(void) {
     long p;
     short y;
 
-    char c;
-
-    vi_cursor_hide();
     vi_scroll();
 
     if (vi.draw == VI_DRAW_ALL) {
@@ -612,12 +579,7 @@ static void vi_redraw(void) {
 
     vi_draw_status();
 
-    /* The cursor block shows the character under it: a space at the end of a line or on a tab */
-    c = vi_at(vi.cur);
-    if ((unsigned char)c < ' ' || c == 0x7f) {
-        c = ((c == '\n') || (c == '\t')) ? ' ' : '?';
-    }
-    vi_cursor_show(vi_column(vi.cur) - vi.left, (short)(vi.line - vi.top_line), c);
+    vi_cursor_show(vi_column(vi.cur) - vi.left, (short)(vi.line - vi.top_line));
     vi.draw = VI_DRAW_STATUS;
 }
 
@@ -694,16 +656,14 @@ static short vi_read_line(char prompt, char * text) {
     short n = 0, key;
 
     text[0] = 0;
-    vi_cursor_hide();
     sys_txt_set_xy(vi.dev, 0, vi.rows);
     sys_chan_write_b(vi.channel, prompt);
     print(vi.channel, "\x1b[0K");
 
     while (1) {
-        /* The cursor block after the text; the line is drawn again after the command */
-        vi_cursor_show(n + 1, vi.rows, ' ');
+        /* The cursor after the text; the line is drawn again after the command */
+        vi_cursor_show(n + 1, vi.rows);
         key = vi_key();
-        vi_cursor_hide();
         if ((key == CHAR_CR) || (key == CHAR_NL)) {
             return 1;
         } else if (key == VI_KEY_ESC) {
@@ -713,8 +673,9 @@ static short vi_read_line(char prompt, char * text) {
                 return 0;
             }
             text[--n] = 0;
+            vi_cell(n + 1, vi.rows, ' ');       /* rub out the character */
         } else if ((key >= ' ') && (key < 0x7f) && (n < VI_CMD_MAX - 1) && (n < vi.width - 3)) {
-            vi_cell(n + 1, vi.rows, (char)key, 0);
+            vi_cell(n + 1, vi.rows, (char)key);
             text[n++] = (char)key;
             text[n] = 0;
         }
@@ -1402,8 +1363,6 @@ short cmd_vi(short screen, int argc, const char * argv[]) {
     }
 
     print(screen, "\x1b[2J");
-    sys_txt_set_cursor_visible(vi.dev, 0);     /* VI draws its own, steady cursor */
-    vi.cx = -1;
     vi.draw = VI_DRAW_ALL;
 
     while (1) {
@@ -1423,6 +1382,5 @@ short cmd_vi(short screen, int argc, const char * argv[]) {
     /* Back to the command line on a clean screen, with its own cursor */
     print(screen, "\x1b[2J");
     sys_txt_set_xy(vi.dev, 0, 0);
-    sys_txt_set_cursor_visible(vi.dev, 1);
     return 0;
 }

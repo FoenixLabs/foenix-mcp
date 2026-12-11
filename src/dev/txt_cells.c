@@ -24,3 +24,19 @@ void txt_cells_set(volatile unsigned char * text, volatile unsigned char * color
         color += step;
     }
 }
+
+void txt_softcur_hide(p_soft_cursor cursor) {
+    if (cursor->drawn) {
+        *cursor->cell = cursor->saved;
+        cursor->drawn = 0;
+    }
+}
+
+void txt_softcur_show(p_soft_cursor cursor, volatile unsigned char * cell) {
+    if (cursor->steady && cursor->visible && !cursor->drawn) {
+        cursor->cell = cell;
+        cursor->saved = *cell;
+        *cell = cursor->c;
+        cursor->drawn = 1;
+    }
+}

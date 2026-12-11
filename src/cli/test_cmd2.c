@@ -26,6 +26,7 @@
 #include "fdc_reg.h"
 #include "lpt_reg.h"
 #include "dev/ps2.h"
+#include "ps2_reg.h"
 #include "rtc_reg.h"
 #include "simpleio.h"
 #include "syscalls.h"
@@ -236,21 +237,159 @@ short cli_test_netpool(short channel, int argc, const char * argv[]) {
     return test_result(channel, "NETPOOL", failed, 9);
 }
 
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
 /*
- * cli_test_ps2 - TEST PS2: show the scan codes of a PS/2 keyboard, until ESC (or CTRL-C on the
- * A2560K's built-in keyboard)
- * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0 (it shows, it does not check)
+ * TEST PS2's own access to the keyboard controller (8042 in the SuperIO), polled, while the PS/2
+ * interrupts are masked so the MCP's driver does not take the answers (2.2.0: from tests/ps2test).
+ */
+#define PS2T_MASK_G1    ((volatile unsigned short *)0xFEC0011A)    /* GAVIN group 1 mask */
+#define PS2T_PEND_G1    ((volatile unsigned short *)0xFEC00102)    /* GAVIN group 1 pending */
+#define PS2T_INTS       0x0005                                      /* interrupts 16 (keyboard) and 18 (mouse) */
+
+/*
+ * ps2t_read - wait for a byte from the controller
+ * Input:  jiffies = how long to wait at most
+ * Output: the byte, or -1 if none came
+ */
+static short ps2t_read(long jiffies) {
+    long end = sys_time_jiffies() + jiffies;
+    do {
+        if (*PS2_STATUS & PS2_STAT_OBF) {
+            return (short)*PS2_DATA_BUF;
+        }
+    } while (sys_time_jiffies() < end);
+    return -1;
+}
+
+/*
+ * ps2t_write - send a byte to the controller's command port or data port
+ * Input:  port = PS2_CMD_BUF or PS2_DATA_BUF; b = the byte
+ * Output: 0, or -1 if the controller stayed busy
+ */
+static short ps2t_write(volatile unsigned char * port, unsigned char b) {
+    long end = sys_time_jiffies() + 30;
+    while (*PS2_STATUS & PS2_STAT_IBF) {
+        if (sys_time_jiffies() >= end) {
+            return -1;
+        }
+    }
+    *port = b;
+    return 0;
+}
+
+/*
+ * ps2t_device - send a byte to the device on a port and collect its answer
+ * Input:  port = 1 or 2; cmd = the byte; answer = room for up to 3 bytes; jiffies = how long to
+ *         wait for each byte
+ * Output: the number of bytes that came back (0 when none, or the controller was busy)
+ */
+static short ps2t_device(short port, unsigned char cmd, short * answer, long jiffies) {
+    short n = 0, b;
+
+    while (ps2t_read(1) >= 0) {
+        /* throw away anything left over */
+    }
+    if (port == 2 && ps2t_write(PS2_CMD_BUF, 0xD4)) {      /* $D4: the next byte goes to port 2 */
+        return 0;
+    }
+    if (ps2t_write(PS2_DATA_BUF, cmd)) {
+        return 0;
+    }
+    while (n < 3 && (b = ps2t_read(jiffies)) >= 0) {
+        answer[n++] = b;
+    }
+    return n;
+}
+
+/*
+ * ps2t_check - print one check of TEST PS2 and count it
+ * Input:  channel = where to print; ok = whether it passed; what = what was checked
+ *         failed, total = the counters
+ * Output: ok
+ */
+static short ps2t_check(short channel, short ok, const char * what, long * failed, long * total) {
+    print(channel, ok ? "  ok    " : "  FAIL  ");
+    print(channel, what);
+    print(channel, "\n");
+    (*total)++;
+    if (!ok) (*failed)++;
+    return ok;
+}
+
+/*
+ * ps2t_checks - the checks of TEST PS2: the controller answers, a keyboard is on port 1 or 2 (it
+ * answers the ID command with $AB), and it answers ECHO, RESET (with its self-test) and ENABLE
+ * Input:  channel = where to print; failed, total = the counters
+ * Output: none
  *
- * Reads the PS/2 driver's queue directly, so the codes shown are the PS/2 keyboard's only, also
- * on the A2560K where the console reads the built-in keyboard. Each code is the MCP scan code
- * (low byte, bit 7 set when the key goes up) with the modifiers in the high byte.
+ * The A2560K has one PS/2 socket, wired to port 2; other machines have the keyboard on port 1.
+ * The ID command is asked first because a mouse takes ECHO ($EE) as "wrap mode" and would stop
+ * working. RESET and ENABLE leave the keyboard as the MCP's driver sets it up at start.
+ */
+static void ps2t_checks(short channel, long * failed, long * total) {
+    char line[100];
+    short answer[3], n, port, b;
+    unsigned short mask_before = *PS2T_MASK_G1;
+
+    *PS2T_MASK_G1 = mask_before | PS2T_INTS;
+
+    b = -1;
+    if (ps2t_write(PS2_CMD_BUF, PS2_CTRL_READCMD) == 0) {
+        b = ps2t_read(30);
+    }
+    sprintf(line, "the keyboard controller answers (command byte $%02X)", (unsigned short)(b & 0xff));
+    ps2t_check(channel, b >= 0, (b >= 0) ? line : "the keyboard controller answers", failed, total);
+
+    for (port = 1; port <= 2; port++) {
+        n = ps2t_device(port, 0xF2, answer, 30);            /* $F2: identify */
+        if (n >= 2 && answer[0] == PS2_RESP_ACK && answer[1] == 0xAB) {
+            break;
+        }
+    }
+    if (port > 2) {
+        ps2t_check(channel, 0, "a PS/2 keyboard answers on port 1 or 2 (is one plugged in?)", failed, total);
+    } else {
+        sprintf(line, "a PS/2 keyboard answers on port %d", port);
+        ps2t_check(channel, 1, line, failed, total);
+
+        n = ps2t_device(port, 0xEE, answer, 30);            /* ECHO */
+        ps2t_check(channel, n >= 1 && answer[0] == 0xEE, "ECHO: the keyboard sends $EE back", failed, total);
+
+        n = ps2t_device(port, 0xFF, answer, 120);           /* RESET: $FA, then $AA after the self-test */
+        ps2t_check(channel, n >= 2 && answer[0] == PS2_RESP_ACK && answer[1] == 0xAA,
+                   "RESET: the keyboard's self-test passes ($FA $AA)", failed, total);
+
+        n = ps2t_device(port, 0xF4, answer, 30);            /* ENABLE */
+        ps2t_check(channel, n >= 1 && answer[0] == PS2_RESP_ACK, "ENABLE: the keyboard acknowledges ($FA)", failed, total);
+    }
+
+    *PS2T_PEND_G1 = PS2T_INTS;                              /* write 1 = clear what came in meanwhile */
+    *PS2T_MASK_G1 = mask_before;
+}
+#endif
+
+/*
+ * cli_test_ps2 - TEST PS2: check the PS/2 keyboard, then show its scan codes until ESC (or CTRL-C
+ * on the A2560K's built-in keyboard)
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 when the checks passed, ERR_GENERAL when not (the A2560U only shows the codes: 0)
+ *
+ * 2.2.0: on the A2560K and A2560X it first checks the keyboard controller and the keyboard (see
+ * ps2t_checks; from tests/ps2test). Then it reads the PS/2 driver's queue directly, so the codes
+ * shown are the PS/2 keyboard's only, also on the A2560K where the console reads the built-in
+ * keyboard. Each code is the MCP scan code (low byte, bit 7 set when the key goes up) with the
+ * modifiers in the high byte.
  */
 short cli_test_ps2(short channel, int argc, const char * argv[]) {
     unsigned short scancode;
+    long failed = 0, total = 0;
+
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
+    ps2t_checks(channel, &failed, &total);
+#endif
 
     test_esc_note(channel, "PS2");
-    print(channel, "Press keys on a PS/2 keyboard.\n");
+    print(channel, "Press keys on the PS/2 keyboard.\n");
 
     do {
         scancode = kbd_get_scancode();
@@ -261,7 +400,10 @@ short cli_test_ps2(short channel, int argc, const char * argv[]) {
         }
     } while (!test_quit(channel, scancode));
 
-    return test_done(channel, "PS2");
+    if (total == 0) {
+        return test_done(channel, "PS2");
+    }
+    return test_result(channel, "PS2", failed, total);
 }
 
 /*
@@ -624,37 +766,191 @@ short cli_test_panic(short channel, int argc, const char * argv[]) {
     return argc / x;
 }
 
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
 /*
- * cli_test_rtc - TEST RTC: switch on the RTC periodic interrupt (250 ms) and print a line each time the jiffy count changes, until ESC
- * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0 (it shows, it does not check); the RTC interrupt stays on
+ * TEST CACHE (2.2.0: from tests/cachebench): how much faster the CPU's caches make two kinds of
+ * work. Each is run for CACHE_TEST_JIFFIES with the caches off, then on, and the rounds done are
+ * compared.
  */
-short cli_test_rtc(short channel, int argc, const char * argv[]) {
-    char buffer[160];
-    long ticks;
+#define CACHE_TEST_JIFFIES  30          /* half a second per measurement */
+#define CACHE_TEST_LONGS    1024        /* 4 KB: fits in the 68040's 4 KB data cache */
+#define CACHE_TEST_GAIN     150         /* a check passes when the caches make it this fast, in % */
 
-    *RTC_RATES = 0x0e;          /* Periodic interrupt rate: 250 ms */
-    *RTC_ENABLES = RTC_PIE;     /* Turn on the periodic interrupt */
-    int_enable(INT_RTC);
+static unsigned long cache_test_buf[CACHE_TEST_LONGS];
 
-    ticks = sys_time_jiffies();
+/*
+ * cache_test_regs - arithmetic that stays in the CPU's registers: only the instruction fetches
+ * reach memory, so this is the instruction cache's work
+ * Input:  x = a start value
+ * Output: a value that depends on every round, so the compiler cannot leave the loop out
+ */
+static unsigned long cache_test_regs(unsigned long x) {
+    unsigned long i;
+    for (i = 0; i < 1000; i++) {
+        x = (x << 1) ^ (x >> 3) ^ i;
+    }
+    return x;
+}
 
-    test_esc_note(channel, "RTC");
-    sprintf(buffer, "Waiting for updated ticks starting from %ld\n", ticks);
-    print(channel, buffer);
+/*
+ * cache_test_read - add up the 4 KB buffer once: the data cache's work
+ * Input:  none
+ * Output: the sum (so the reads cannot be left out)
+ */
+static unsigned long cache_test_read(void) {
+    unsigned long sum = 0;
+    const unsigned long * p;
+    const unsigned long * end = cache_test_buf + CACHE_TEST_LONGS;
+    for (p = cache_test_buf; p < end; p++) {     /* a pointer, not an index (the Calypsi index bug) */
+        sum += *p;
+    }
+    return sum;
+}
 
-    while (!test_esc_pressed(channel)) {
-        if (ticks < sys_time_jiffies()) {
-            /* We got the periodic interrupt */
+/*
+ * cache_test_rounds - how many rounds of one kind of work fit in CACHE_TEST_JIFFIES
+ * Input:  which = 0 for the register loop, 1 for the reads
+ * Output: the rounds done
+ */
+static long cache_test_rounds(short which) {
+    static volatile unsigned long sink;
+    long rounds = 0, t0, t;
 
-            sprintf(buffer, "Tick! %ld\n", ticks);
-            print(channel, buffer);
+    t = sys_time_jiffies();
+    while ((t0 = sys_time_jiffies()) == t) {
+        /* start at the start of a jiffy */
+    }
+    while (sys_time_jiffies() - t0 < CACHE_TEST_JIFFIES) {
+        sink += (which == 0) ? cache_test_regs((unsigned long)rounds) : cache_test_read();
+        rounds++;
+    }
+    return rounds;
+}
 
-            ticks = sys_time_jiffies();
+/*
+ * cli_test_cache - TEST CACHE: do the CPU's caches make it faster?
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 when both checks passed, ERR_GENERAL when not
+ *
+ * Two checks: the register loop (instruction cache) and reading 4 KB again and again (data
+ * cache) each run at least 1.5 times as fast with the caches on as with them off. The caches are
+ * put back as they were (SET CACHE, the boot option) at the end, also when they were off.
+ */
+short cli_test_cache(short channel, int argc, const char * argv[]) {
+    char line[100];
+    long off[2], on[2], gain;
+    long failed = 0;
+    short was = cache_wanted;
+    short which;
+    unsigned long * p;
+    static const char * const names[2] = { "register loop (instruction cache)", "4 KB read (data cache)" };
+
+    for (p = cache_test_buf; p < cache_test_buf + CACHE_TEST_LONGS; p++) {
+        *p = (unsigned long)p;
+    }
+    sprintf(line, "Timing two loops with the caches off and on (the caches are %s now)...\n", cache_state_text());
+    print(channel, line);
+
+    cache_set(0);
+    off[0] = cache_test_rounds(0);
+    off[1] = cache_test_rounds(1);
+    cache_set(1);
+    on[0] = cache_test_rounds(0);
+    on[1] = cache_test_rounds(1);
+    cache_set(was);
+
+    for (which = 0; which < 2; which++) {
+        gain = (off[which] > 0) ? (on[which] * 100) / off[which] : 0;
+        sprintf(line, "  %-34s off %6ld, on %6ld rounds: %ld.%02ld x\n", names[which], off[which], on[which],
+                gain / 100, gain % 100);
+        print(channel, line);
+        if (gain < CACHE_TEST_GAIN) {
+            failed++;
         }
     }
+    return test_result(channel, "CACHE", failed, 2);
+}
+#endif
 
-    return test_done(channel, "RTC");
+/*
+ * cli_test_rtc - TEST RTC [seconds]: does the real-time clock keep time? (2.2.0: was tests/rtctest)
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name); seconds = how
+ *         long to time it (default 20, at least 5)
+ * Output: 0 when it passed, ERR_GENERAL when not
+ *
+ * Counts the changes of the RTC's seconds register against the jiffy clock, which is independent
+ * of the RTC: GAVIN timer 3 counts the frames of channel A, 60.32 a second at 800 x 600 and 60.00
+ * at 1024 x 768 (MCR_A bit 11). Only the time between the first and the last change counts, so
+ * part-seconds at the ends do not. Two checks: the seconds change at all, and the clock runs
+ * within 0.5 % of real time (a bq4802 off by more than that loses over 7 minutes a day).
+ * Before 2.2.0 TEST RTC set the RTC's periodic interrupt to 250 ms (the MCP uses 15.625 ms) and
+ * printed the jiffies.
+ */
+#define RTC_TEST_LIMIT  50              /* the most the clock may be off, in 0.01 % */
+
+short cli_test_rtc(short channel, int argc, const char * argv[]) {
+    char buffer[120];
+    long secs = 20;
+    long start, now, first_change = -1, last_change = -1, changes = 0;
+    long frame_hz_x100 = 6000;          /* jiffies a second, x 100 */
+    long real_x100, speed_x100;         /* real seconds x 100; the RTC's speed in 0.01 % */
+    unsigned char last, sec;
+    short esc = 0;
+
+    if (argc > 1) {
+        secs = cli_eval_number(argv[1]);
+        if (secs < 5) secs = 5;
+    }
+
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
+    /* The jiffies are the frames of channel A: MCR_A bit 11 says 1024 x 768 (60.00 Hz) or
+       800 x 600 (60.32 Hz) */
+    frame_hz_x100 = (*((volatile unsigned long *)0xFEC40000) & 0x00000800) ? 6000 : 6032;
+#endif
+
+    test_esc_note(channel, "RTC");
+    sprintf(buffer, "Timing the RTC's seconds against the jiffy clock (%ld.%02ld Hz) for %ld s...\n",
+            frame_hz_x100 / 100, frame_hz_x100 % 100, secs);
+    print(channel, buffer);
+
+    last = *RTC_SEC;
+    start = sys_time_jiffies();
+    while ((now = sys_time_jiffies()) - start < secs * 60) {
+        sec = *RTC_SEC;
+        if (sec != last) {
+            if (first_change < 0) {
+                first_change = now;
+            } else {
+                changes++;
+            }
+            last_change = now;
+            last = sec;
+            print(channel, ".");
+            if (test_esc_pressed(channel)) {
+                esc = 1;
+                break;
+            }
+        }
+    }
+    print(channel, "\n");
+
+    if (changes == 0) {
+        print(channel, "  The RTC's seconds did not change: the clock is stopped.\n");
+        return test_result(channel, "RTC", 2, 2);
+    }
+    if (esc && changes < 5) {
+        print(channel, "  Stopped too early to time the clock.\n");
+        return test_result(channel, "RTC", 1, 2);
+    }
+
+    /* real seconds = jiffies / Hz; speed = RTC seconds / real seconds */
+    real_x100 = ((last_change - first_change) * 10000L) / frame_hz_x100;
+    speed_x100 = (changes * 1000000L) / real_x100;
+    sprintf(buffer, "  %ld RTC seconds in %ld.%02ld real seconds: %ld.%02ld %% of real time\n",
+            changes, real_x100 / 100, real_x100 % 100, speed_x100 / 100, speed_x100 % 100);
+    print(channel, buffer);
+    return test_result(channel, "RTC",
+                       (speed_x100 < 10000 - RTC_TEST_LIMIT || speed_x100 > 10000 + RTC_TEST_LIMIT) ? 1 : 0, 2);
 }
 
 /*
@@ -2082,6 +2378,9 @@ const t_cli_test_feature cli_test_features[] = {
     {"ANSI", "ANSI: show the ANSI escape codes (colours, cursor moves)", cmd_test_ansi},
     {"BITMAP", "BITMAP: a grey ramp on the bitmap screen", cli_test_bitmap},
     {"BLIT", "BLIT [mode] [secs]: GUI blitter (0 checked blits, 4 diagnosis, 1-22 speed)", cli_test_blit},
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
+    {"CACHE", "CACHE: the CPU's caches make it faster (off and on timed)", cli_test_cache},
+#endif
     {"DAC", "DAC [0|2|3] [secs]: DAC player (0 the 19 checks, 2 tone, 3 scales + chord)", cli_test_dac},
 #if HAS_FLOPPY
     {"FDC", "FDC DSKCHG | [<lba> [WRITE <data>]]: read or write a floppy sector", cli_test_fdc},
@@ -2115,12 +2414,12 @@ const t_cli_test_feature cli_test_features[] = {
 #if HAS_PARALLEL_PORT
     {"PRINT", "PRINT: send text to the printer", cmd_test_print},
 #endif
-    {"PS2", "PS2: show the PS/2 keyboard's scan codes", cli_test_ps2},
+    {"PS2", "PS2: check the PS/2 keyboard, then show its scan codes", cli_test_ps2},
     {"PSG", "PSG [EXT|INTL|INTR|INTS]: play on the PSG sound chip", psg_test},
 #if HAS_FLOPPY
     {"RECALIBRATE", "RECALIBRATE: move the floppy head to track 0", cli_test_recalibrate},
 #endif
-    {"RTC", "RTC: the real-time clock's 250 ms interrupt", cli_test_rtc},
+    {"RTC", "RTC [secs]: the real-time clock keeps time (against the jiffies)", cli_test_rtc},
 #if HAS_FLOPPY
     {"SEEK", "SEEK <track>: move the floppy head to a track", cli_test_seek},
 #endif

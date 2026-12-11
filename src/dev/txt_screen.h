@@ -166,11 +166,14 @@ extern short txt_set_font(short screen, short width, short height, const unsigne
  * txt_set_cursor - how the cursor looks
  * Input:  screen = the screen number
  *         enable = 0 to hide it, else show it
- *         rate = its blink rate: 0 = 1 s, 1 = 0.5 s, 2 = 0.25 s, 3 = 0.2 s
+ *         rate = its blink rate: 0 = 1 s, 1 = 0.5 s, 2 = 0.25 s, 3 = 0.2 s (how long it stays on
+ *                or off); 2.2.0: TXT_CURSOR_STEADY = it does not blink
  *         c = the character of the font used as the cursor
  * Output: none
  */
 extern void txt_set_cursor(short screen, short enable, short rate, char c);
+
+#define TXT_CURSOR_STEADY   4           /* txt_set_cursor's rate for a cursor that does not blink (2.2.0) */
 
 /*
  * txt_set_cursor_visible - show or hide the cursor (sys_txt_set_cursor_visible)

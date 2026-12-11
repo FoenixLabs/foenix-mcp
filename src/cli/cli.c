@@ -228,6 +228,7 @@ void cli_ensure_console(short channel) {
     sys_chan_ioctrl(channel, CON_IOCTRL_CURS_ON, 0, 0);
 
     txt_set_mode(sys_chan_device(channel), TXT_MODE_TEXT);
+    cli_cursor_apply(sys_chan_device(channel));     /* 2.2.0: SET CURSOR's shape and speed */
 
     /* 2.1.0: back to the command line's region, everything below the top bar. A program sets
        its own regions (always below the bar, see topbar.c) and may leave one behind. */
