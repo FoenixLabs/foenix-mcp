@@ -31,13 +31,7 @@ typedef struct s_drive_info {
     char firmware_version[6];               /* The same */
     char model_name[38];                    /* The same */
     uint16_t lba_enabled;                   /* Word 49: capabilities */
-    union u1 {
-        struct s1 {
-            uint16_t lba_default_lo;
-            uint16_t lba_default_hi;
-        } lbaw;
-        uint32_t lba_default;               /* Words 60-61: the number of sectors in LBA mode */
-    } l;
+    uint32_t lba_default;                   /* Words 60-61: the number of sectors in LBA mode */
 } t_drive_info, *p_drive_info;
 
 /*

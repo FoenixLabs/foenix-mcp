@@ -164,10 +164,14 @@ short pata_identity(p_drive_info drive_info) {
 
     TRACE("copying data");
 
+    /* 2.2.0: kept in the order the port gives, as pata_read does for sectors: then byte 2n is the
+       low byte of ATA word n, as in the drive's own IDENTIFY block. The loop stored the low half
+       of each 16-bit read first, which swapped the two bytes of every word: an 80 GB drive
+       (156,301,488 sectors) read as 1,342,812,408 */
     for (i = 0; i < 512; ) {
         unsigned short data = *PATA_DATA_16;
-        g_buffer[i++] = data & 0xff;
         g_buffer[i++] = (data >> 8) & 0xff;
+        g_buffer[i++] = data & 0xff;
     }
 
     TRACE("data copied");
@@ -176,8 +180,11 @@ short pata_identity(p_drive_info drive_info) {
        signed chars */
     drive_info->flags = g_buffer[1] << 8 | g_buffer[0];
     drive_info->lba_enabled = g_buffer[99] << 8 | g_buffer[98];
-    drive_info->l.lbaw.lba_default_lo = g_buffer[121] << 8 | g_buffer[120];
-    drive_info->l.lbaw.lba_default_hi = g_buffer[123] << 8 | g_buffer[122];
+    /* 2.2.0: word 60 is the low half, word 61 the high half. They were put in a union as two
+       16-bit halves, low half first, which on the big-endian 68040/68060 made the low half the
+       top of the 32-bit count: FORMAT /hd saw a size far too small or far too large. */
+    drive_info->lba_default = ((uint32_t)(g_buffer[123] << 8 | g_buffer[122]) << 16) |
+                              (uint32_t)(g_buffer[121] << 8 | g_buffer[120]);
 
     memcpy(&(drive_info->serial_number), g_buffer + 22, sizeof(drive_info->serial_number));
 
@@ -461,7 +468,7 @@ short pata_ioctrl(short command, unsigned char * buffer, short size) {
                 return result;
             }
 
-            *p_lba_word = drive_info.l.lba_default;
+            *p_lba_word = drive_info.lba_default;
             break;
 
         case PATA_GET_SECTOR_SIZE:
