@@ -37,6 +37,7 @@
 #include "vicky_general.h"
 #include "netpool.h"
 #include "memory.h"
+#include "cache.h"
 #include "cli/mem_cmds.h"
 
 #if MODEL == MODEL_FOENIX_A2560K
@@ -380,23 +381,73 @@ short cli_test_gamepad(short channel, int argc, const char * argv[]) {
 }
 
 /*
- * cli_test_bitmap - TEST BITMAP: show a grey ramp on bitmap 0 of screen 0 until ESC, then go back to text
+ * cli_test_bitmap - TEST BITMAP: show a grey ramp on the main screen's bitmap until ESC, then go
+ * back to text
  * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
- * Output: 0
+ * Output: 0, or ERR_GENERAL when the SDRAM has no room for the picture
+ *
+ * 2.2.0: on the A2560K and A2560X the bitmap of channel B is the GUI mode: an 8 bpp frame buffer
+ * in the SDRAM, shown from GUI_BASE, with a palette of $00RRGGBB longs (see the hardware
+ * reference, "GUI mode"). The test was written for the old VICKY engine (pixels in VRAM B, the
+ * palette as bytes), which the current FPGA no longer has, so the screen stayed black. It now
+ * takes a block of SDRAM for the picture and gives it back afterwards.
  */
+#if (MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X)
+#define GUI_CTRL        ((volatile unsigned long *)0xFEC80100)  /* bit 0 fetch on; bits 2:1 depth (0 = 8 bpp) */
+#define GUI_BASE        ((volatile unsigned long *)0xFEC80104)  /* the first pixel's address in the SDRAM */
+#define GUI_STRIDE      ((volatile unsigned long *)0xFEC80108)  /* bytes per line; 0 = packed */
+#define GUI_PALETTE     ((volatile unsigned long *)0xFEC82000)  /* 256 x $00RRGGBB */
+#define GUI_WIDTH       1280
+#define GUI_HEIGHT      1024                                    /* 960 in the 1280 x 960 mode: the rest is not shown */
+
 short cli_test_bitmap(short channel, int argc, const char * argv[]) {
-    int i,m,p;
-    unsigned char j;
-    unsigned short k;
+    volatile unsigned char * picture;
+    unsigned long frame;
+    unsigned long i;
+    short x, y;
+
+    frame = mem_sdram_alloc((uint32_t)GUI_WIDTH * GUI_HEIGHT, 0, MEM_OWNER_TEST, "bitmap");
+    if (frame == 0) {
+        print(channel, "TEST BITMAP: not enough free SDRAM for the picture (1280 KB)\n");
+        return ERR_GENERAL;
+    }
+
+    /* A grey palette, and a ramp from black (left) to white (right) on every line */
+    for (i = 0; i < 256; i++) {
+        GUI_PALETTE[i] = (i << 16) | (i << 8) | i;
+    }
+    picture = (volatile unsigned char *)frame;
+    for (y = 0; y < GUI_HEIGHT; y++) {
+        for (x = 0; x < GUI_WIDTH; x++) {
+            *picture++ = (unsigned char)(((long)x * 255) / (GUI_WIDTH - 1));
+        }
+    }
+    cache_flush();                      /* the picture must be in the SDRAM, not only in the cache */
+
+    *GUI_BASE = frame;
+    *GUI_STRIDE = 0;
+    *GUI_CTRL = 1;                      /* fetch on, 8 bpp, not doubled */
+    sys_txt_set_mode(0, TXT_MODE_BITMAP);
+
+    while (sys_kbd_scancode() != 0x01) {
+        /* until ESC */
+    }
+
+    sys_txt_set_mode(0, TXT_MODE_TEXT);
+    *GUI_CTRL = 0;
+    mem_sdram_free(frame);
+    return 0;
+}
+#else
+short cli_test_bitmap(short channel, int argc, const char * argv[]) {
+    int i;
     short scan_code;
 
     // Switch to bitmap mode
     sys_txt_set_mode(0, TXT_MODE_BITMAP);
 
     *BM0_Control_Reg = 0x00000001;      // Enable BM0
-    *BM0_Addy_Pointer_Reg = 0x00000000; //Pointing to Starting of VRAM Bank A
-    // *BorderControlReg_L = 0x00000800;   // Enable
-    k = 0;
+    *BM0_Addy_Pointer_Reg = 0x00000000; // The start of the video RAM
     for (i = 0; i< 256; i++) {
         LUT_0[4*i] = i;
         LUT_0[4*i+1] = i;
@@ -417,6 +468,7 @@ short cli_test_bitmap(short channel, int argc, const char * argv[]) {
 
     return 0;
 }
+#endif
 
 /*
  * cli_test_uart - TEST UART [1 | 2]: loopback test of a serial port at 9600 8N1
