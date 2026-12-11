@@ -53,6 +53,7 @@ t_extent a2560k_b_fonts[1];                 /* The list of font resolutions */
 t_rect a2560k_b_region;                     /* The current region */
 t_point a2560k_b_cursor;                    /* The current cursor position */
 static t_soft_cursor a2560k_b_softcur;            /* 2.2.0: the steady cursor (SET CURSOR ... 0), see txt_cells.h */
+static t_point a2560k_b_cursor_screen;            /* 2.2.0: the cursor's cell on the screen, as in the cursor register */
 t_extent a2560k_b_resolution;               /* The current display resolution */
 t_extent a2560k_b_font_size;                /* The current font size */
 t_extent a2560k_b_max_size;                 /* The size of the screen in characters (without border removed) */
@@ -266,10 +267,13 @@ short txt_a2560k_b_set_font(short width, short height, const unsigned char * dat
  * a2560k_b_cursor_cell - the text memory cell under the cursor
  * Input:  none
  * Output: its address
+ *
+ * The cell the cursor register points at, kept by set_xy. Not worked out from the region: the
+ * console changes the region for a moment to insert or delete characters (txt_insert,
+ * txt_delete), and the cursor stays where it is on the screen, as the hardware cursor does.
  */
 static volatile unsigned char * a2560k_b_cursor_cell(void) {
-    return (volatile unsigned char *)VKY3_B_TEXT_MATRIX + (a2560k_b_region.origin.y + a2560k_b_cursor.y) * a2560k_b_max_size.width +
-           a2560k_b_region.origin.x + a2560k_b_cursor.x;
+    return (volatile unsigned char *)VKY3_B_TEXT_MATRIX + a2560k_b_cursor_screen.y * a2560k_b_max_size.width + a2560k_b_cursor_screen.x;
 }
 
 /*
@@ -318,7 +322,6 @@ void txt_a2560k_b_set_cursor(short enable, short rate, char c) {
  * @return 0 on success, any other number means the region was invalid
  */
  short txt_a2560k_b_set_region(p_rect region) {
-    txt_softcur_hide(&a2560k_b_softcur);     /* 2.2.0: shown again at the next set_xy */
      if ((region->size.width == 0) || (region->size.height == 0)) {
          /* Set the region to the default (full screen) */
          a2560k_b_region.origin.x = 0;
@@ -488,6 +491,8 @@ void txt_a2560k_b_set_xy(short x, short y) {
 
     /* Set register */
     *VKY3_B_CPR = (((a2560k_b_region.origin.y + y) & 0xffff) << 16) | ((a2560k_b_region.origin.x + x) & 0xffff);
+    a2560k_b_cursor_screen.x = a2560k_b_region.origin.x + x;
+    a2560k_b_cursor_screen.y = a2560k_b_region.origin.y + y;
     txt_softcur_show(&a2560k_b_softcur, a2560k_b_cursor_cell());
 }
 
