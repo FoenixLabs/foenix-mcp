@@ -1,5 +1,5 @@
 /*
- * mcp_syscalls.c - the Foenix/MCP system calls for Calypsi programs (MCP 2.1.0, A2560K)
+ * mcp_syscalls.c - the Foenix/MCP system calls for Calypsi programs (MCP 2.2.0, A2560K)
  *
  * Part of the MCP's Calypsi SDK (sdk/calypsi). Each function puts its arguments in a
  * t_syscall_params record and calls syscall() (Calypsi's A2560K library), which loads them into

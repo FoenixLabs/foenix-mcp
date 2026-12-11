@@ -1,5 +1,5 @@
 /*
- * mcp/syscalls.h - calling the Foenix/MCP from a Calypsi program (MCP 2.1.0, A2560K)
+ * mcp/syscalls.h - calling the Foenix/MCP from a Calypsi program (MCP 2.2.0, A2560K)
  *
  * Part of the MCP's Calypsi SDK (sdk/calypsi in the foenix-mcp repository). Put its include
  * folder before Calypsi's own (-I <sdk>/include) and link the library that matches the program's

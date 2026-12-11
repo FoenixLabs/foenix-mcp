@@ -11,6 +11,8 @@
  * - stdio (printf, fopen): Calypsi's library calls the MCP through the same functions
  * - 2.2.0: sys_mem_info, sys_mem_alloc, sys_mem_free (SDRAM blocks). One block is left on purpose:
  *   the MCP frees it when the program ends (TEST SDRAM then shows 0 blocks in use)
+ * - 2.2.0: sys_fsys_mkdir makes a folder (before 2.2.0 it always gave "general error"); the folder
+ *   is checked with sys_fsys_stat and removed again with sys_fsys_delete
  */
 
 #include <stdio.h>
@@ -169,6 +171,16 @@ int main(int argc, char * argv[]) {
     } else {
         printf("stdio file             fopen failed\n");
     }
+
+    /* 2.2.0: sys_fsys_mkdir works (the MCP had no case for it and always answered ERR_GENERAL) */
+    result = sys_fsys_mkdir("sdktest.dir");
+    show_result("sys_fsys_mkdir", result);
+    if (result >= 0) {
+        result = sys_fsys_stat("sdktest.dir", &file);
+        printf("  sdktest.dir %s\n", (result >= 0 && (file.attributes & AM_DIR)) ? "is a folder: ok" : "not found: WRONG");
+        show_result("sys_fsys_delete", sys_fsys_delete("sdktest.dir"));
+    }
+    printf("\n");
 
     /* 2.2.0: SDRAM blocks */
     test_sdram();

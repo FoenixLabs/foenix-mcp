@@ -288,12 +288,14 @@ typedef struct s_dir_entry {
 } t_dir_entry, *p_dir_entry;
 
 /*
- * dir_entry_insert - put an entry into a sorted list of folder entries (insertion sort)
+ * dir_entry_insert - put an entry into a list of folder entries sorted by name, without regard to
+ * case (insertion sort). 2.2.0: strcicmp, not strcmp, which put every capital before every small
+ * letter; the file system does not tell BADFONT.BIN from badfont.bin either.
  * Input:  list_pointer = the list's first entry (may change)
  *         entry = the entry to add
  * Output: none
  */
-void dir_entry_insert(p_dir_entry * list_pointer, p_dir_entry entry) {
+static void dir_entry_insert(p_dir_entry * list_pointer, p_dir_entry entry) {
     p_dir_entry list = *list_pointer;
 
     if (list == 0) {
@@ -304,7 +306,7 @@ void dir_entry_insert(p_dir_entry * list_pointer, p_dir_entry entry) {
     } else {
         p_dir_entry x = list;
         while (x != 0) {
-            if (strcmp(x->info.name, entry->info.name) >= 0) {
+            if (strcicmp(x->info.name, entry->info.name) >= 0) {
                 if (x->prev == 0) {
                     *list_pointer = entry;
                     entry->next = x;
@@ -679,7 +681,7 @@ static void ls_columns(short screen, p_dir_entry list, short count) {
 /*
  * ls_long - print one line per entry (attributes, size, date, name) and a total with the free space
  * Input:  path = the folder (for the free space)
- *         list = the sorted entries
+ *         list = the sorted entries (none for an empty folder: then only the totals)
  * Output: none
  */
 static void ls_long(const char * path, p_dir_entry list) {
@@ -782,12 +784,16 @@ short cmd_ls(short screen, int argc, const char * argv[]) {
     }
 
     cli_pager_start(screen);
-    if (count == 0) {
+    if (is_long) {
+        /* 2.2.0: also for an empty folder or no match, so the totals and the free space are shown */
+        if ((count == 0) && (pattern != 0)) {
+            print(screen, "No files match.\n");
+        }
+        ls_long(path, list);
+    } else if (count == 0) {
         if (pattern != 0) {
             print(screen, "No files match.\n");
         }
-    } else if (is_long) {
-        ls_long(path, list);
     } else {
         ls_columns(screen, list, count);
     }
