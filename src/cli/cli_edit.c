@@ -473,6 +473,10 @@ static void cli_complete_scan(t_cli_completion * comp, const char * folder,
  * '/' after a folder and a space after anything else. With several matches the part they all
  * share is filled in; when there is nothing to fill in, they are listed under the line and the
  * line is shown again. For the first word on the line the built-in commands count too.
+ *
+ * 2.2.0: the file system does not care about upper and lower case, so "b" finds BADFONT.BIN. When
+ * a file or folder name is filled in, the letters already typed are written again in the name's
+ * own case: "bADFONT.BIN" became "BADFONT.BIN". Commands keep following the user's case.
  */
 static short cli_complete(short channel, char * command_line, short i) {
     t_cli_completion comp;
@@ -520,6 +524,17 @@ static short cli_complete(short channel, char * command_line, short i) {
 
     if (comp.count == 0) {
         return i;                               // Nothing matches
+    }
+
+    if (!comp.is_command && (comp.count == 1 || comp.common > prefix_len)) {
+        // A file or folder name: write the typed letters again in the name's own case (2.2.0)
+        for (k = 0; k < prefix_len; k++) {
+            print(channel, "\x1b[D");
+        }
+        for (k = 0; k < prefix_len; k++) {
+            command_line[(prefix - command_line) + k] = comp.first[k];
+            sys_chan_write_b(channel, comp.first[k]);
+        }
     }
 
     if (comp.common > prefix_len) {
