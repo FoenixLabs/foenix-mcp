@@ -17,4 +17,34 @@ extern short cli_test_dac(short channel, int argc, const char * argv[]);
 extern short cli_test_gdma(short channel, int argc, const char * argv[]);
 extern short cli_test_blit(short channel, int argc, const char * argv[]);
 
+/*
+ * test_result - 2.2.0: the last line of a test that checks something, the same for every test:
+ * "TEST VGE: PASS, 24 of 24 checks" or "TEST VGE: FAIL, 2 of 24 checks failed"
+ * Input:  channel = where to print; name = the test's name ("VGE"); failed, total = the checks
+ * Output: 0 when none failed, ERR_GENERAL when one did (the test returns it)
+ */
+extern short test_result(short channel, const char * name, long failed, long total);
+
+/*
+ * test_done - 2.2.0: the last line of a test that only shows or plays something: "TEST PS2: done"
+ * Input:  channel = where to print; name = the test's name
+ * Output: 0 (the test returns it)
+ */
+extern short test_done(short channel, const char * name);
+
+/*
+ * test_esc_note - 2.2.0: the first line of a test that runs until ESC: "TEST PS2: ESC stops."
+ * Input:  channel = where to print; name = the test's name
+ * Output: none
+ */
+extern void test_esc_note(short channel, const char * name);
+
+/*
+ * test_esc_pressed - 2.2.0: should a test that runs until ESC stop now? Reads one scan code, if
+ * there is one; CTRL-C on the A2560K's built-in keyboard counts too.
+ * Input:  channel = the console channel the test prints to
+ * Output: 1 to stop, 0 to go on
+ */
+extern short test_esc_pressed(short channel);
+
 #endif

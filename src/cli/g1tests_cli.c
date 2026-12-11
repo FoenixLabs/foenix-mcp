@@ -122,9 +122,13 @@ static short g1t_dac_cmd(short ch, int argc, const char * argv[])
             }
             print(ch, m);
         }
-        sprintf(m, "TEST DAC: %s\n", nerr ? "FAIL" : "PASS (none failed)");
-        print(ch, m);
-        return nerr ? -1 : 0;
+        {   /* 2.2.0: the 19 checks, each a bit of nerr */
+            long failed = 0;
+            for (k = 0; k < 19; k++) {
+                if ((nerr >> k) & 1) failed++;
+            }
+            return test_result(ch, "DAC", failed, 19);
+        }
     }
     /* tone / scales: mode 2 returns at once (the hardware tone runs), mode 3 plays until the deadline */
     while (timers_jiffies() < g1t_end) {
@@ -136,8 +140,8 @@ static short g1t_dac_cmd(short ch, int argc, const char * argv[])
         for (v = 0; v < 16; v++) P[(0x400 + 32 * v) / 4] = 2;
         P[0] = 0;
     }
-    print(ch, "TEST DAC: done (sound off)\n");
-    return 0;
+    print(ch, "Sound off.\n");
+    return test_done(ch, "DAC");
 }
 
 /* ---- TEST GDMA [mode] [seconds]: 0 = random transfers over all four banks (checked), 4 = diagnostics,
@@ -217,11 +221,10 @@ static short g1t_gdma_cmd(short ch, int argc, const char * argv[])
         print(ch, m);
     }
     if (mode == 0) {
-        sprintf(m, "TEST GDMA: %s\n", (w[3] || (w[15] & 3) != 3) ? "FAIL" : "PASS");
-        print(ch, m);
-        return (w[3] || (w[15] & 3) != 3) ? -1 : 0;
+        /* 2.2.0: two checks: no transfer with a wrong byte, and transfers ran in both directions (w[15]) */
+        return test_result(ch, "GDMA", (w[3] ? 1 : 0) + (((w[15] & 3) != 3) ? 1 : 0), 2);
     }
-    return 0;
+    return test_done(ch, "GDMA");
 }
 
 /* ---- TEST BLIT [mode] [seconds]: 0 = random blits + lists over all four banks (checked, GDMA beside), 4 = diagnostics,
@@ -296,12 +299,11 @@ static short g1t_blit_cmd(short ch, int argc, const char * argv[])
         print(ch, m);
     }
     if (mode == 0) {
-        short bad = (w[3] || w[15] || w[46]) ? 1 : 0;
-        sprintf(m, "TEST BLIT: %s\n", bad ? "FAIL" : "PASS");
-        print(ch, m);
-        return bad ? -1 : 0;
+        /* 2.2.0: three checks: no blit with a wrong byte, no wrong GDMA transfer beside it, and
+           no wrong STATUS / LIST_ADDR in the lists */
+        return test_result(ch, "BLIT", (w[3] ? 1 : 0) + (w[15] ? 1 : 0) + (w[46] ? 1 : 0), 3);
     }
-    return 0;
+    return test_done(ch, "BLIT");
 }
 
 /*

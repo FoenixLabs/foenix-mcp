@@ -18,6 +18,7 @@
 #include "dev/midi.h"
 #include "simpleio.h"
 #include "syscalls.h"
+#include "cli/test_cmds.h"
 
 #include "include/A2560K/YM2151.h"
 #include "include/A2560K/YM2612_Ext.h"
@@ -65,7 +66,7 @@ short psg_test(short channel, int argc, const char * argv[]) {
     psg_attenuation(chip, 2, 15);
     psg_tone(chip, 2, 0);
 
-    return 0;
+    return test_done(channel, "PSG");
 }
 
 short sid_test(short channel, int argc, const char * argv[]) {
@@ -82,7 +83,7 @@ short sid_test(short channel, int argc, const char * argv[]) {
     sid_test_internal();
 #endif
 
-    return 0;
+    return test_done(channel, "SID");
 }
 
 
@@ -453,12 +454,12 @@ short sid_test(short channel, int argc, const char * argv[]) {
 #if HAS_OPM
 short opm_test(short channel, int argc, const char * argv[]) {
     Test_EXT_FM2151();
-    return 0;
+    return test_done(channel, "OPM");
 }
 
 short opn_test(short channel, int argc, const char * argv[]) {
     Test_EXT_FM2612();
-    return 0;
+    return test_done(channel, "OPN");
 }
 #endif
 
@@ -521,8 +522,9 @@ short opl3_test(short channel, int argc, const char * argv[]) {
     // Delay between sending bytes. If none, it seems (on the A2560U at least) some commands are missed.
     // Maybe the FIFO managed by Beatrix to feed the YM262 gets too full?
     // Even a tiny delay is enough to avoid the issue.
-    long delay = argc > 0 ? atol(argv[1]) : 10;
+    long delay = argc > 1 ? atol(argv[1]) : 10;    /* 2.2.0: was argc > 0, which read a missing argv[1] */
 
+    test_esc_note(channel, "OPL3");
     print(channel, "Loading data into OPL3...\n");
 
     i = 0;
@@ -539,8 +541,8 @@ short opl3_test(short channel, int argc, const char * argv[]) {
             for (int j=0; j<delay; j++);
     }
 
-    print(channel, "Playing now. Press 'ESC' to quit.");
-    while (sys_kbd_scancode() != 0x01 /*ESC scancode*/)
+    print(channel, "Playing now.\n");
+    while (!test_esc_pressed(channel))
         ;
 
     i = 0;
@@ -556,152 +558,156 @@ short opl3_test(short channel, int argc, const char * argv[]) {
         }
     }
 
-    return 0;
+    return test_done(channel, "OPL3");
 }
 
 #if HAS_MIDI_PORTS
 
+/*
+ * midi_tx_test - TEST MIDITX: play middle C on and off once a second on MIDI OUT, until ESC
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 (you listen, it does not check), or ERR_GENERAL when the port could not be opened
+ *
+ * 2.2.0: starts at once (it waited for the 1 key) and ends with the TEST line.
+ */
 short midi_tx_test(short channel, int argc, const char * argv[]) {
     const char note_on[] = { 0x90, 0x3c, 0x3f };
     const char note_off[] = { 0x80, 0x3c, 0x00 };
     char message[160];
-    unsigned short scancode = 0;
+    long target_jiffies;
+    short midi;
     int i;
 
-    print(channel, "Press '1' to start, 'ESC' to quit.\n");
-    while (sys_kbd_scancode() != 0x02) ;
-
-    short midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
-    if (midi > 0) {
-        while (sys_kbd_scancode() != 0x01) {
-            long target_jiffies = 0;
-
-            for (i = 0; i < 3; i++) {
-                sys_chan_write_b(midi, note_on[i]);
-                print_hex_8(channel, note_on[i]);
-                print_c(channel, ' ');
-            }
-
-            target_jiffies = sys_time_jiffies() + 60;
-            while (target_jiffies > sys_time_jiffies()) ;
-
-            for (i = 0; i < 3; i++) {
-                sys_chan_write_b(midi, note_off[i]);
-                print_hex_8(channel, note_off[i]);
-                print_c(channel, ' ');
-            }
-
-            target_jiffies = sys_time_jiffies() + 60;
-            while (target_jiffies > sys_time_jiffies()) ;
-
-            print_c(channel, '\n');
-        }
-
-        sys_chan_close(midi);
-    } else {
+    test_esc_note(channel, "MIDITX");
+    midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
+    if (midi <= 0) {
         sprintf(message, "Couldn't open MIDI port: %s\n", sys_err_message(midi));
         print(channel, message);
-        return 0;
+        return test_result(channel, "MIDITX", 1, 1);
     }
-    return 0;
-}
 
-short midi_rx_test(short channel, int argc, const char * argv[]) {
-    char message[160];
-    unsigned short scancode = 0;
-    int i;
-
-    print(channel, "Press '1' to start, and 'ESC' to exit test.\n");
-    while (sys_kbd_scancode() != 0x02) ;
-
-    short midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
-    if (midi > 0) {
-
-        i = 0;
-        while (scancode != 0x01) {
-            short input = sys_chan_read_b(midi);
-            if (input < 0) {
-                sprintf(message, "Could not read from MIDI port: %s\n", sys_err_message(input));
-                print(channel, message);
-                return 0;
-            }
-
-            if ((input != 0xf8) && (input != 0xfe)) {
-                if ((i % 16) == 0) {
-                    sprintf(message, "\n%02X", input);
-                    print(channel, message);
-                } else {
-                    sprintf(message, " %02X", input);
-                    print(channel, message);
-                }
-
-                i++;
-            }
-
-            scancode = sys_kbd_scancode();
+    while (!test_esc_pressed(channel)) {
+        for (i = 0; i < 3; i++) {
+            sys_chan_write_b(midi, note_on[i]);
+            print_hex_8(channel, note_on[i]);
+            print_c(channel, ' ');
         }
+
+        target_jiffies = sys_time_jiffies() + 60;
+        while (target_jiffies > sys_time_jiffies()) ;
+
+        for (i = 0; i < 3; i++) {
+            sys_chan_write_b(midi, note_off[i]);
+            print_hex_8(channel, note_off[i]);
+            print_c(channel, ' ');
+        }
+
+        target_jiffies = sys_time_jiffies() + 60;
+        while (target_jiffies > sys_time_jiffies()) ;
 
         print_c(channel, '\n');
-        sys_chan_close(midi);
-    } else {
-        sprintf(message, "Couldn't open MIDI port: %s\n", sys_err_message(midi));
-        print(channel, message);
-        return 0;
     }
 
-    return 0;
+    sys_chan_close(midi);
+    return test_done(channel, "MIDITX");
 }
 
-short midi_loop_test(short channel, int argc, const char * argv[]) {
+/*
+ * midi_rx_test - TEST MIDIRX: show the bytes that come in on MIDI IN (not clock or active
+ * sensing), until ESC
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 (it shows, it does not check), or ERR_GENERAL when the port could not be opened
+ *
+ * 2.2.0: starts at once (it waited for the 1 key), and reads only when a byte is there, so a
+ * quiet port no longer ends the test with a time-out.
+ */
+short midi_rx_test(short channel, int argc, const char * argv[]) {
     char message[160];
-    unsigned short scancode = 0;
-    unsigned char output;
-    short result = 0;
+    short midi, input;
+    int i = 0;
 
-    print(channel, "Plug a MIDI loopback cable between MIDI IN and MIDI OUT.\nThen press '1' to start.\n");
-    print(channel, "Press ESC to exit test.\n");
-
-    while (sys_kbd_scancode() != 0x02) ;
-
-    short midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
-    if (midi > 0) {
-        output = 1;
-        while (scancode != 0x01) {
-            print(channel, "Sending: ");
-            result = sys_chan_write_b(midi, output);
-            if (result) {
-                sprintf(message, "Unable to write a byte to the MIDI ports: %s\n", sys_err_message(result));
-                print(channel, message);
-                return 0;
-            }
-            sprintf(message, "%02X --> ", output);
-            print(channel, message);
-
-            short input = sys_chan_read_b(midi);
-            if (input < 0) {
-                sprintf(message, "Unable to read a byte to the MIDI ports: %s\n", sys_err_message(input));
-                print(channel, message);
-                return 0;
-            }
-            sprintf(message, "%02X\n", (unsigned char)input);
-            print(channel, message);
-
-            scancode = sys_kbd_scancode();
-
-            output++;
-            if (output > 0xfe) {
-                output = 1;
-            }
-        }
-
-        print(channel, "\n");
-        sys_chan_close(midi);
-    } else {
+    test_esc_note(channel, "MIDIRX");
+    midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
+    if (midi <= 0) {
         sprintf(message, "Couldn't open MIDI port: %s\n", sys_err_message(midi));
         print(channel, message);
-        return 0;
+        return test_result(channel, "MIDIRX", 1, 1);
     }
-    return 0;
+
+    while (!test_esc_pressed(channel)) {
+        if ((sys_chan_status(midi) & CDEV_STAT_READABLE) == 0) {
+            continue;
+        }
+        input = sys_chan_read_b(midi);
+        if (input < 0) {
+            continue;
+        }
+
+        if ((input != 0xf8) && (input != 0xfe)) {
+            sprintf(message, ((i % 16) == 0) ? "\n%02X" : " %02X", input);
+            print(channel, message);
+            i++;
+        }
+    }
+
+    print_c(channel, '\n');
+    sys_chan_close(midi);
+    return test_done(channel, "MIDIRX");
+}
+
+/*
+ * midi_loop_test - TEST MIDILOOP: send bytes on MIDI OUT and check they come back on MIDI IN
+ * Input:  channel, argc, argv = the command line (argv[0] is the feature name)
+ * Output: 0 when every byte came back, ERR_GENERAL when one did not
+ *
+ * 2.2.0: needs a MIDI cable from OUT to IN. Sends the bytes $01 - $7F once (data bytes, so a
+ * synthesizer in between would not act on them); each is one check. ESC stops early. Before
+ * 2.2.0 it only showed what came back.
+ */
+short midi_loop_test(short channel, int argc, const char * argv[]) {
+    char message[160];
+    short midi, input, result;
+    long failed = 0, total = 0;
+    unsigned char output;
+
+    test_esc_note(channel, "MIDILOOP");
+    print(channel, "With a MIDI cable from MIDI OUT to MIDI IN: 127 bytes...\n");
+
+    midi = sys_chan_open(CDEV_MIDI, (const uint8_t *)"", 0);
+    if (midi <= 0) {
+        sprintf(message, "Couldn't open MIDI port: %s\n", sys_err_message(midi));
+        print(channel, message);
+        return test_result(channel, "MIDILOOP", 1, 1);
+    }
+
+    /* Throw away anything already waiting */
+    while (sys_chan_status(midi) & CDEV_STAT_READABLE) {
+        sys_chan_read_b(midi);
+    }
+
+    for (output = 1; output < 0x80 && !test_esc_pressed(channel); output++) {
+        total++;
+        result = sys_chan_write_b(midi, output);
+        input = (result == 0) ? sys_chan_read_b(midi) : result;     /* waits, with a time-out */
+        if (input != output) {
+            failed++;
+            if (failed <= 5) {
+                if (input < 0) {
+                    sprintf(message, "  sent %02X: %s\n", output, sys_err_message(input));
+                } else {
+                    sprintf(message, "  sent %02X, got %02X\n", output, input);
+                }
+                print(channel, message);
+            }
+            if (failed == total && total >= 10) {
+                print(channel, "  nothing came back: is the cable in?\n");
+                break;
+            }
+        }
+    }
+
+    sys_chan_close(midi);
+    return test_result(channel, "MIDILOOP", failed, total);
 }
 
 #endif

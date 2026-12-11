@@ -277,6 +277,14 @@ static void hw_initialize(void) {
 static void os_devices_initialize(void) {
     short res;
 
+    /*
+     * 2.2.0: the channel device table is cleared first. It was cleared after the printer, MIDI and
+     * serial drivers had registered, which removed them again: opening COM1, COM2, LPT or MIDI
+     * always failed with DEV_ERR_BADDEV (-2), also for TEST UART, PRINT and the MIDI tests.
+     */
+    cdev_init_system();   // Initialize the channel device system
+    INFO("Channel device system ready.");
+
 #if HAS_PARALLEL_PORT
     /* Parallel port */
     if ((res = lpt_install())) {
@@ -320,9 +328,6 @@ static void os_devices_initialize(void) {
 #error Cannot identify screen setup
 #endif
     INFO("Text system initialized...");
-
-    cdev_init_system();   // Initialize the channel device system
-    INFO("Channel device system ready.");
 
     bdev_init_system();   // Initialize the block device system
     INFO("Block device system ready.");

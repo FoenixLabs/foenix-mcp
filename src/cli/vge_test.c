@@ -14,6 +14,7 @@
 #include "syscalls.h"
 #include "dev/channel.h"
 #include "cli/vge_test.h"
+#include "cli/test_cmds.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -52,6 +53,7 @@ typedef unsigned short u16;
 
 static short vt_chan;
 static int vt_fail;
+static int vt_total;                /* 2.2.0: the checks done, for the PASS / FAIL line */
 static char vt_msg[96];
 
 /* vt_out - print a string on the test's channel */
@@ -62,6 +64,7 @@ static void vt_check(int k, const char *name, u32 got, u32 want)
 {
     sprintf(vt_msg, "%2d %-44s %08lX %s\n", k, name, got, (got == want) ? "ok" : "FAIL");
     if (got != want) vt_fail++;
+    vt_total++;
     vt_out(vt_msg);
 }
 
@@ -175,6 +178,7 @@ short cli_test_vge(short channel, int argc, const char * argv[])
 
     vt_chan = channel;
     vt_fail = 0;
+    vt_total = 0;
     vt_out("VGE test (stages V1 - V5); the screen switches to the VGE and back\n");
     vt_all_off();
     vt_gamma_identity();
@@ -382,8 +386,6 @@ short cli_test_vge(short channel, int argc, const char * argv[])
     vt_check(24, "V5 COLL_ENABLE 0: nothing reported", V(COLL_ANY) | V(SP_HIT(0)) | V(COLL_W(6)), 0);
     vt_all_off();
 
-    sprintf(vt_msg, "VGE test: %d check(s) failed\n", vt_fail);
-    vt_out(vt_msg);
-    return vt_fail ? -1 : 0;
+    return test_result(channel, "VGE", vt_fail, vt_total);
 }
 
