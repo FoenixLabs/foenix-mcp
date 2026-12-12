@@ -32,8 +32,9 @@
  *
  * Every connection has an entry in a fixed table (no memory is
  * allocated while running). The table is walked with a pointer, not
- * with a 16-bit index: Calypsi 5.18 miscompiles conns[i] in such loops
- * (see "A note on the Calypsi compiler" in README.md). An entry is "owned" by a socket in felinc.c
+ * with a 16-bit index: Calypsi 5.12 up to 5.18.2 miscompiles conns[i]
+ * in such loops (fixed in 5.18.3, so 5.19 is fine; see "A note on the
+ * Calypsi compiler" in README.md). An entry is "owned" by a socket in felinc.c
  * (a listening socket, or one returned by felinc_accept): an owned
  * entry is only freed when its socket is closed, so the program can
  * still see that the connection ended.
@@ -1600,10 +1601,10 @@ int16_t tcp_accept( int16_t listener, uint32_t *his_ip, uint16_t *his_port )
  **********************************************************************/
 bool tcp_recv_done( int16_t conn )
 {
-	/* Through a pointer, not conns[conn] twice: Calypsi 5.18 then
-	 * multiplies conn by the entry size in place, so the second access
-	 * read far outside the table and a reset was never noticed (see
-	 * README, "A note on the Calypsi compiler")
+	/* Through a pointer, not conns[conn] twice: Calypsi up to 5.18.2
+	 * then multiplies conn by the entry size in place, so the second
+	 * access read far outside the table and a reset was never noticed
+	 * (fixed in 5.18.3; see README, "A note on the Calypsi compiler")
 	 */
 	tcp_conn *c = &conns[conn];
 

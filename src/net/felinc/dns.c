@@ -648,8 +648,9 @@ void dns_receive( uint32_t src_ip, uint16_t src_port, const uint8_t *data, size_
 
 	/* Which of our questions is it the answer to? The ID and the
 	 * server must match: an answer from anyone else is not trusted.
-	 * (A pointer, not the 16-bit index i: Calypsi 5.18 miscompiles
-	 * cache[i] in such a loop, see the Calypsi note in README.md.)
+	 * (A pointer, not the 16-bit index i: Calypsi 5.12 up to 5.18.2
+	 * miscompiles cache[i] in such a loop; fixed in 5.18.3, see the
+	 * Calypsi note in README.md.)
 	 */
 	id = dns_get16( &data[DNS_HDR_ID] );
 	for( c = cache; c < cache + DNS_CACHE_SIZE; c++ )
