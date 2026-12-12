@@ -477,10 +477,11 @@ static void dhcp_bind( uint32_t ip, const dhcp_info *info, uint32_t now )
 	lease_ntp = info->ntp;
 	lease_time = info->lease_time;
 	if( lease_time == 0 ) lease_time = DHCP_INFINITE_TIME;	/* not sent: keep it */
-	/* #if, not if: Calypsi (5.12 and 5.18) gets a comparison of two
+	/* #if, not if: Calypsi 5.12 up to 5.18.4 gets a comparison of two
 	 * constants inside && backwards, so "if( CONSTANT != 0 && ... )"
-	 * does the opposite of what it says. And this way a normal build
-	 * has no test code in it at all.
+	 * does the opposite of what it says (fixed in 5.18.5, so 5.19 is
+	 * fine; the #if stays for older compilers). And this way a normal
+	 * build has no test code in it at all.
 	 */
 #if DHCP_TEST_LEASE != 0
 	if( lease_time != DHCP_INFINITE_TIME ) lease_time = DHCP_TEST_LEASE;

@@ -60,9 +60,10 @@ static arp_entry arp_table[ARP_CACHE_SIZE];
 static arp_waiting_frame *waiting;		/* ARP_PENDING_SLOTS frames, allocated once */
 
 /* Just past the last waiting frame. The waiting frames are walked with
- * a pointer, not with a 16-bit index: Calypsi 5.18 miscompiles
- * waiting[i] in such loops (see "A note on the Calypsi compiler" in
- * README.md).
+ * a pointer, not with a 16-bit index: Calypsi 5.12 up to 5.18.2
+ * miscompiles waiting[i] in such loops (fixed in 5.18.3, so 5.19 is
+ * fine; the pointer stays for older compilers, see "A note on the
+ * Calypsi compiler" in README.md).
  */
 #define ARP_WAITING_END		(waiting + ARP_PENDING_SLOTS)
 

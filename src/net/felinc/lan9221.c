@@ -874,8 +874,8 @@ void eth_install_interrupt( void (*interrupt_handler)(void) )
 	eth_reg_write( ETH_INT_EN, INT_EN_RSFL );
 	eth_reg_write( ETH_IRQ_CFG, IRQ_CFG_IRQ_EN | IRQ_CFG_IRQ_POL | IRQ_CFG_IRQ_TYPE );
 
-	/* Through a local copy: Calypsi turns "REG = REG | bit" on a
-	 * volatile register into a one-byte bset/bclr, and a byte write
+	/* Through a local copy: Calypsi before 5.18.5 turns "REG = REG | bit"
+	 * on a volatile register into a one-byte bset/bclr, and a byte write
 	 * may be ignored by the hardware. This way the whole word is
 	 * read and written.
 	 */
