@@ -45,15 +45,6 @@ short mem_cmd_dump(short channel, int argc, const char * argv[]) {
     }
 }
 
-/*
- * test_thunk - a function to try CALL with (it logs a line)
- * Input:  none
- * Output: none
- */
-void test_thunk() {
-    logmsg(LOG_ERROR, "CALL is working.");
-}
-
 short mem_cmd_call(short channel, int argc, const char * argv[]) {
     p_thunk thunk = 0;
     TRACE ("mem_cmd_call");

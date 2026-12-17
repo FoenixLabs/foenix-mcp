@@ -66,13 +66,6 @@ extern short sdc_write(long lba, const unsigned char * buffer, short size);
 extern short sdc_status();
 
 /*
- * sdc_error - 1 if the last start-up of the card failed
- * Input:  none
- * Output: 1 or 0
- */
-extern short sdc_error();
-
-/*
  * sdc_flush - finish pending writes (bdev_flush): nothing to do, every write goes to the card
  * at once
  * Input:  none

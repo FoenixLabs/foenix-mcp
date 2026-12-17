@@ -250,14 +250,6 @@ extern void txt_put(short screen, char c);
 extern void txt_put_run(short screen, const char * s, short count);
 
 /*
- * text_put_raw - txt_put under its old name (kept for old callers)
- * Input:  screen = the screen number
- *         c = the character
- * Output: none
- */
-extern void text_put_raw(short screen, char c);
-
-/*
  * txt_print - print a string (txt_put for each character)
  * Input:  screen = the screen number
  *         message = the string, ended by a 0

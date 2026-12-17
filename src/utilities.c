@@ -47,16 +47,6 @@ short strcicmp(char const *str1, char const *str2) {
     }
 }
 
-void strtrimnl(char * text) {
-    char * x;
-    for (x = text; *x; x++) {
-        if ((*x == '\r') || (*x == '\n')) {
-            *x = 0;
-            return;
-        }
-    }
-}
-
 /* path_file_name - see utilities.h */
 const char * path_file_name(const char * path) {
     const char * slash = strrchr(path, '/');

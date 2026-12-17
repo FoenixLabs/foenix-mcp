@@ -59,13 +59,6 @@ extern short uart_configure(short uart, const char * spec);
 extern void uart_get_config(short uart, char * text, short size);
 
 /*
- * uart_has_bytes - is there a byte to read?
- * Input:  uart = 0 for COM1, 1 for COM2
- * Output: true or false
- */
-extern bool uart_has_bytes(short uart);
-
-/*
  * uart_put - send a byte; waits until the UART can take it
  * Input:  uart = 0 for COM1, 1 for COM2
  *         b = the byte

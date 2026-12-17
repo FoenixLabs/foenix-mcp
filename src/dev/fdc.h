@@ -65,13 +65,6 @@ extern short fdc_install();
 extern short fdc_init();
 
 /*
- * fdc_set_dma - move sector data by DMA or by polling the controller
- * Input:  dma = 0 for polling, anything else for DMA
- * Output: none
- */
-extern void fdc_set_dma(short dma);
-
-/*
  * fdc_read - read a sector (bdev_read)
  * Input:  lba = the sector's number
  *         buffer, size = where it goes (size: 512)

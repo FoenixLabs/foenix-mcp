@@ -163,7 +163,6 @@ short txt_a2560k_b_set_mode(short mode) {
  * 1280 x 960. The width and height asked for are ignored.
  */
 short txt_a2560k_b_set_resolution(short width, short height) {
-    int i;
     unsigned int * VKYII_LGCY_CFG           = (void *) 0xFEC80000;
     txt_softcur_hide(&a2560k_b_softcur);     /* 2.2.0: the screen changes under it */
 
@@ -193,30 +192,6 @@ short txt_a2560k_b_set_resolution(short width, short height) {
 
     /* The function used to end without a return, so callers got a random value */
     return 0;
-/*
-    for (i = 0; i < a2560k_b_caps.resolution_count; i++) {
-        if ((a2560k_b_caps.resolutions[i].width == width) && (a2560k_b_caps.resolutions[i].height == height)) {
-            msr_shadow_b &= ~( VKY3_B_MODE0 | VKY3_B_MODE1);
-
-            if ( height = 1024 )
-                    msr_shadow_b |= VKY3_B_MODE0;
-
-            // Update the kernel variables
-            a2560k_b_resolution.width = width;
-            a2560k_b_resolution.height = height;
-
-            txt_a2560k_b_set_sizes();
-
-
-            *VKY3_B_MCR &= ~( VKY3_B_MODE0 | VKY3_B_MODE1);
-
-            // Update the register
-            *VKY3_B_MCR = msr_shadow_b;
-            return 0;
-        }
-    }
-    return -1;
-    */
 }
 
 /* txt_a2560k_b_set_border - txt_set_border */
@@ -558,15 +533,6 @@ void txt_a2560k_b_init() {
     char buffer[255];
     t_rect region;
     int i;
-    // Kick the PLL
-    // If VICKY is generating a 40MHz signal, we need to switch the bit to go to 40MHz before
-    // clearing it to go back to 25MHz.
-/*
-    if (*VKY3_B_MCR & VKY3_B_CLK40) {
-        *VKY3_B_MCR |= VKY3_B_PLL | VKY3_B_MODE1;
-        *VKY3_B_MCR &= ~(VKY3_B_PLL | VKY3_B_MODE1);
-    }
-*/
     a2560k_b_resolution.width = 0;
     a2560k_b_resolution.height = 0;
     a2560k_b_font_size.width = 0;

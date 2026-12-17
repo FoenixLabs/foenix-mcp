@@ -212,31 +212,6 @@ void uart_get_config(short uart, char * text, short size) {
     text[size - 1] = 0;
 }
 
-bool uart_has_bytes(short uart) {
-    volatile unsigned char * uart_base = uart_get_base(uart);
-
-    return uart_base && (uart_base[UART_LSR] & LSR_DATA_AVAIL) ? true : false;
-}
-
-/*
- * uart_can_send - can the UART take another byte (its transmit FIFO is not full)?
- * Input:  uart = 0 for COM1, 1 for COM2
- * Output: non-zero or 0
- */
-short uart_can_send(short uart) {
-    volatile unsigned char * uart_base = uart_get_base(uart);
-
-    if (uart_base) {
-        if (uart_base[UART_LSR] & LSR_XMIT_EMPTY) {
-            return 1;
-        } else {
-            return 0;
-        }
-    } else {
-        return 0;
-    }
-}
-
 void uart_put(short uart, unsigned char b) {
     volatile unsigned char * uart_base = uart_get_base(uart);
     unsigned char status = 0;

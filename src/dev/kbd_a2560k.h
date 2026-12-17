@@ -70,13 +70,6 @@ extern unsigned char kbd_a2560k_getc();
 extern char kbd_a2560k_getc_poll();
 
 /*
- * kbd_a2560k_get_scancode_poll - kbd_a2560k_get_scancode without interrupts: reads the keyboard first
- * Input:  none
- * Output: as kbd_a2560k_get_scancode
- */
-extern unsigned short kbd_a2560k_get_scancode_poll();
-
-/*
  * kbd_a2560k_handle_irq - interrupt: read every scan code the keyboard has and queue it
  * Input:  none
  * Output: none

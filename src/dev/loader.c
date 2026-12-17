@@ -139,32 +139,6 @@ short fsys_default_loader(short chan, long destination, long * start) {
 #define FYS_SREC_MAX_LINE_LENGTH    80   /* Assume no more than 80 characters per line */
 
 /*
- * atoi_hex_1 - the value of one hexadecimal digit
- * Input:  hex = '0'-'9', 'A'-'F' or 'a'-'f'
- * Output: 0 - 15
- */
-unsigned short atoi_hex_1(char hex) {
-    if ((hex >= '0') || (hex <= '9')) {
-        return hex - '0';
-    } else if ((hex >= 'a') || (hex <= 'f')) {
-        return hex - 'a' + 10;
-    } else if ((hex >= 'A') || (hex <= 'F')) {
-        return hex - 'A' + 10;
-    } else {
-        return 0;
-    }
-}
-
-/*
- * atoi_hex - the value of two hexadecimal digits
- * Input:  hex = the two characters
- * Output: 0 - 255
- */
-unsigned short atoi_hex(char * hex) {
-    return (atoi_hex_1(hex[0]) << 4 | atoi_hex_1(hex[1]));
-}
-
-/*
  * fsys_pgz_loader - the loader for PGZ files, both the original 24-bit and the 32-bit format
  * Input:  chan, destination (ignored), start as for every loader (p_file_loader in loader.h)
  * Output: 0, or a negative error

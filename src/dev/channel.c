@@ -128,16 +128,6 @@ short chan_get_records(short channel, p_channel * chan, p_dev_chan * cdev) {
     }
 }
 
-short cdev_init(short dev) {
-    short ret = DEV_ERR_BADDEV;
-    if ((dev >= 0) && (dev < CDEV_DEVICES_MAX)) {
-        p_dev_chan cdev = &g_channel_devs[dev];
-        if (cdev->number == dev)
-            ret = cdev->init ? cdev->init() : 0;
-    }
-    return ret;
-}
-
 short chan_open(short dev, const uint8_t * path, short mode) {
     short result;
     p_channel chan;
