@@ -37,7 +37,9 @@
 #include "gabe_reg.h"
 #include "vicky_general.h"
 #include "netpool.h"
+#if HAS_NETWORK
 #include "net/net.h"
+#endif
 #include "memory.h"
 #include "cache.h"
 #include "cli/mem_cmds.h"
@@ -460,7 +462,7 @@ short cli_test_joystick(short channel, int argc, const char * argv[]) {
 
             state[i++] = '\n';
             state[i] = '\0';
-            sys_chan_write(channel, state, strlen(state));
+            sys_chan_write(channel, (const unsigned char *)state, strlen(state));
             previous = current;
         }
     }
@@ -1262,6 +1264,7 @@ short cli_test_ide(short screen, int argc, const char * argv[]) {
     return test_result(screen, "IDE", 0, 2);
 }
 
+#if HAS_NETWORK
 /* 2.0.16 (2026-11-05): LAN9221 tests ported from the A2560Me MCP (same GAVIN byte order: BYTE_TEST long = $21436587) */
 #define sys_scale_loops(n) (n)
 /*
@@ -1676,6 +1679,7 @@ short cli_test_lan(short channel, int argc, const char * argv[]) {
     lan_wr(LAN_TX_CFG, 0);
     return test_result(channel, "LAN", failed, checks);
 }
+#endif /* HAS_NETWORK */
 
 /*
  * filecmp_read - read a whole file (up to 8 MB) into memory and print how fast that went
@@ -2136,7 +2140,11 @@ short cli_test_sdram(short screen, int argc, const char * argv[]) {
  * The developer tests, which check the MCP itself rather than the hardware, come last, from
  * TEST_FIRST_DEVELOPER on; TEST without a feature lists them under their own heading. Taken out
  * in 2.2.0 (not tests): BACKGROUND, CREATE, MEMTEXT, TEXTSCROLL, TOSGRAPH, VGEDEMO. */
+#if HAS_NETWORK
 #define TEST_FIRST_DEVELOPER "NETPOOL"
+#else
+#define TEST_FIRST_DEVELOPER "PANIC"    /* 2.2.x: no network pool without the network */
+#endif
 
 const t_cli_test_feature cli_test_features[] = {
     {"ANSI", "ANSI: show the ANSI escape codes (colours, cursor moves)", cmd_test_ansi},
@@ -2156,8 +2164,10 @@ const t_cli_test_feature cli_test_features[] = {
     {"GDMA", "GDMA [mode] [secs]: GDMA (0 checked transfers, 4 diagnosis, 1-13 speed)", cli_test_gdma},
     {"IDE", "IDE: read sector 0 (the partition table) of the hard drive", cli_test_ide},
     {"JOY", "JOY: show the joystick's directions and buttons", cli_test_joystick},
+#if HAS_NETWORK
     {"LAN", "LAN [frames] [16|32] [maxlen]: LAN9221 FIFO in PHY loopback", cli_test_lan},
     {"LANBUS", "LANBUS [count]: LAN9221 bus (BYTE_TEST reads, FIFO_INT read-back)", cli_test_lanbus},
+#endif
 #if HAS_PARALLEL_PORT
     {"LPT", "LPT: set the parallel port's lines with the F keys", cli_test_lpt},
 #endif
@@ -2191,7 +2201,9 @@ const t_cli_test_feature cli_test_features[] = {
     {"VGE", "VGE: the VGE board checks (V1 - V5)", cli_test_vge},
 
     /* Developer tests (TEST_FIRST_DEVELOPER on) */
+#if HAS_NETWORK
     {"NETPOOL", "NETPOOL: the network pool allocator (with the network off)", cli_test_netpool},
+#endif
     {"PANIC", "PANIC: stop the MCP with a kernel panic", cli_test_panic},
     {"SDRAM", "SDRAM: the SDRAM block allocator (allocate, free, claim)", cli_test_sdram},
     {"END", "END", 0}

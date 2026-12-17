@@ -17,7 +17,10 @@
 #include <string.h>
 #include "dev/channel.h"
 #include "topbar.h"
+#include "features.h"
+#if HAS_NETWORK
 #include "net/net_sys.h"
+#endif
 #include "memory.h"
 #include "path.h"
 #include "cli/cli.h"
@@ -175,14 +178,18 @@ short proc_run(const char * path, int argc, char * argv[]) {
             proc_full_path(path, full);
             topbar_set_app(screen, full, 1);
 
+#if HAS_NETWORK
             /* 2.1.0: the sockets the program leaves open are closed when it ends */
             net_program_start();
+#endif
             mmu_restore();              /* 2.2.0: the MMU as the MCP wants it, whatever ran before */
             proc_exec(start, k_default_stack, argc, argv);
             cache_restore();            /* 2.2.0: the MCP's caches and TTRs, whatever the program did */
             mmu_restore();              /* 2.2.0: and the MMU's root pointers and TC */
             mem_program_end();          /* 2.2.0: the SDRAM blocks it did not keep are freed */
+#if HAS_NETWORK
             net_program_end();
+#endif
 
             topbar_set_user(screen, 0);
             topbar_set_app(screen, before, 0);

@@ -13,7 +13,10 @@
 #include "timers.h"
 #include "dev/txt_screen.h"
 #include "topbar.h"
+#include "features.h"
+#if HAS_NETWORK
 #include "net/net.h"
+#endif
 
 #if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
 #include "A2560K/vky_chan_a.h"
@@ -246,8 +249,10 @@ void rtc_handle_int() {
 
     rtc_ticks++;
 
+#if HAS_NETWORK
     /* 2.1.0: the network's turn in the background (every 15 ms), and its character in the bar */
     rtc_net_char = net_tick();
+#endif
 
     if (rtc_clock_on) {
         rtc_clock_draw();               /* 2.0.32: the title bar clock */

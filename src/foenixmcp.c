@@ -48,7 +48,9 @@ extern char __memory_start[];
 #include "boot.h"
 #include "memory.h"
 #include "netpool.h"
+#if HAS_NETWORK
 #include "net/net.h"
+#endif
 #include "mmu.h"
 #include "dev/block.h"
 #include "dev/channel.h"
@@ -118,9 +120,11 @@ int main(int argc, char * argv[]) {
         INFO("CLI initialized.");
     }
 
+#if HAS_NETWORK
     /* 2.2.0: the network's host name is the machine's name, before anything (mcp.init, a program)
      * can start the network: a machine that shows up as "FELINC" is then not running the MCP's network */
     net_hostname_init();
+#endif
 
     /* 2.0.29: switch the CPU caches on now (2.2.0: unless the boot option said off). Not earlier: the hardware set-up above
        has delay loops that count CPU cycles (LPC reset, SuperIO, PS/2), which would run too fast with

@@ -18,7 +18,10 @@
 #include "log.h"
 #include "simpleio.h"
 #include "cli/cli.h"
+#include "features.h"
+#if HAS_NETWORK
 #include "net/net.h"
+#endif
 #include "cli/settings.h"
 #include "cli/cli_edit.h"
 #include "syscalls.h"
@@ -198,6 +201,7 @@ static short cli_getchar(short channel) {
     char c;                             // The current character read from the console
 
     do {
+#if HAS_NETWORK
         if (state == CLI_ES_BASE) {
             /* 2.1.0: while the command line waits for a key, the network gets its turn (FELINC
              * works when it is polled; later an interrupt does this, then programs get it too) */
@@ -205,6 +209,7 @@ static short cli_getchar(short channel) {
                 net_poll();
             }
         }
+#endif
         c = sys_chan_read_b(channel);
         switch (state) {
             case CLI_ES_BASE:

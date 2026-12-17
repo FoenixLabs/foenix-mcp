@@ -41,11 +41,11 @@ const unsigned short a2560u_a_lut[] = {
 
 unsigned char a2560u_enable_set_sizes;    /* Flag to enable set_sizes to actually do its computation */
 t_txt_capabilities a2560u_caps;           /* The capabilities of Channel A */
-const t_extent a2560u_resolutions[] = {   /* The list of display resolutions */
+t_extent a2560u_resolutions[] = {         /* The list of display resolutions (not const: t_txt_capabilities points to it) */
     { 800, 600 },
     { 640, 480 },
     { 320, 240 } };
-const t_extent a2560u_fonts[] = {               /* The list of supported font resolutions */
+t_extent a2560u_fonts[] = {               /* The list of supported font resolutions */
     { 8, 8 }
 };
 t_rect a2560u_region;                     /* The current region */
@@ -361,13 +361,13 @@ static short txt_a2560u_set_color(unsigned char foreground, unsigned char backgr
  * A on the even address: reading A gives B and the other way round); maybe colour memory too.
  * This can go when the FPGA is corrected.
  */
-static char read_swapped_byte(const uint8_t *addr) {
+static char read_swapped_byte(volatile const uint8_t *addr) {
     if ((long)addr & 1) {
-        uint16_t w = *(uint16_t*)(addr-1);
+        uint16_t w = *(volatile const uint16_t *)(addr-1);
         return (char)w;
     }
     else {
-        uint16_t w = *(uint16_t*)(addr);
+        uint16_t w = *(volatile const uint16_t *)(addr);
         return ((uint8_t*)&w)[0];
     }
 }
@@ -435,7 +435,7 @@ static void txt_a2560u_scroll_cells(short horizontal, short vertical) {
     }
 
     /* Copy the rectangle. We can't copy byte by byte, they get swapped (FPGA bug) */
-    volatile uint8_t * const text_mem = ScreenText_A;
+    volatile uint8_t * const text_mem = (volatile uint8_t *)ScreenText_A;
     volatile uint8_t * const color_mem = ColorText_A;
 
     int delta_y = dy * a2560u_max_size.width;
@@ -449,8 +449,8 @@ static void txt_a2560u_scroll_cells(short horizontal, short vertical) {
         for (x = x0; x != x2; x += dx) {
             offset_dst += dx;
             offset_src += dx;
-            ScreenText_A[offset_dst] = read_swapped_byte(&ScreenText_A[offset_src]);
-            ColorText_A[offset_dst] = read_swapped_byte(&ColorText_A[offset_src]);
+            text_mem[offset_dst] = read_swapped_byte(&text_mem[offset_src]);
+            color_mem[offset_dst] = read_swapped_byte(&color_mem[offset_src]);
         }
     }
 
