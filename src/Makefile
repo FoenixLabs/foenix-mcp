@@ -4,16 +4,18 @@
 #
 #   make clean
 #   make UNIT=a2560k BLOCK=1 COMPILER=calypsi
+#   make UNIT=a2560u MEMORY=ram            (the A2560U test image, loaded into RAM)
 #
 # Options (see the README for the full table):
-#   UNIT      a2560k (default), a2560x (also for the GenX), a2560u, a2560u_plus
+#   UNIT      a2560k (default), a2560x (also for the GenX), a2560u (also for the U+: the
+#             machine ID in the hardware knows only the A2560U)
 #   BLOCK     the flash block to link for (1 = the MCP's place in the multi-boot layout)
 #   COMPILER  calypsi (default) or vbcc
 #   MMU       0 = leave out the 68040 MMU protection (Calypsi, 68040 machines)
 #   CPU060    1 = build for the 68LC060 of the K60 / X60 (68040 machines only; with Calypsi 5.19
 #             the image comes out the same as without it, so one image serves both CPUs;
 #             VBCC orders the code for the 060's pipeline, with the same instructions)
-#   MEMORY    flash (default) or ram (VBCC only)
+#   MEMORY    flash (default) or ram (VBCC; with Calypsi only UNIT=a2560u so far)
 #
 # The result is foenixmcp.bin (flash) or foenixmcp.s68 (ram).
 #
@@ -57,11 +59,8 @@ else ifeq ($(UNIT),a2560x)
 else ifeq ($(UNIT),a2560u)
     MODEL_NUMBER = 9
     CPU = m68k
-else ifeq ($(UNIT),a2560u_plus)
-    MODEL_NUMBER = 6
-    CPU = m68k
 else
-    $(error Unknown UNIT=$(UNIT): use a2560k, a2560x (also for the GenX), a2560u or a2560u_plus)
+    $(error Unknown UNIT=$(UNIT): use a2560k, a2560x (also for the GenX) or a2560u)
 endif
 
 # The MCP's CPU number (CPU_... in sys_general.h)
@@ -223,7 +222,7 @@ ifeq ($(UNIT),a2560k)
 else ifeq ($(CPU),m68040)
     dev_c_src += fdc.c lpt.c midi.c txt_a2560k_a.c txt_a2560k_b.c txt_cells.c superio.c
 else
-    dev_c_src += txt_a2560u.c
+    dev_c_src += txt_a2560u.c txt_cells.c
 endif
 dev_obj := $(addprefix dev/,$(dev_c_src:.c=.o))
 
@@ -245,8 +244,8 @@ $(felinc_obj): CFLAGS := $(subst -O2,,$(subst --char-is-signed,--char-is-unsigne
 # The MCP's own files in this folder
 c_obj := $(patsubst %.c,%.o,$(wildcard *.c))
 
-# The splash screen, made from a BMP file (see the rule below); the U+ uses the U's
-SPLASHSCREEN = rsrc/bitmaps/splash_$(UNIT:a2560u_plus=a2560u).o
+# The splash screen, made from a BMP file (see the rule below)
+SPLASHSCREEN = rsrc/bitmaps/splash_$(UNIT).o
 
 DEPS = $(cpu_obj) $(c_obj) $(dev_obj) $(fatfs_obj) $(snd_obj) $(cli_obj) $(net_obj) $(SPLASHSCREEN)
 ifeq ($(COMPILER),calypsi)
@@ -305,8 +304,22 @@ foenixmcp.bin: $(DEPS) $(CALYPSI_RULES)
 $(CALYPSI_RULES):
 	@echo "COMPILER=calypsi: no linker rules $@ (only BLOCK=1 of UNIT=a2560k and a2560x so far; use COMPILER=vbcc)" && false
 
-foenixmcp.s68:
-	@echo "COMPILER=calypsi: MEMORY=ram is not supported" && false
+# 2.2.x: the A2560U test image, loaded into RAM and started there: Motorola S-records with 24-bit
+# addresses (S28) and the start address. No flash block, so no block name. The linker writes
+# the S-records next to its ELF file (foenixmcp.elf -> foenixmcp.s28). Their start address is
+# coldboot, so a loader that jumps there gets the same start as a reset.
+CALYPSI_RAM_RULES = calypsi/$(UNIT)_ram.scm
+foenixmcp.s68: $(DEPS) $(CALYPSI_RAM_RULES)
+	@$(CC) --version | awk '/version/ { split($$NF, v, "."); \
+		if (v[1] * 10000 + v[2] * 100 + v[3] < 51900) { print "Calypsi " $$NF ": 5.19 or newer is needed"; exit 1 } }'
+	$(PYTHON3) ../tools/check_sdk.py ..
+	$(RM) foenixmcp.elf foenixmcp.s28
+	$(LD) -o foenixmcp.elf $(FILES_TO_LINK) $(CALYPSI_RAM_RULES) --output-format=S28 \
+		--program-start coldboot --rtattr printf=nofloat --list-file=foenixmcp.map --cross-reference
+	mv foenixmcp.s28 $@
+
+$(CALYPSI_RAM_RULES):
+	@echo "COMPILER=calypsi: no linker rules $@ (MEMORY=ram: only UNIT=a2560u so far)" && false
 
 else
 
@@ -331,4 +344,4 @@ rsrc/bitmaps/splash_%.c: rsrc/bitmaps/splash_%.bmp
 # Remove what the build made, for every machine and both compilers
 BUILT_FILES = $(wildcard *.o */*.o */*/*.o *.lst */*.lst */*/*.lst)
 clean:
-	$(RM) $(subst /,$(SEP),$(BUILT_FILES)) *.map *.raw
+	$(RM) $(subst /,$(SEP),$(BUILT_FILES)) *.map *.raw *.elf *.s28 *.s68

@@ -39,9 +39,10 @@
 #include "syscalls.h"
 #include "timers.h"
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || (MODEL == MODEL_FOENIX_A2560U && defined(__CALYPSI_CC__))
 /* Start of the MCP's own RAM, from the linker script (vlink_*.cmd: ___memory_start;
- * VBCC adds one underscore to C names). Used as the top of RAM for programs. */
+ * VBCC adds one underscore to C names) or the Calypsi start-up code. Used as the top of RAM
+ * for programs. */
 extern char __memory_start[];
 #endif
 #include "boot.h"
@@ -180,9 +181,9 @@ static void hw_initialize(void) {
      * in the flash builds), so the top of RAM must be there. The old fixed value
      * $00BD0000 was not in system RAM at all on the K25 (it is video RAM B), so a
      * program that reserved memory there wrote into the screen.
-     * TODO: the A2560U/U+ still use the old value: their RAM layout differs and
-     * has not been checked on a board. */
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
+     * 2.2.x: the Calypsi A2560U build too (m68k/calypsi/startup_m68k.s). The old VBCC
+     * A2560U build still uses the old value, which is not RAM on the A2560U either. */
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || (MODEL == MODEL_FOENIX_A2560U && defined(__CALYPSI_CC__))
     mem_init((uint32_t)__memory_start);
 #else
     mem_init(0xbd0000);

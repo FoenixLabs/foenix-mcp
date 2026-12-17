@@ -253,7 +253,9 @@ static void boot_splash_show(short screen, short hires) {
 
     txt_set_resolution(screen, 0, 0);           /* the resolution the DIP switch chooses */
     txt_set_border(screen, 0, 0);
-    txt_set_font(screen, 8, 16, BM437_IBM_Model3_Alt4);
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
+    txt_set_font(screen, 8, 16, BM437_IBM_Model3_Alt4);    /* the A2560U's text driver keeps its 8 x 8 font */
+#endif
 
     region.origin.x = 0;
     region.origin.y = 0;
@@ -429,7 +431,7 @@ void boot_from_bdev(short device) {
     char initial_path[10];
 #if MODEL == MODEL_FOENIX_A2560K
     unsigned int boot_dip = 0;        // The setting on the user and boot mode DIP switches
-#elif MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_A2560U_PLUS     /* 2.2.0: the last test was always true */
+#elif MODEL == MODEL_FOENIX_A2560X || MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS     /* 2.2.0: the last test was always true; 2.2.x: the A2560U was missing */
     unsigned short boot_dip = 0;        // The setting on the user and boot mode DIP switches
 #endif
     short bootable = 0;                 // Is the boot sector of the selected device bootable?
