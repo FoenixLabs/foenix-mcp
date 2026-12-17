@@ -23,9 +23,9 @@
 #define GABE_LFSR_DATA      ((volatile unsigned short *)0x00B00008) // Read Only
 #define GABE_LFSR_STAT      ((volatile unsigned short *)0x00B0000A) // Read Only
 #define GABE_MACHINE_ID     ((volatile unsigned short *)0x00B0000C) // Machine ID - Read Only
-#define GABE_MACH_ID_MASK   0x0003  // 1001 = A2560U and U+
+#define GABE_MACH_ID_MASK   0x000F  // 1001 = A2560U and U+ (2.2.x: was 0x0003, too small for 1001)
 #define GABE_MEMORY_BANKS   0x00C0  // 10 = 2 MB, 11 = 4 MB
-#define GABE_CPU_SPEED      0x0F00
+#define GABE_CPU_SPEED      0x0F00  // the SYSCLK_xxx number (sys_general.h), 001 = 20 MHz
 #define GABE_CPU_ID         0xF000  // 0000 = MC68SEC000 @ 20MHz
 
 #define GAVIN_ATARI_JOYSTICK ((volatile unsigned short *)0x00B00500)
