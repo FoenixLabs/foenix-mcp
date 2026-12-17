@@ -317,10 +317,6 @@ void txt_put(short screen, char c) {
     }
 }
 
-void text_put_raw(short screen, char c) {
-    txt_put(screen, c);
-}
-
 void txt_print(short screen, const char * message) {
     const char * x = message;
 

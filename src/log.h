@@ -3,8 +3,8 @@
  *
  * The debug log, the error texts and the panic screen. Log messages go to one place, chosen in
  * the Makefile (LOG_CHANNEL): COM1 or COM2, or a screen. The ERROR / INFO / DEBUG / TRACE macros
- * below are left out of the build entirely when their level is above DEFAULT_LOG_LEVEL, so they
- * cost nothing in a normal build.
+ * below are left out of the build entirely when their level is above DEFAULT_LOG_LEVEL (TRACE
+ * also unless LOG_TRACE_ON is 1), so they cost nothing in a normal build.
  */
 
 #ifndef __LOG_H
@@ -67,11 +67,10 @@ extern void err_print(short channel, const char * message, short err_number);
 extern void panic(void);
 
 /*
- * buzzer_on, buzzer_off - switch the buzzer on or off (a sound clue when debugging)
+ * buzzer_off - switch the buzzer off
  * Input:  none
  * Output: none
  */
-void buzzer_on(void);
 void buzzer_off(void);
 
 /*
@@ -89,14 +88,6 @@ extern void log_init(void);
  * Output: none
  */
 extern void log_setlevel(short level);
-
-/*
- * set_log_channel - send the log elsewhere (LOG_CHANNEL_xxx above: these are not MCP channels;
- * switching may set the device up again)
- * Input:  channel = LOG_CHANNEL_xxx
- * Output: none
- */
-extern void set_log_channel(short channel);
 
 /*
  * logmsg - log a message, printf-style
@@ -123,14 +114,6 @@ extern void log3(short level, const char * message1, const char * message2, cons
  * Output: none
  */
 extern void log_num(short level, char * message, int n);
-
-/*
- * log_c - log one character
- * Input:  log_level = the message's level
- *         c = the character
- * Output: none
- */
-extern void log_c(short log_level, char c);
 
 /*
  * Send a message to the debugging channel.
@@ -190,7 +173,13 @@ extern void log_c(short log_level, char c);
 # define DEBUG7(a,b,c,d,e,f,g,h)
 #endif
 
-#if 0 && DEFAULT_LOG_LEVEL >= LOG_TRACE
+/* TRACE needs LOG_TRACE_ON = 1 as well (Makefile): it logs every entry into a traced function,
+   too much for a normal debug build at level 4 or 5 */
+#ifndef LOG_TRACE_ON
+  #define LOG_TRACE_ON 0
+#endif
+
+#if LOG_TRACE_ON && DEFAULT_LOG_LEVEL >= LOG_TRACE
 #define TRACE(a) if (log_level >= LOG_TRACE) { do_log(a); }
 #define TRACE1(a,b) if (log_level >= LOG_TRACE) { snprintf(logbuf,200,a,b);do_log(logbuf); }
 #define TRACE2(a,b,c) if (log_level >= LOG_TRACE) { snprintf(logbuf,200,a,b,c);do_log(logbuf); }
@@ -209,6 +198,5 @@ extern void log_c(short log_level, char c);
 # define TRACE6(a,b,c,d,e,f,g)
 # define TRACE7(a,b,c,d,e,f,g,h)
 #endif
-#define TRACEC(c)   log_c(LOG_TRACE, c);
 
 #endif

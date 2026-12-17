@@ -534,7 +534,6 @@ short opl3_test(short channel, int argc, const char * argv[]) {
             break;
 
         data = opl3_tone_on[i++];
-        //print_hex_32(channel, (unsigned long)(&OPL3_PORT[reg]));print(channel, " ");print_hex_8(channel, data);print(channel, "\n");
         OPL3_PORT[reg] = data;
 
         if (delay)

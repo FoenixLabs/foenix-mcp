@@ -76,19 +76,6 @@ void lba_2_chs(unsigned long lba, unsigned char * cylinder, unsigned char * head
     *sector = (unsigned char)((lba % fdc_sectors_per_track) + 1);
 }
 
-void fdc_set_dma(short dma) {
-    fdc_use_dma = dma;
-}
-
-/*
- * fdc_media_change - mark the disk as changed: it must be started again before use
- * Input:  none
- * Output: none
- */
-void fdc_media_change() {
-    g_fdc_stat = FDC_STAT_NOINIT;
-}
-
 /*
  * fdc_media_check_change - was the disk changed? (the controller's disk-change line) If so,
  * step the heads to clear the line, and mark the disk as changed.
@@ -610,24 +597,6 @@ short fdc_reset() {
     fdc_motor_on();
 
     return 0;
-}
-
-/*
- * fdc_log_transaction - write a command and its results to the log (debugging)
- * Input:  trans = the command
- * Output: none
- */
-void fdc_log_transaction(p_fdc_trans trans) {
-    char buffer[160];
-    short i;
-
-    sprintf(buffer, "Command: %02X\n", trans->command);
-    print(0, buffer);
-
-    for (i = 0; i < trans->parameter_count; i++) {
-        sprintf(buffer, "Parameter %d: %02X\n", i, trans->parameters[i]);
-        print(0, buffer);
-    }
 }
 
 /*

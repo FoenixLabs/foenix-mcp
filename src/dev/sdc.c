@@ -746,9 +746,6 @@ short sdc_status() {
     TRACE1("sdc_status: %x", (short)status);
     return status;
 }
-short sdc_error() {
-    return g_sdc_error;
-}
 
 short sdc_flush() {
     return 0;

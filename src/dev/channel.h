@@ -118,13 +118,6 @@ extern void chan_free(p_channel chan);
 extern p_channel chan_get_record(short c);
 
 /*
- * cdev_init - start a device (its driver's init)
- * Input:  dev = the device number
- * Output: 0, or a negative error (DEV_ERR_BADDEV: no such device)
- */
-extern short cdev_init(short dev);
-
-/*
  * chan_open - open a channel on a device (sys_chan_open)
  * Input:  dev = the device number
  *         path = how the device is to be opened (device-specific)

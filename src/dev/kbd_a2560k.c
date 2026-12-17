@@ -561,11 +561,6 @@ char kbd_a2560k_getc_poll() {
     return kbd_a2560k_getc();
 }
 
-unsigned short kbd_a2560k_get_scancode_poll() {
-    kbd_a2560k_handle_irq();
-    return kbd_a2560k_get_scancode();
-}
-
 void kbd_a2560k_set_caps_led(short colors) {
     kbd_a2560k_leds = (kbd_a2560k_leds & 0xF1FF) | ((colors & 0x07) << 9);
     *GABE_MO_LEDS = kbd_a2560k_leds;

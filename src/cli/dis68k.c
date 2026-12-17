@@ -747,17 +747,8 @@ void disasm(unsigned long int start, unsigned long int end) {
                         }
                         /* 0=B, 1=W, 2=L */
 
-                        /*
-                        printf("smode = %i dmode = %i ",smode,dmode);
-                        printf("sreg = %i dreg = %i \n",sreg,dreg);
-                        */
-
-                        /* check for illegal modes */
-                        // smode=1, size=1 is legal; 36 0d
-                        // if ((smode == 1) && (size == 1)) break;
-                        // smode=9 is legal; 2d 40 ff ec
-                        // smode=10 is legal; 30 3b 00 00
-                        // if ((smode == 9) || (smode == 10)) break;
+                        /* check for illegal modes (legal: smode 1 with size 1, as in 36 0d;
+                           smode 9, as in 2d 40 ff ec; smode 10, as in 30 3b 00 00) */
                         if (smode > 11) break;
                         if (dmode == 1) break;
                         if (dmode >= 9) break;

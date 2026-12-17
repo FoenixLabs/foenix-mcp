@@ -49,10 +49,6 @@ static short uart; // UART id to use with the uart_xxx functions
 #define UART_COM1 0
 #define UART_COM2 1
 
-void buzzer_on(void) {
-    *(GABE_CTRL_REG) |= BUZZER_CONTROL;
-}
-
 
 void buzzer_off(void) {
     *(GABE_CTRL_REG) &= ~BUZZER_CONTROL;
@@ -429,13 +425,6 @@ void log_setlevel(short level) {
     log_level = level;
 }
 
-void set_log_channel(short channel) {
-    /* 2.2.0: this called log_init, which set log_channel back to LOG_CHANNEL: it did nothing */
-    if (log_channel != channel) {
-        log_open(channel);
-    }
-}
-
 /*
  * log_to_uart, log_to_screen, log_to_channel_A_low_level - write one log line to the serial port,
  * to a screen, or straight into channel A's text memory (do_log points to one of them)
@@ -500,11 +489,4 @@ void log_num(short level, char * message, int n) {
         sprintf(line, "%s%08X", message, n);
         logmsg(level, line);
     }
-}
-
-void log_c(short level, char c) {
-    char line[2];
-    line[0] = c;
-    line[1] = '\0';
-    logmsg(level, line);
 }

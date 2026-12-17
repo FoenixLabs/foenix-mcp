@@ -95,14 +95,19 @@ DEFINES = -DCPU=$(CPU_NUMBER) -DMODEL=$(MODEL_NUMBER)
 # LOG_CHANNEL is where the log goes:
 #   10 COM1, 11 COM2, 0 screen channel A, 1 screen channel B,
 #   2 channel A written directly (does not use the MCP's console)
+# TRACE messages (every entry into a traced function) also need LOG_TRACE_ON = 1, with level 4 or 5.
 DEFAULT_LOG_LEVEL = 1
 LOG_CHANNEL = 10
+LOG_TRACE_ON = 0
 
 ifneq ($(DEFAULT_LOG_LEVEL),)
     DEFINES := $(DEFINES) -DDEFAULT_LOG_LEVEL=$(DEFAULT_LOG_LEVEL)
 endif
 ifneq ($(LOG_CHANNEL),)
     DEFINES := $(DEFINES) -DLOG_CHANNEL=$(LOG_CHANNEL)
+endif
+ifeq ($(LOG_TRACE_ON),1)
+    DEFINES := $(DEFINES) -DLOG_TRACE_ON=1
 endif
 
 

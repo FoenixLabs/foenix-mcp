@@ -34,14 +34,12 @@ extern void print_box(short channel, const char * message);
 extern void print_c(short channel, char c);
 
 /*
- * print_hex_8, print_hex_16, print_hex_32 - print a number as 2, 4 or 8 hex digits (no $)
+ * print_hex_8 - print a number as 2 hex digits (no $)
  * Input:  channel = the channel
  *         n = the number
  * Output: none
  */
 extern void print_hex_8(short channel, unsigned short n);
-extern void print_hex_16(short channel, unsigned short n);
-extern void print_hex_32(short channel, unsigned long n);
 
 /*
  * bcd_to_i - the value of a BCD byte

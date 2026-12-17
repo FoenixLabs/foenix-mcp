@@ -82,21 +82,6 @@ const t_ansi_seq ansi_sequence[] = {
 };
 
 /*
- * ansi_start_code - does an escape sequence start with this character (ESC)?
- * Input:  c = the character
- * Output: 1 or 0
- */
-short ansi_start_code(char c) {
-    switch (c) {
-        case '\x1b':
-            return 1;
-
-        default:
-            return 0;
-    }
-}
-
-/*
  * ansi_match_pattern - carry out the escape sequence collected in the channel's buffer; one the
  * console does not know is printed as it is
  * Input:  chan = the console channel; con_data = its state
