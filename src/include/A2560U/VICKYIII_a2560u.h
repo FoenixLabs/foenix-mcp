@@ -52,7 +52,7 @@
 #define LineInterrupt2_A            ((volatile unsigned short *)0x00B4001C)
 #define LineInterrupt3_A            ((volatile unsigned short *)0x00B4001E)
 
-#define MousePointer_Mem_A          ((volatile unsigned short *)0x00B40400)
+#define MousePointer_Mem_A          ((volatile unsigned long *)0x00B40400)   /* 2.2.x: 32-bit pixels $AA RRGGBB, as on the A2560K (not checked on a board) */
 #define MousePtr_A_CTRL_Reg         ((volatile unsigned short *)0x00B40C00)
 #define MousePtr_En                 0x0001
 

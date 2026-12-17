@@ -20,8 +20,11 @@
 #include "cli/dos_copy.h"
 #include "cli/dos_cmds.h"
 #include "cli/mem_cmds.h"
+#include "features.h"
+#if HAS_NETWORK
 #include "cli/net_cmds.h"
 #include "net/net_sys.h"
+#endif
 #include "cli/settings.h"
 #include "topbar.h"
 #include "cli/test_cmds.h"
@@ -109,8 +112,10 @@ const t_cli_command g_cli_commands[] = {
     { "MKBOOT", "MKBOOT <drive #> -r | -b <boot sector path> | -s <start file path> : make a drive bootable", cmd_mkboot },
     { "MKDIR", "MKDIR <path> : create a directory", cmd_mkdir },
     { "MOVE", "MOVE <src path> <dst path> : move files or folders (* and ? allowed in the name)", cmd_move },
+#if HAS_NETWORK
     { "NET", "NET [ON|OFF|TCP|ARP|DNS|LOG [CLEAR]] : network state and settings, start or stop it, lists, the network log", cmd_net },
     { "NSLOOKUP", "NSLOOKUP <name> : look up the address of a name through DNS (network on)", cmd_nslookup },
+#endif
     { "PEEK8", "PEEK8 <addr> : print the byte at the address in memory, in decimal", mem_cmd_peek8 },
     { "PEEK8$", "PEEK8$ <addr> : print the byte at the address in memory, in hex", mem_cmd_peek8_hex },
     { "PEEK16", "PEEK16 <addr> : print the 16-bit word at the address in memory, in decimal", mem_cmd_peek16 },
@@ -599,8 +604,10 @@ short cli_start_repl(short channel, const char * init_cwd) {
 }
 
 void cli_rerepl() {
+#if HAS_NETWORK
     /* 2.1.0: a program that crashed did not reach its normal end: close its sockets here */
     net_program_reset();
+#endif
     mem_program_reset();    /* 2.2.0: and frees its SDRAM blocks */
     cache_restore();        /* 2.2.0: and the MCP's caches and TTRs, whatever the program did */
     mmu_restore();          /* 2.2.0: and the MMU's root pointers and TC */

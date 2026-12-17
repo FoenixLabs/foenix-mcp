@@ -14,7 +14,10 @@
 #include "log.h"
 #include "errors.h"
 #include "settings.h"
+#include "features.h"
+#if HAS_NETWORK
 #include "net_cmds.h"
+#endif
 #include "simpleio.h"
 #include "syscalls.h"
 #include "interrupt.h"
@@ -547,10 +550,12 @@ short cli_cmd_set(short channel, int argc, const char * argv[]) {
         /* 2.1.0: a function key takes the whole rest of the line, not one word */
         return fkey_set(channel, fkey_index(argv[1]), argc, argv);
 
+#if HAS_NETWORK
     } else if ((argc >= 2) && (strcicmp(argv[1], "NET") == 0)) {
         /* 2.1.0: SET NET <name> <value> has two words after SET NET */
         return net_cmd_set(channel, argc, argv);
 
+#endif
     } else if ((argc >= 2) && (strcicmp(argv[1], "CURSOR") == 0)) {
         /* 2.2.0: SET CURSOR takes one or two words */
         return cli_cursor_cmd_set(channel, argc, argv);
@@ -582,10 +587,12 @@ short cli_cmd_get(short channel, int argc, const char * argv[]) {
     char buffer[128];
     short result;
 
+#if HAS_NETWORK
     if ((argc >= 2) && (strcicmp(argv[1], "NET") == 0)) {
         /* 2.1.0: GET NET lists the network settings, GET NET <name> shows one */
         return net_cmd_get(channel, argc, argv);
     }
+#endif
 
     if ((argc == 2) && (strcicmp(argv[1], "PATH") == 0)) {
         /* 2.2.0: the search path, one folder per line */

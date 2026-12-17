@@ -50,15 +50,19 @@ endif
 # MODEL_NUMBER is the MCP's model number (MODEL_FOENIX_... in sys_general.h); CPU picks the
 # start-up code folder ($(CPU)/) and the compiler's CPU setting. The GenX is an A2560X with a
 # 68040 and runs the A2560X image (2.2.0: the GenX build is gone; it never reached the command line).
+# NETWORK says whether the machine has the LAN9221 Ethernet chip (HAS_NETWORK in features.h).
 ifeq ($(UNIT),a2560k)
     MODEL_NUMBER = 11
     CPU = m68040
+    NETWORK = 1
 else ifeq ($(UNIT),a2560x)
     MODEL_NUMBER = 8
     CPU = m68040
+    NETWORK = 1
 else ifeq ($(UNIT),a2560u)
     MODEL_NUMBER = 9
     CPU = m68k
+    NETWORK = 0
 else
     $(error Unknown UNIT=$(UNIT): use a2560k, a2560x (also for the GenX) or a2560u)
 endif
@@ -237,8 +241,14 @@ cli_obj := $(patsubst %.c,%.o,$(wildcard cli/*.c))
 # The network (2.1.0): net/*.c, and FELINC in net/felinc (a copy of a tagged FELINC release, see
 # net/felinc/README.md). FELINC is written for an unsigned char and is built without
 # optimisation, as FELINC's own Makefile does; it finds its MCP header in net/port.
+# 2.2.x: a machine without Ethernet (NETWORK = 0) gets none of it, nor the NET commands.
 felinc_obj := $(patsubst %.c,%.o,$(wildcard net/felinc/*.c))
-net_obj := $(patsubst %.c,%.o,$(wildcard net/*.c)) $(felinc_obj)
+ifeq ($(NETWORK),1)
+    net_obj := $(patsubst %.c,%.o,$(wildcard net/*.c)) $(felinc_obj)
+else
+    net_obj :=
+    cli_obj := $(filter-out cli/net_cmds.o,$(cli_obj))
+endif
 $(felinc_obj): CFLAGS := $(subst -O2,,$(subst --char-is-signed,--char-is-unsigned,$(CFLAGS))) -I$(CURDIR)/net/port
 
 # The MCP's own files in this folder

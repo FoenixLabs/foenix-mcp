@@ -73,8 +73,9 @@ void ym_init() {
     }
 #endif
 
-    /* OPL3 */
+    /* OPL3: there is only one, so ym_write does not use the position (2.2.x: it got the value
+     * left over from the loops above, or no value at all on the A2560U) */
     for (port = 0x40; port <= 0x55; port++) {
-        ym_write(SND_OPL3, position, port, 0x3F);       /* Maximum attenuation */
+        ym_write(SND_OPL3, INTERNAL, port, 0x3F);       /* Maximum attenuation */
     }
 }

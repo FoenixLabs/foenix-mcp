@@ -24,6 +24,8 @@
     #define HAS_OPN 1
     #define HAS_OPM 1
     #define HAS_SNES_GAMEPAD 1
+
+    #define HAS_NETWORK 1       /* the LAN9221 Ethernet chip: FELINC, NET, NSLOOKUP, the network calls */
 #elif MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS
 
 #endif
@@ -61,6 +63,10 @@
 
 #ifndef HAS_SNES_GAMEPAD // Super Nintendo gamepad connectors (even if through adapter)
     #define HAS_SNES_GAMEPAD 0
+#endif
+
+#ifndef HAS_NETWORK // Ethernet (2.2.x: the A2560U has none; the Makefile leaves out src/net then)
+    #define HAS_NETWORK 0
 #endif
 
 #endif

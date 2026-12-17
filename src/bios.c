@@ -15,7 +15,10 @@
 #include "log.h"
 #include "types.h"
 #include "syscalls.h"
+#include "features.h"
+#if HAS_NETWORK
 #include "net/net_sys.h"
+#endif
 #include "interrupt.h"
 #include "memory.h"
 #include "proc.h"
@@ -404,9 +407,11 @@ ASMCALL unsigned long syscall_dispatch(int32_t function, int32_t param0, int32_t
             }
             break;
 
+#if HAS_NETWORK
         case 0x80:
             /* 2.1.0: the network (FELINC in the MCP), see net/net_sys.c */
             return net_syscall(function, param0, param1, param2, param3, param4);
+#endif
 
         default:
             break;
