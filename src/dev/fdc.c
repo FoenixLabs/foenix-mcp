@@ -976,7 +976,8 @@ short fdc_read(long lba, unsigned char * buffer, short size) {
         trans.retries--;
     }
 
-    /* If we got here, we exhausted our retry attempts */
+    /* If we got here, we exhausted our retry attempts: the FDC LED red until the next access */
+    ind_set(IND_FDC, IND_ERROR);
     return DEV_CANNOT_READ;
 }
 
@@ -992,6 +993,7 @@ short fdc_write(long lba, const unsigned char * buffer, short size) {
 
     fdc_motor_on();
     fdc_media_check_change();
+    ind_set(IND_FDC, IND_WRITE);                            /* The FDC LED in its writing colour */
 
     trans.retries = 1; //FDC_DEFAULT_RETRIES;
     trans.command = 0x40 | FDC_CMD_WRITE_DATA;              /* MFM read command */
@@ -1023,6 +1025,7 @@ short fdc_write(long lba, const unsigned char * buffer, short size) {
         if ((trans.results[1] & 0x02) != 0) {
             logmsg(LOG_ERROR, "Disk is write protected");
             g_fdc_stat |= FDC_STAT_PROTECTED;
+            ind_set(IND_FDC, IND_ERROR);                    /* Red until the next access */
             return DEV_WRITEPROT;
         }
 
@@ -1030,6 +1033,7 @@ short fdc_write(long lba, const unsigned char * buffer, short size) {
             sprintf(message, "fdc_write: success? ST0=%02X ST1=%02X ST2=%02X C=%02X H=%02X R=%02X N=%02X",
                 trans.results[0], trans.results[1], trans.results[2], trans.results[3], trans.results[4], trans.results[5], trans.results[6]);
             logmsg(LOG_INFO, message);
+            ind_set(IND_FDC, IND_ON);                       /* Back to the motor-on colour */
             return size;
         } else {
             sprintf(message, "fdc_write: retry ST0=%02X ST1=%02X ST2=%02X C=%02X H=%02X R=%02X N=%02X",
@@ -1040,7 +1044,8 @@ short fdc_write(long lba, const unsigned char * buffer, short size) {
         trans.retries--;
     }
 
-    /* If we got here, we exhausted our retry attempts */
+    /* If we got here, we exhausted our retry attempts: the FDC LED red until the next access */
+    ind_set(IND_FDC, IND_ERROR);
     return DEV_CANNOT_WRITE;
 }
 

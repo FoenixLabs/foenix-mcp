@@ -299,16 +299,16 @@ short pata_read(long lba, unsigned char * buffer, short size) {
     ind_set(IND_HDC, IND_ON);
 
     if (pata_wait_ready_not_busy()) {
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
 
         return DEV_TIMEOUT;
     }
 
     *PATA_HEAD = ((lba >> 24) & 0x07) | 0xe0;       // Upper 3 bits of LBA, Drive 0, LBA mode.
     if (pata_wait_ready_not_busy()) {
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
 
         return DEV_TIMEOUT;
     }
@@ -324,15 +324,15 @@ short pata_read(long lba, unsigned char * buffer, short size) {
     // (pata_write does it with one extra status read)
 
     if (pata_wait_ready_not_busy()) {
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
 
         return DEV_TIMEOUT;
     }
 
     if (pata_wait_data_request()) {
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
 
         return DEV_TIMEOUT;
     }
@@ -354,12 +354,12 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
     unsigned char status;
     TRACE("pata_write");
 
-    /* Turn on the HDD LED */
-    ind_set(IND_HDC, IND_ON);
+    /* The HDD LED in its writing colour */
+    ind_set(IND_HDC, IND_WRITE);
 
     if (pata_wait_ready_not_busy()) {
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
         logmsg(LOG_ERROR, "pata_write: pata_wait_ready_not_busy timeout 1");
         return DEV_TIMEOUT;
     }
@@ -367,8 +367,8 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
     *PATA_HEAD = ((lba >> 24) & 0x07) | 0xe0;       // Upper 3 bits of LBA, Drive 0, LBA mode.
 
     if (pata_wait_ready_not_busy()) {
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
         logmsg(LOG_ERROR, "pata_write: pata_wait_ready_not_busy timeout 2");
         return DEV_TIMEOUT;
     }
@@ -386,15 +386,15 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
     status = *PATA_CMD_STAT;
 
     if (pata_wait_ready_not_busy()) {
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
         logmsg(LOG_ERROR, "pata_write: pata_wait_ready_not_busy timeout 3");
         return DEV_TIMEOUT;
     }
 
     if (pata_wait_data_request()) {
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
         logmsg(LOG_ERROR, "pata_write: no data request");
         return DEV_TIMEOUT;
     }
@@ -404,8 +404,8 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
     }
 
     if (pata_wait_ready_not_busy()) {
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
         logmsg(LOG_ERROR, "pata_write: pata_wait_ready_not_busy timeout 4");
         return DEV_TIMEOUT;
     }
@@ -414,8 +414,8 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
     if ((status & PATA_STAT_DF) != 0){
         logmsg(LOG_ERROR, "pata_write: device fault");
 
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
 
         return -1;
     }
@@ -423,8 +423,8 @@ short pata_write(long lba, const unsigned char * buffer, short size) {
     if ((status & PATA_STAT_ERR) != 0) {
         logmsg(LOG_ERROR, "pata_write: error");
 
-        /* Turn off the HDD LED */
-        ind_set(IND_HDC, IND_OFF);
+        /* The HDD LED red until the next access */
+        ind_set(IND_HDC, IND_ERROR);
 
         return -1;
     }

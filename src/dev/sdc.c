@@ -587,7 +587,8 @@ static short sdc_read_once(long lba, unsigned char * buffer, short size) {
     log_num(LOG_INFO, "SDC_DISK_READ <--- End Count = ", size);
     status = Count ? RES_ERROR : RES_OK;
 
-    ind_set(IND_SDC, IND_OFF);
+    /* The SDC LED off, or red until the next access */
+    ind_set(IND_SDC, status == RES_OK ? IND_OFF : IND_ERROR);
     log_num(LOG_INFO, "SDC_READ <--- Status = ", status);
     switch ( status ) {
         case RES_OK:
@@ -636,8 +637,8 @@ static short sdc_write_once(long lba, const unsigned char * buffer, short size) 
         return DEV_NOMEDIA;
     }
     logmsg(LOG_DEBUG, "SDC_WRITE <--- About to Go Write A sector");
-    /* Turn on the SDC LED */
-    ind_set(IND_SDC, IND_ON);
+    /* The SDC LED in its writing colour */
+    ind_set(IND_SDC, IND_WRITE);
 
 
 
@@ -675,10 +676,10 @@ static short sdc_write_once(long lba, const unsigned char * buffer, short size) 
     }
     SD0_deselect();
 
-  status = count ? RES_ERROR : RES_OK;
+    status = count ? RES_ERROR : RES_OK;
 
-
-    ind_set(IND_SDC, IND_OFF);
+    /* The SDC LED off, or red until the next access */
+    ind_set(IND_SDC, status == RES_OK ? IND_OFF : IND_ERROR);
 
     switch ( status ) {
         case RES_OK:
