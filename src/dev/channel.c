@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "dev/channel.h"
+#include "dev/ps2.h"
 #include "errors.h"
 #include "simpleio.h"
 #include "types.h"
@@ -359,6 +360,11 @@ short chan_swap(short channel1, short channel2) {
         memcpy(tmp_data, chan1->data, CHAN_DATA_SIZE);
         memcpy(chan1->data, chan2->data, CHAN_DATA_SIZE);
         memcpy(chan2->data, tmp_data, CHAN_DATA_SIZE);
+
+        /* 2.2.1: the mouse pointer goes along when the console moves to the other screen */
+        if ((channel1 == 0) || (channel2 == 0)) {
+            mouse_follow_console();
+        }
 
         return 0;
     }

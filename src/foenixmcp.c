@@ -259,8 +259,9 @@ static void hw_initialize(void) {
     int_enable_all();
     TRACE("Interrupts enabled");
 
-    /* Hide the mouse */
-    mouse_set_visible(0);
+    /* 2.2.1: the mouse pointer on the console's screen, shown if a mouse is plugged in (the
+       screens are set up now) */
+    mouse_follow_console();
 
     /* Other devices are not directly initialized. They are initialized through their OS "device",
      * either eagerly or lazyly (i.e whenever the device opened). */

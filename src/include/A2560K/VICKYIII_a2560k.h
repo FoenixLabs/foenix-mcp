@@ -53,15 +53,17 @@
 #define FONT_Size_Ctrl_A            ((volatile unsigned long *)0xFEC40020)
 #define FONT_Count_Ctrl_A           ((volatile unsigned long *)0xFEC40024)
 
+/* 2.2.1: the mouse pointer registers take 16-bit writes only (K25 hardware reference); the
+ * shapes take 32-bit writes. Channel A's registers cannot be read back. */
 #define MousePointer_Mem_A          ((volatile unsigned long *)0xFEC40400)
-#define MousePtr_A_CTRL_Reg         ((volatile unsigned long *)0xFEC40C00)
+#define MousePtr_A_CTRL_Reg         ((volatile unsigned short *)0xFEC40C00)
 #define MousePtr_En                 0x0001
 
-#define MousePtr_A_X_Pos            ((volatile unsigned long *)0xFEC40C02)
-#define MousePtr_A_Y_Pos            ((volatile unsigned long *)0xFEC40C04)
-#define MousePtr_A_Mouse0           ((volatile unsigned long *)0xFEC40C0A)
-#define MousePtr_A_Mouse1           ((volatile unsigned long *)0xFEC40C0C)
-#define MousePtr_A_Mouse2           ((volatile unsigned long *)0xFEC40C0E)
+#define MousePtr_A_Y_Pos            ((volatile unsigned short *)0xFEC40C04)    /* read: Y */
+#define MousePtr_A_X_Pos            ((volatile unsigned short *)0xFEC40C06)    /* read: X */
+#define MousePtr_A_Mouse0           ((volatile unsigned short *)0xFEC40C0A)
+#define MousePtr_A_Mouse1           ((volatile unsigned short *)0xFEC40C0C)
+#define MousePtr_A_Mouse2           ((volatile unsigned short *)0xFEC40C0E)
 
 #define ScreenText_A                ((volatile char *)0xFEC60000)             /* Text matrix */
 #define ColorText_A                 ((volatile uint8_t *)0xFEC68000)          /* Color matrix */
@@ -85,13 +87,13 @@
 #define LineInterrupt3_B            ((volatile unsigned long *)0xFEC8001E)
 
 #define MousePointer_Mem_B          ((volatile unsigned long *)0xFEC80400)
-#define MousePtr_B_CTRL_Reg         ((volatile unsigned long *)0xFEC80C00)
+#define MousePtr_B_CTRL_Reg         ((volatile unsigned short *)0xFEC80C00)
 
-#define MousePtr_B_X_Pos            ((volatile unsigned long *)0xFEC80C02)
-#define MousePtr_B_Y_Pos            ((volatile unsigned long *)0xFEC80C04)
-#define MousePtr_B_Mouse0           ((volatile unsigned long *)0xFEC80C0A)
-#define MousePtr_B_Mouse1           ((volatile unsigned long *)0xFEC80C0C)
-#define MousePtr_B_Mouse2           ((volatile unsigned long *)0xFEC80C0E)
+#define MousePtr_B_Y_Pos            ((volatile unsigned short *)0xFEC80C04)    /* read: Y */
+#define MousePtr_B_X_Pos            ((volatile unsigned short *)0xFEC80C06)    /* read: X */
+#define MousePtr_B_Mouse0           ((volatile unsigned short *)0xFEC80C0A)
+#define MousePtr_B_Mouse1           ((volatile unsigned short *)0xFEC80C0C)
+#define MousePtr_B_Mouse2           ((volatile unsigned short *)0xFEC80C0E)
 
 #define ScreenText_B                ((volatile char *)0xFECA0000)           /* Text matrix */
 #define ColorText_B                 ((volatile uint8_t *)0xFECA8000)        /* Color matrix */

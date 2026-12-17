@@ -18,6 +18,7 @@
 #include "simpleio.h"
 #include "vicky_general.h"
 #include "dev/ps2.h"
+#include "dev/channel.h"
 #include "dev/rtc.h"
 #include "dev/txt_screen.h"
 #include "rsrc/bitmaps/mouse_pointer.h"
@@ -79,6 +80,44 @@ struct s_ps2_kbd g_kbd_control;
 short g_mouse_state = 0;                /* Mouse packet state machine's state */
 
 /*
+ * 2.2.1: hot-plug on port 2 (the A2560K's only PS/2 socket). A device that is plugged in powers
+ * up and reports its self-test: AA from a keyboard, AA 00 from a mouse. The interrupt handlers
+ * only note it (ps2_replug); kbd_get_scancode then checks the port again, outside the interrupt,
+ * because the commands for that wait for answers.
+ */
+enum { PORT2_NONE = 0, PORT2_KEYBOARD, PORT2_MOUSE };
+static short ps2_port2_mode = PORT2_NONE;       /* what port 2 is set up for */
+static volatile short ps2_replug = 0;           /* 1: a device was plugged into port 2 */
+static volatile short ps2_checking = 0;         /* 1: ps2_port2_check is busy */
+static volatile short mouse_bat_pending = 0;    /* 1: the packet so far is AA or AA 00 */
+static volatile long mouse_bat_jiffies = 0;     /* when its last byte came in */
+static volatile long mouse_last_jiffies = 0;    /* when the last mouse byte came in */
+
+#define MOUSE_GAP_JF        2       /* jiffies: a packet's bytes come within 1 ms, so a gap this
+                                       long ends a broken packet, and AA 00 followed by such a gap
+                                       is a mouse's self-test, not a packet */
+
+/*
+ * 2.2.1: the VICKY mouse pointer. Each screen (VICKY channel) has its own pointer, which the
+ * hardware moves from the packet bytes written to it. Packets go only to the pointer of the screen
+ * the console is on, so each screen keeps its own pointer position; a screen switch (chan_swap)
+ * shows the pointer there, where it was left. Index 0 = channel A (the second screen), 1 =
+ * channel B (the main screen). The registers take 16-bit writes, the shapes 32-bit writes.
+ */
+#ifdef MousePtr_B_CTRL_Reg
+#define MOUSE_PTR_CHANNELS  2
+static volatile unsigned short * const mouse_ptr_regs[2] = { MousePtr_A_CTRL_Reg, MousePtr_B_CTRL_Reg };
+static volatile unsigned long * const mouse_ptr_shapes[2] = { MousePointer_Mem_A, MousePointer_Mem_B };
+#else
+#define MOUSE_PTR_CHANNELS  1
+static volatile unsigned short * const mouse_ptr_regs[1] = { MousePtr_A_CTRL_Reg };
+static volatile unsigned long * const mouse_ptr_shapes[1] = { MousePointer_Mem_A };
+#endif
+#define MOUSE_PTR_PACKET    5       /* word index of the first packet register (+$0A, +$0C, +$0E) */
+static short mouse_ptr_channel = MOUSE_PTR_CHANNELS - 1;   /* the console's screen (main at boot) */
+static short mouse_packet_channel = MOUSE_PTR_CHANNELS - 1;/* the screen of the packet being read */
+
+/*
  * Mapping of "codepoints" 0x80 - 0x95 (function keys, etc)
  * to ANSI escape codes
  */
@@ -90,9 +129,9 @@ static const char * ansi_keys[] = {
     "5",       /* PgUp */
     "6",       /* PgDn */
     "A",       /* Up */
-    "B",       /* Left */
+    "B",       /* Down */
     "C",       /* Right */
-    "D",       /* Down */
+    "D",       /* Left */
     "11",      /* F1 */
     "12",      /* F2 */
     "13",      /* F3 */
@@ -541,7 +580,10 @@ void kbd_enqueue_scan(unsigned char scan_code) {
     }
 }
 
+static void ps2_port2_check(void);
+
 unsigned short kbd_get_scancode() {
+    ps2_port2_check();      /* 2.2.1: every reader of the PS/2 keyboard comes here */
     return rb_word_get(&g_kbd_control.sc_buf);
 }
 
@@ -609,6 +651,13 @@ void kbd2_handle_irq() {
 
     /* Clear the pending flag */
     int_clear(INT_MOUSE);
+
+    /* 2.2.1: AA is no key code in set 2, so outside a sequence it is a self-test: a device was
+       plugged in. It may be a mouse, so port 2 is checked again (kbd_get_scancode). */
+    if ((code == 0xAA) && (kbd2_break == 0) && (g_kbd_control.state == KBD_ST_IDLE)) {
+        ps2_replug = 1;
+        return;
+    }
 
     if (code == 0xF0) {
         kbd2_break = 0x80;              /* the next code is a key going up */
@@ -958,9 +1007,28 @@ char kbd_getc_poll() {
  */
 void mouse_handle_irq() {
     unsigned char mouse_byte = *PS2_DATA_BUF;
+    long now = rtc_get_jiffies();
 
     /* Clear the pending interrupt flag for the mouse */
     int_clear(INT_MOUSE);
+
+    /* 2.2.1: after a gap a new packet starts, so a lost byte cannot shift every later packet */
+    if ((g_mouse_state != 0) && (now - mouse_last_jiffies >= MOUSE_GAP_JF)) {
+        g_mouse_state = 0;
+    }
+    mouse_last_jiffies = now;
+
+    /* 2.2.1: a self-test (a device was plugged in) is AA from a keyboard and AA 00 from a mouse,
+       and then nothing. A packet may start the same way, but its other bytes follow at once, so
+       kbd_get_scancode decides when nothing more has come after MOUSE_GAP_JF. */
+    if (g_mouse_state == 0) {
+        mouse_bat_pending = (mouse_byte == 0xAA);
+    } else if (g_mouse_state == 1) {
+        mouse_bat_pending = mouse_bat_pending && (mouse_byte == 0x00);
+    } else {
+        mouse_bat_pending = 0;
+    }
+    mouse_bat_jiffies = now;
 
     if ((g_mouse_state == 0) && ((mouse_byte & 0x08) != 0x08)) {
         /*
@@ -970,8 +1038,13 @@ void mouse_handle_irq() {
         return;
 
     } else {
-        /* Send the byte to Vicky */
-        MousePtr_A_Mouse0[g_mouse_state++] = (unsigned short)mouse_byte;
+        /* Send the byte to the pointer of the screen the packet started on: a screen switch in
+           the middle of a packet must not mix two pointers */
+        if (g_mouse_state == 0) {
+            mouse_packet_channel = mouse_ptr_channel;
+        }
+        mouse_ptr_regs[mouse_packet_channel][MOUSE_PTR_PACKET + g_mouse_state] = (unsigned short)mouse_byte;
+        g_mouse_state++;
 
         /* After three bytes, return to state 0 */
         if (g_mouse_state > 2) {
@@ -1037,28 +1110,55 @@ short ps2_mouse_get_packet() {
         if (ps2_wait_out()) return -1;
         unsigned char data = *PS2_DATA_BUF;
 
-        /* Send the byte to Vicky */
-        MousePtr_A_Mouse0[i] = (unsigned short)data;
+        /* Send the byte to the pointer of the console's screen */
+        mouse_ptr_regs[mouse_ptr_channel][MOUSE_PTR_PACKET + i] = (unsigned short)data;
     }
 
     return 0;
 }
 
+/*
+ * mouse_ptr_shape - write the pointer shape of one screen, or clear it
+ * Input:  ch: the pointer channel (index into mouse_ptr_shapes); drawn: 1 = the shape, 0 = all 0
+ * Output: none
+ *
+ * Clearing the bit ENABLE alone can leave a mark where the pointer was (seen on the K25 when a
+ * keyboard replaced the mouse); an all-0 shape draws nothing, so a hidden pointer is also cleared.
+ * Color_Pointer_bin has three bytes (R, G, B) per pixel, 0 0 0 where there is no pointer; VICKY
+ * wants one long per pixel, $FF RRGGBB, 0 = not drawn.
+ */
+static void mouse_ptr_shape(short ch, short drawn) {
+    short i;
+
+    for (i = 0; i < 256; i++) {
+        const unsigned char * rgb = &Color_Pointer_bin[3 * i];
+        unsigned long pixel = ((unsigned long)rgb[0] << 16) | ((unsigned long)rgb[1] << 8) | rgb[2];
+
+        mouse_ptr_shapes[ch][i] = (drawn && (pixel != 0)) ? (0xFF000000UL | pixel) : 0;
+    }
+}
+
 void mouse_set_visible(short is_visible) {
     short i;
 
-    if (is_visible != 0) {
-        *MousePtr_A_CTRL_Reg = MousePtr_En;
-    } else {
-        *MousePtr_A_CTRL_Reg = 0;
+    for (i = 0; i < MOUSE_PTR_CHANNELS; i++) {
+        short shown = (is_visible != 0) && (i == mouse_ptr_channel);
 
-        for (i = 0; i < 256; i++) {
-            short dest_offset = 2*i;
-
-            MousePointer_Mem_A[dest_offset] = 0;
-            MousePointer_Mem_A[dest_offset+1] = 0;
+        if (shown) {
+            mouse_ptr_shape(i, 1);
+            *mouse_ptr_regs[i] = MousePtr_En;
+        } else {
+            *mouse_ptr_regs[i] = 0;
+            mouse_ptr_shape(i, 0);
         }
     }
+}
+
+void mouse_follow_console() {
+#if MOUSE_PTR_CHANNELS == 2
+    mouse_ptr_channel = (chan_device(0) == CDEV_CONSOLE_2) ? 0 : 1;
+#endif
+    mouse_set_visible(ps2_port2_mode == PORT2_MOUSE);
 }
 
 /*
@@ -1067,9 +1167,6 @@ void mouse_set_visible(short is_visible) {
  * Output: 0, or a negative error
  */
 short mouse_init() {
-    short i, retries;
-    unsigned short low_components;
-    unsigned short hi_components;
     short result;
 
     TRACE("mouse_init");
@@ -1124,23 +1221,8 @@ short mouse_init() {
         return result;
     }
 
-    /* Set up the mouse pointer */
-
-    short src_offset = 0;
-    short dest_offset = 0;
-    for (i = 0; i < 256; i++) {
-        low_components = (Color_Pointer_bin[src_offset+1] << 8) + Color_Pointer_bin[src_offset];
-        hi_components = Color_Pointer_bin[src_offset+2];
-        MousePointer_Mem_A[dest_offset] = low_components;
-        MousePointer_Mem_A[dest_offset+1] = hi_components;
-
-        src_offset += 3;
-        dest_offset += 2;
-    }
-
-    /* Enable the mouse pointer on channel A */
-    mouse_set_visible(1);
-
+    /* The pointer is shown (shape and ENABLE) by mouse_follow_console: at boot after the screens
+       are set up, or after a plug-in */
     return 0;
 }
 
@@ -1272,6 +1354,67 @@ static short ps2_port2_keyboard() {
     return 0;
 }
 
+/*
+ * ps2_port2_check - after a device was plugged into port 2, find out what it is and set the port
+ * up for it (2.2.1)
+ * Input:  none
+ * Output: none
+ *
+ * The interrupt handlers only note a self-test (ps2_replug, mouse_bat_pending); the commands that
+ * ask the device wait for answers, so they run here, called by kbd_get_scancode whenever the
+ * console or a program looks for a key. A keyboard gets the keyboard handler and the mouse
+ * pointer is hidden; a mouse is set up again (after power-up it sends nothing until it is told
+ * to, so a mouse plugged in again would stay dead) and gets the mouse handler. No answer or a
+ * mouse that fails to start counts as a keyboard, as at boot, so the next plug-in is seen too.
+ */
+static void ps2_port2_check(void) {
+    if ((ps2_port2_mode == PORT2_NONE) || ps2_checking) {
+        return;
+    }
+    if (mouse_bat_pending && (rtc_get_jiffies() - mouse_bat_jiffies >= MOUSE_GAP_JF)) {
+        mouse_bat_pending = 0;          /* AA (00) and then nothing: a self-test, not a packet */
+        ps2_replug = 1;
+    }
+    if (!ps2_replug) {
+        return;
+    }
+
+    ps2_checking = 1;
+    int_disable(INT_MOUSE);
+
+    /* A key that was down when the old device went away would stay down */
+    g_kbd_control.modifiers &= (KBD_LOCK_CAPS | KBD_LOCK_NUM | KBD_LOCK_SCROLL);
+    g_kbd_control.state = KBD_ST_IDLE;
+    kbd2_break = 0;
+    g_mouse_state = 0;
+
+    if (ps2_port2_keyboard()) {
+        ps2_port2_mode = PORT2_KEYBOARD;
+        int_register(INT_MOUSE, kbd2_handle_irq);
+        INFO("PS/2: keyboard (or no device) on port 2");
+
+    } else if (mouse_init() == 0) {
+        ps2_port2_mode = PORT2_MOUSE;
+        int_register(INT_MOUSE, mouse_handle_irq);
+        INFO("PS/2: mouse on port 2");
+
+    } else {
+        ps2_port2_mode = PORT2_KEYBOARD;
+        int_register(INT_MOUSE, kbd2_handle_irq);
+        INFO("PS/2: the mouse on port 2 did not start");
+    }
+    mouse_follow_console();         /* the pointer: shown for a mouse, hidden for a keyboard */
+
+    /* The answers to our own commands (a mouse reset answers AA 00) are no plug-in */
+    ps2_flush_out();
+    ps2_replug = 0;
+    mouse_bat_pending = 0;
+
+    int_clear(INT_MOUSE);
+    int_enable(INT_MOUSE);
+    ps2_checking = 0;
+}
+
 short ps2_init() {
     unsigned char x = 0;
     short mouse_present = 0;
@@ -1359,6 +1502,7 @@ short ps2_init() {
         } else if ((mouse_error = mouse_init())) {
             /* Initialize the mouse */
             log_num(LOG_INFO, "Unable to initialize mouse", mouse_error);
+            kbd_on_port2 = 1;   /* 2.2.1: wait as for a keyboard, so a device plugged in later is seen */
         }
     }
 
@@ -1377,6 +1521,7 @@ short ps2_init() {
     if (mouse_present && kbd_on_port2) {
         /* 2.1.0: the keyboard on port 2 comes in on the mouse interrupt */
         kbd2_break = 0;
+        ps2_port2_mode = PORT2_KEYBOARD;
         int_register(INT_MOUSE, kbd2_handle_irq);
         int_clear(INT_MOUSE);
         int_enable(INT_MOUSE);
@@ -1384,6 +1529,7 @@ short ps2_init() {
     } else if (mouse_present && (mouse_error == 0)) {
         DEBUG("mouse enabled");
 
+        ps2_port2_mode = PORT2_MOUSE;
         int_register(INT_MOUSE, mouse_handle_irq);
 
         int_clear(INT_MOUSE);

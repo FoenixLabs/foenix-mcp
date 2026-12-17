@@ -8,7 +8,9 @@
  * them into characters with the layout tables (US by default, sys_kbd_layout to change), and
  * special keys into ANSI escape sequences. A keyboard may sit on port 1 or, as on the A2560K,
  * on port 2 (the "mouse" port), which needs its own scan code translation. The mouse's packets
- * go straight to VICKY, which moves the pointer.
+ * go straight to VICKY, which moves the pointer. Port 2 is checked again when a device is plugged
+ * in (2.2.1), so a keyboard and a mouse can be swapped without a reset. Each screen has its own
+ * pointer; the mouse moves the one on the console's screen (2.2.1).
  */
 
 #ifndef __PS2_H
@@ -74,10 +76,19 @@ extern short kbd_layout(const char * tables);
 extern short ps2_mouse_get_packet();
 
 /*
- * mouse_set_visible - show or hide the VICKY mouse pointer
+ * mouse_set_visible - show or hide the VICKY mouse pointer on the console's screen (hidden on the
+ * other screen)
  * Input:  is_visible = 0 to hide it, else show it
  * Output: none
  */
 extern void mouse_set_visible(short is_visible);
+
+/*
+ * mouse_follow_console - put the mouse pointer on the screen the console (channel 0) is on, where
+ * it was left there, and show it if a mouse is plugged in (2.2.1). Called at boot and by chan_swap.
+ * Input:  none
+ * Output: none
+ */
+extern void mouse_follow_console();
 
 #endif

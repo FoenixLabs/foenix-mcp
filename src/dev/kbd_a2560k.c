@@ -65,9 +65,9 @@ const char * ansi_keys[] = {
     "5",    /* PgUp */
     "6",    /* PgDn */
     "A",    /* Up */
-    "B",    /* Left */
+    "B",    /* Down */
     "C",    /* Right */
-    "D",    /* Down */
+    "D",    /* Left */
     "11",   /* F1 */
     "12",   /* F2 */
     "13",   /* F3 */
