@@ -359,7 +359,14 @@ void panic(void) {
     chan_read_b(0);
 }
 
-/* The program's way out (startup_m68040.s); the return point of the running program (proc.c) */
+#else
+void panic(void) {
+    panic_box();
+}
+#endif
+
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || (MODEL == MODEL_FOENIX_A2560U && defined(__CALYPSI_CC__))
+/* The program's way out (the start-up code); the return point of the running program (proc.c) */
 extern ASMCALL void proc_return(int result);
 extern void * proc_return_point;
 
@@ -370,6 +377,8 @@ extern void * proc_return_point;
  *         blocks freed, its sockets closed, the MCP's caches and MMU set up again) and the command
  *         line goes on. Returns for anything else (a spurious interrupt, or no program running):
  *         the start-up code then shows the panic screen.
+ *
+ * 2.2.x: also for the Calypsi A2560U start-up code (m68k/calypsi/startup_m68k.s).
  *
  * Called by call_panic only when the exception came from user mode. A fault in the MCP itself, in
  * an interrupt handler or in a program in supervisor mode (sys_proc_elevate) still panics: the
@@ -407,17 +416,15 @@ void program_fault(void) {
     log_num(LOG_ERROR, "Program fault, exception ", panic_number);
     log_num(LOG_ERROR, "Program fault, PC ", (int)panic_pc);
 
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
     /* The text layer must be visible, also over graphics the program may have switched on */
     if (!(*VKY3_B_MCR & VKY3_B_MCR_TEXT)) {
         *VKY3_B_MCR = *VKY3_B_MCR | VKY3_B_MCR_TEXT | VKY3_B_MCR_TXT_OVR;
     }
+#endif
     print(0, message);
 
     proc_return(-1);        /* back to proc_run, as if the program had called sys_exit(-1) */
-}
-#else
-void panic(void) {
-    panic_box();
 }
 #endif
 

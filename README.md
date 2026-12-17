@@ -43,7 +43,7 @@ networking included:
 | A2560K Gen1 (K25 / K40) | The released image, in flash block 1, started from lvboot. |
 | A2560K K60 (68LC060) | Builds for flash block 1 (with Calypsi the same bytes as the K25 / K40 image); not tested on a K60 yet. |
 | A2560X (X40 / X60) and GenX | Released (2.2.0): one image for flash block 1, started from lvboot; runs in the emulator, not yet tested on a real A2560X or GenX. The GenX is an A2560X with a 68040. |
-| A2560U / U+ | The 68000 version does not build from this source tree yet. |
+| A2560U / U+ | In progress (2.2.x): a test image that is loaded into RAM builds with Calypsi (`UNIT=a2560u MEMORY=ram`); not tested on a board yet. |
 
 The 65816 machines (C256 and the 65816 A2560U) are no longer part of this
 project.
@@ -105,12 +105,12 @@ MCP lives in the multi-boot layout (lvboot in block 0, the MCP in block 1).
 
 | Option | Values | What it does |
 |---|---|---|
-| `UNIT` | `a2560k` (default), `a2560x`, `a2560u`, `a2560u_plus` | The machine, and with it the CPU and the model number. For the GenX use `a2560x`. |
+| `UNIT` | `a2560k` (default), `a2560x`, `a2560u` | The machine, and with it the CPU and the model number. For the GenX use `a2560x`; for the U+ use `a2560u`. |
 | `BLOCK` | `1` (and others with VBCC) | Link for that flash block: `$FFC0_0000` + n x `$8_0000`. Without it VBCC makes a block-0 image. |
 | `COMPILER` | `calypsi` (default), `vbcc` | The compiler. |
 | `MMU` | `0` | Leave out the MMU protection, which is in every Calypsi build for a 68040 machine. |
 | `CPU060` | `1` | Build for the 68LC060 of the K60 / X60. With Calypsi the image is the same as the 68040 one; with VBCC it differs. |
-| `MEMORY` | `flash` (default), `ram` | Where the MCP runs; `ram` only with VBCC. |
+| `MEMORY` | `flash` (default), `ram` | Where the MCP runs; with Calypsi `ram` is only for `UNIT=a2560u` so far (an S-record file, `foenixmcp.s68`). |
 
 The log level and the log channel are set in the Makefile itself
 (`DEFAULT_LOG_LEVEL`, default 1 = errors only; `LOG_CHANNEL`, default COM1).
