@@ -83,11 +83,18 @@ localparam      CPU_SPEED_ID    = 4'b0010,  // 2 = 25Mhz
 #endif
 
 #elif MODEL == MODEL_FOENIX_A2560U || MODEL == MODEL_FOENIX_A2560U_PLUS
-    // All A2560Us made are actually A2560U+s
-    // TODO: actually get this from GABE
-    machine_id = MODEL_FOENIX_A2560U_PLUS;
-    cpu = CPU_M68000;
-    clock_speed = SYSCLK_20MHZ;
+    /* 2.2.x: the machine, the CPU clock and the RAM from GAVIN's machine ID register (A2560U
+     * manual rev 0.0.2; bit positions from gabe_a2560u.h, not yet checked on a board). The A2560U
+     * reports 1001 (MODEL_FOENIX_A2560U); there is no separate code for the U+, whose boards
+     * report the same. Before 2.2.x this said "A2560 U+" without reading anything. */
+    {
+        unsigned short id = *GABE_MACHINE_ID;
+
+        machine_id = id & GABE_MACH_ID_MASK;
+        clock_speed = (id & GABE_CPU_SPEED) >> 8;
+        cpu = CPU_M68000;
+        info->system_ram_size = ((id & GABE_MEMORY_BANKS) == 0x0080) ? 2l * 1024l * 1024l : 4l * 1024l * 1024l;
+    }
 
     info->has_floppy = 0;
     info->has_expansion_card = 0;

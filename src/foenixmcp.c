@@ -155,6 +155,34 @@ const char* VolumeStr[FF_VOLUMES] = { "sd", "fd", "hd" };
 t_sys_info info;
 
 /*
+ * BOOT_STEP - show how far the start got, as the screen's border colour (2.2.x, A2560U only)
+ *
+ * The A2560U has no debug screen and a test image runs on a board we cannot see: when the start
+ * stops before the text screen works, the border colour tells the tester where. The colours, in
+ * order (the start-up code sets the first two, m68k/calypsi/startup_m68k.s):
+ *   green   the start-up code ran           yellow  the C library's start-up ran
+ *   cyan    the log and system information  magenta the interrupt system
+ *   orange  the timers                      white   the real-time clock
+ *   purple  the sound chips (muted)         red     the PS/2 keyboard and mouse
+ *   grey    the text system                 pink    the printer, MIDI and serial drivers
+ * Then the text screen driver sets its own border (dark blue) and the screen takes over.
+ * On the other machines BOOT_STEP is empty, so their images do not change.
+ */
+#if MODEL == MODEL_FOENIX_A2560U
+#define BOOT_STEP(rgb)  (*BorderColorReg = (rgb))
+#else
+#define BOOT_STEP(rgb)
+#endif
+#define BOOT_CYAN       0x0000FFFFUL
+#define BOOT_MAGENTA    0x00FF00FFUL
+#define BOOT_ORANGE     0x00FF8000UL
+#define BOOT_WHITE      0x00FFFFFFUL
+#define BOOT_PURPLE     0x008000FFUL
+#define BOOT_RED        0x00FF0000UL
+#define BOOT_GREY       0x00808080UL
+#define BOOT_PINK       0x00FF80C0UL
+
+/*
  * hw_initialize - set the hardware and the memory up: the LPC bus and SuperIO, the log, the top
  * of RAM and the SDRAM, the network pool, the MMU, indicators, interrupts, timers, the real-time
  * clock, the sound chips (muted), the keyboards and the text screens; then interrupts on
@@ -177,6 +205,7 @@ static void hw_initialize(void) {
     log_init();
     /* Fill out the system information */
     sys_get_information(&info);
+    BOOT_STEP(BOOT_CYAN);
 
     /* Initialize the memory system: programs may use system RAM up to the top
      * of RAM set here, sys_mem_reserve takes memory from just below it.
@@ -215,14 +244,17 @@ static void hw_initialize(void) {
     /* Initialize the interrupt system */
     int_init();
     INFO("Interrupts initialized");
+    BOOT_STEP(BOOT_MAGENTA);
 
     /* Initialize the timers the MCP uses */
     timers_init();
     INFO("Timers initialized");
+    BOOT_STEP(BOOT_ORANGE);
 
     /* Initialize the real time clock */
     rtc_init();
     INFO("Real time clock initialized");
+    BOOT_STEP(BOOT_WHITE);
 
     /* Mute the PSG */
     psg_mute_all();
@@ -239,6 +271,7 @@ static void hw_initialize(void) {
     /* Initialize the CODEC (mixer chip) */
     init_codec();
     INFO("CODEC initialized");
+    BOOT_STEP(BOOT_PURPLE);
 
     /* PS/2 keyboard and mouse */
     if ((res = ps2_init())) {
@@ -246,6 +279,7 @@ static void hw_initialize(void) {
     } else {
         INFO("PS/2 keyboard initialized.");
     }
+    BOOT_STEP(BOOT_RED);
 
 #if MODEL == MODEL_FOENIX_A2560K
     /* A2560K's special keyboard controller */
@@ -259,6 +293,7 @@ static void hw_initialize(void) {
 
     /* Initialize the text channels */
     txt_init();
+    BOOT_STEP(BOOT_GREY);
 
     /* Enable all interrupts */
     int_enable_all();
@@ -314,6 +349,8 @@ static void os_devices_initialize(void) {
     } else {
         INFO("Serial ports initialized.");
     }
+
+    BOOT_STEP(BOOT_PINK);
 
     /* Initialize the variable system */
     var_init();
