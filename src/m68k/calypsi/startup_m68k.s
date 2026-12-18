@@ -13,9 +13,9 @@
 ;;;  - No caches and no MMU: the cache routines the C code calls do nothing (cache_get_cacr gives 0),
 ;;;    and there are no MMU routines (mmu.c leaves them out without MMU_ON).
 ;;;  - The A2560U's registers: interrupt controller at $00B0_0100, VICKY II at $00B4_0000.
-;;;  - Memory: 4 MB of SRAM ($0000_0000 - $003F_FFFF). This first version is for a test image that
-;;;    is loaded into RAM (calypsi/a2560u_ram.scm): the MCP's code is in RAM too, from
-;;;    __memory_start up.
+;;;  - Memory: 4 MB of SRAM ($0000_0000 - $003F_FFFF) and the MCP in flash at $00E0_0000
+;;;    (calypsi/a2560u_flash.scm). The 68000 has no VBR: its vectors must be in RAM at address 0,
+;;;    so coldboot copies them there from the flash.
 ;;;
 ;;; Keep the parts that are the same as in the 68040 version the same: a change there may belong here.
 ;;;
@@ -37,18 +37,20 @@
             .public cache_hw_enable, cache_flush, cache_data_off, cache_get_cacr, cache_hw_restore
             .public __memory_start, __USER_STACK
             .public __low_level_init
-            .public coldboot        ; the start address of the RAM test image (Makefile: --program-start)
 
 ;
-; Memory layout of the RAM test image (calypsi/a2560u_ram.scm):
-;   $0000_0000  vectors; below __USER_STACK the MCP's variables and a program's stack
+; Memory layout (calypsi/a2560u_flash.scm):
+;   $0000_0000  vectors (copied from the flash); below __USER_STACK the MCP's variables and a
+;               program's stack
 ;   $0001_0000  programs, up to __memory_start (the top of RAM the MCP gives programs)
-;   $0030_0000  the MCP's code (RAM test image only)
-;   $003A_0000  the MCP's data, BSS and heap; the supervisor stack grows down from $003E_0000
+;   $0038_0000  the MCP's data, BSS and heap; the supervisor stack grows down from $0040_0000
+;   $00E0_0000  the flash: the vectors, then from $00E1_0000 the MCP's code
 ;
-MCP_STACK:      .equ 0x003E0000     ; supervisor stack: grows down from the end of the MCP's RAM
-__memory_start: .equ 0x00300000     ; start of everything that is the MCP's (code, data, stack)
+MCP_STACK:      .equ 0x00400000     ; supervisor stack: grows down from the end of the MCP's RAM
+__memory_start: .equ 0x00380000     ; start of the MCP's RAM (data, BSS, heap, stack)
 __USER_STACK:   .equ 0x00010000     ; top of the stack a program gets; below it: vectors etc.
+FLASH_VECTORS:  .equ 0x00E00000     ; where the image keeps the vector table (start of the flash)
+VECTOR_LONGS:   .equ 256            ; 1 KB: the 68000's whole vector table
 
 ;
 ; Interrupt registers of the A2560U (GAVIN)
@@ -77,7 +79,7 @@ MCP_INFO_MAGIC: .equ 0x4D435049     ; "MCPI"
 MCP_INFO_VER:   .equ (MCP_VER_MAJOR << 24) | (MCP_VER_MINOR << 16) | MCP_VER_BUILD
 
 ;;; ***************************************************************************
-;;; The vector table, placed at address 0. Its label replaces the C library's own start-up
+;;; The vector table, linked for address 0 and stored at the start of the flash. Its label replaces the C library's own start-up
 ;;; (cstartup), which the linker would otherwise pull in.
 ;;; ***************************************************************************
 
@@ -204,6 +206,18 @@ __program_root_section:
 coldboot:   move.w #0x2700,sr       ; Supervisor mode, disable all interrupts
             move.l #0xff00ff00,(BORDER_COLOUR).l ; green border: the MCP has started
             lea (MCP_STACK).l,sp
+            ;
+            ; Copy the vector table from the flash to address 0. At reset the hardware copies
+            ; (part of) the flash there, at least the stack and start address the 68000 reads;
+            ; how much more is not known. Copying all 1 KB here gives every exception and
+            ; interrupt in the table (vectors 0-95) its handler, and keeps the table in RAM,
+            ; where the MCP may change it. Vectors 96-255 are 0 in the image, as on the K.
+            ;
+            lea (FLASH_VECTORS).l,a0
+            suba.l a1,a1            ; address 0
+            move.w #VECTOR_LONGS-1,d0
+cb_vectors: move.l (a0)+,(a1)+
+            dbra d0,cb_vectors
             bsr int_disable_all
             jmp (__program_start).l ; C data, heap, then main() (never returns)
 
