@@ -22,7 +22,7 @@
 #include "simpleio.h"
 #include "utilities.h"
 
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || (MODEL == MODEL_FOENIX_A2560U && defined(__CALYPSI_CC__))
 /* Memory the loaders must not write to (see fsys_check_load):
  *   $0000_0000 up to ___USER_STACK ($0001_0000, linker script): the vectors,
  *   the MCP's variables and the stack the MCP gives a program;
@@ -73,9 +73,12 @@ static t_loader_record g_file_loader[MAX_LOADERS]; /* Array of file types the lo
  * guarded, and 2.2.0: SDRAM too (blocks in use are refused, free pages are claimed
  * for the load); other memory (video RAM, I/O) stays allowed, since data files are
  * loaded there on purpose. Models without a known layout allow all of system RAM.
+ * 2.3.0: the Calypsi A2560U build too: a program linked for $30_0000 and up (Calypsi's own
+ * A2560K rules) would otherwise overwrite the MCP's RAM at $38_0000. (The old VBCC A2560U
+ * build still has a top of RAM outside RAM, so it stays unguarded.)
  */
 static short fsys_check_load(unsigned long address, unsigned long count) {
-#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X
+#if MODEL == MODEL_FOENIX_A2560K || MODEL == MODEL_FOENIX_A2560X || (MODEL == MODEL_FOENIX_A2560U && defined(__CALYPSI_CC__))
     unsigned long end = address + count;        /* one past the last byte */
     unsigned long low = (unsigned long)__USER_STACK;
     unsigned long top = mem_get_ramtop();

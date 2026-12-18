@@ -4,18 +4,19 @@
 #
 #   make clean
 #   make UNIT=a2560k BLOCK=1 COMPILER=calypsi
-#   make UNIT=a2560u MEMORY=ram            (the A2560U test image, loaded into RAM)
+#   make UNIT=a2560u                       (the A2560U: its whole flash, no blocks)
 #
 # Options (see the README for the full table):
 #   UNIT      a2560k (default), a2560x (also for the GenX), a2560u (also for the U+: the
 #             machine ID in the hardware knows only the A2560U)
-#   BLOCK     the flash block to link for (1 = the MCP's place in the multi-boot layout)
+#   BLOCK     the flash block to link for (1 = the MCP's place in the multi-boot layout of the
+#             A2560K and A2560X; the A2560U has no blocks and ignores it)
 #   COMPILER  calypsi (default) or vbcc
 #   MMU       0 = leave out the 68040 MMU protection (Calypsi, 68040 machines)
 #   CPU060    1 = build for the 68LC060 of the K60 / X60 (68040 machines only; with Calypsi 5.19
 #             the image comes out the same as without it, so one image serves both CPUs;
 #             VBCC orders the code for the 060's pipeline, with the same instructions)
-#   MEMORY    flash (default) or ram (VBCC; with Calypsi only UNIT=a2560u so far)
+#   MEMORY    flash (default) or ram (VBCC only)
 #
 # The result is foenixmcp.bin (flash) or foenixmcp.s68 (ram).
 #
@@ -300,7 +301,13 @@ ifeq ($(COMPILER),calypsi)
 #     foenixmcp.map lists where everything is.
 #  4. calypsi_image.py puts the two into one image of one flash block.
 #  5. block_name.py writes the name lvboot shows.
+# 2.3.0: the A2560U has no flash blocks: its rules (calypsi/a2560u_flash.scm) are for the start of
+# its flash ($00E0_0000), with the same image layout (vectors, then the code at offset $1_0000).
+ifeq ($(UNIT),a2560u)
+CALYPSI_RULES = calypsi/a2560u_flash.scm
+else
 CALYPSI_RULES = calypsi/$(UNIT)_flash_b$(BLOCK).scm
+endif
 foenixmcp.bin: $(DEPS) $(CALYPSI_RULES)
 	@$(CC) --version | awk '/version/ { split($$NF, v, "."); \
 		if (v[1] * 10000 + v[2] * 100 + v[3] < 51900) { print "Calypsi " $$NF ": 5.19 or newer is needed"; exit 1 } }'
@@ -314,22 +321,10 @@ foenixmcp.bin: $(DEPS) $(CALYPSI_RULES)
 $(CALYPSI_RULES):
 	@echo "COMPILER=calypsi: no linker rules $@ (only BLOCK=1 of UNIT=a2560k and a2560x so far; use COMPILER=vbcc)" && false
 
-# 2.2.x: the A2560U test image, loaded into RAM and started there: Motorola S-records with 24-bit
-# addresses (S28) and the start address. No flash block, so no block name. The linker writes
-# the S-records next to its ELF file (foenixmcp.elf -> foenixmcp.s28). Their start address is
-# coldboot, so a loader that jumps there gets the same start as a reset.
-CALYPSI_RAM_RULES = calypsi/$(UNIT)_ram.scm
-foenixmcp.s68: $(DEPS) $(CALYPSI_RAM_RULES)
-	@$(CC) --version | awk '/version/ { split($$NF, v, "."); \
-		if (v[1] * 10000 + v[2] * 100 + v[3] < 51900) { print "Calypsi " $$NF ": 5.19 or newer is needed"; exit 1 } }'
-	$(PYTHON3) ../tools/check_sdk.py ..
-	$(RM) foenixmcp.elf foenixmcp.s28
-	$(LD) -o foenixmcp.elf $(FILES_TO_LINK) $(CALYPSI_RAM_RULES) --output-format=S28 \
-		--program-start coldboot --rtattr printf=nofloat --list-file=foenixmcp.map --cross-reference
-	mv foenixmcp.s28 $@
-
-$(CALYPSI_RAM_RULES):
-	@echo "COMPILER=calypsi: no linker rules $@ (MEMORY=ram: only UNIT=a2560u so far)" && false
+# MEMORY=ram is a VBCC build only (2.3.0: the Calypsi A2560U RAM test image was dropped for a
+# flash image from the start).
+foenixmcp.s68:
+	@echo "COMPILER=calypsi: MEMORY=ram is not supported (use MEMORY=flash, the default)" && false
 
 else
 

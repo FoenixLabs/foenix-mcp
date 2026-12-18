@@ -43,7 +43,7 @@ networking included:
 | A2560K Gen1 (K25 / K40) | The released image, in flash block 1, started from lvboot. |
 | A2560K K60 (68LC060) | Builds for flash block 1 (with Calypsi the same bytes as the K25 / K40 image); not tested on a K60 yet. |
 | A2560X (X40 / X60) and GenX | Released (2.2.0): one image for flash block 1, started from lvboot; runs in the emulator, not yet tested on a real A2560X or GenX. The GenX is an A2560X with a 68040. |
-| A2560U / U+ | In progress (2.2.x): a test image that is loaded into RAM builds with Calypsi (`UNIT=a2560u MEMORY=ram`); not tested on a board yet. |
+| A2560U / U+ | In progress (for 2.3.0): a flash image builds with Calypsi (`UNIT=a2560u`); not tested on a board yet. |
 
 The 65816 machines (C256 and the 65816 A2560U) are no longer part of this
 project.
@@ -110,7 +110,7 @@ MCP lives in the multi-boot layout (lvboot in block 0, the MCP in block 1).
 | `COMPILER` | `calypsi` (default), `vbcc` | The compiler. |
 | `MMU` | `0` | Leave out the MMU protection, which is in every Calypsi build for a 68040 machine. |
 | `CPU060` | `1` | Build for the 68LC060 of the K60 / X60. With Calypsi the image is the same as the 68040 one; with VBCC it differs. |
-| `MEMORY` | `flash` (default), `ram` | Where the MCP runs; with Calypsi `ram` is only for `UNIT=a2560u` so far (an S-record file, `foenixmcp.s68`). |
+| `MEMORY` | `flash` (default), `ram` | Where the MCP runs; `ram` is for VBCC only (an S-record file, `foenixmcp.s68`). |
 
 The log level and the log channel are set in the Makefile itself
 (`DEFAULT_LOG_LEVEL`, default 1 = errors only; `LOG_CHANNEL`, default COM1).
@@ -130,6 +130,7 @@ The `make` settings for each image:
 | A2560K K60 (68LC060) | `UNIT=a2560k BLOCK=1 CPU060=1` (with Calypsi 5.19 the same image as without `CPU060`; VBCC tunes it for the 68060) |
 | A2560X or GenX | `UNIT=a2560x` |
 | A2560X X40 / X60 or GenX, flash block 1 (2.2.0: started from lvboot) | `UNIT=a2560x BLOCK=1` (`CPU060=1` gives the same image with Calypsi 5.19; VBCC tunes it for the 68060) |
+| A2560U / U+ (2.3.0, not tested on a board yet) | `UNIT=a2560u`: a 512 KB image for the start of the flash (`$00E0_0000`); no flash blocks, so no `BLOCK`. The MCP's RAM is `$0038_0000` - `$003F_FFFF`; programs get `$0001_0000` - `$0037_FFFF`, which fits Calypsi's own A2560U linker rules (`a2560u+.scm`). |
 | any of these with VBCC | add `COMPILER=vbcc` (the block-0 and RAM images have no Calypsi linker rules) |
 
 Since 2.2.0 there is no `CACHE=1` any more: every image switches the CPU
