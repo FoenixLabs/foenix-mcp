@@ -81,6 +81,47 @@ static void hw_initialize(void);
 static void os_devices_initialize(void);
 
 /*
+ * BOOT_STEP - show how far the start got, as the screen's border colour (2.2.x, A2560U only)
+ *
+ * The A2560U has no debug screen and a test image runs on a board we cannot see: when the start
+ * stops before the text screen works, the border colour tells the tester where. The colours, in
+ * order (the start-up code sets the first two, m68k/calypsi/startup_m68k.s):
+ *   green   the start-up code ran           yellow  the C library's start-up began
+ *   sky blue main() started (C data ready)   brown   the log (COM1) is set up
+ *   cyan    the system information          magenta the interrupt system
+ *   orange  the timers                      white   the real-time clock
+ *   purple  the sound chips (muted)         red     the PS/2 keyboard and mouse
+ *   grey    the text system                 pink    the printer, MIDI and serial drivers
+ * Then the text screen driver sets its own border (dark blue) and the screen takes over.
+ * A screen that blinks red and white: an exception before the console was ready; the start-up
+ * code wrote its number and address to COM1 (m68k/calypsi/startup_m68k.s, call_panic).
+ * On the other machines BOOT_STEP is empty, so their images do not change.
+ */
+#if MODEL == MODEL_FOENIX_A2560U
+#define BOOT_STEP(rgb)  (*BorderColorReg = (rgb))
+#else
+#define BOOT_STEP(rgb)
+#endif
+#define BOOT_SKY_BLUE   0x000080FFUL
+#define BOOT_BROWN      0x00804000UL
+#define BOOT_CYAN       0x0000FFFFUL
+#define BOOT_MAGENTA    0x00FF00FFUL
+#define BOOT_ORANGE     0x00FF8000UL
+#define BOOT_WHITE      0x00FFFFFFUL
+#define BOOT_PURPLE     0x008000FFUL
+#define BOOT_RED        0x00FF0000UL
+#define BOOT_GREY       0x00808080UL
+#define BOOT_PINK       0x00FF80C0UL
+
+#if MODEL == MODEL_FOENIX_A2560U && defined(__CALYPSI_CC__)
+/* 2.3.0: 1 once the console works (main, after mcp_init). Until then an exception cannot show the
+ * panic screen: the start-up code then reports it on COM1 and blinks the screen instead
+ * (m68k/calypsi/startup_m68k.s, call_panic). coldboot clears it before the C start-up runs. */
+volatile unsigned char mcp_console_ready;
+volatile unsigned char mcp_exc_boot;     /* 1 while the start-up code reports a start-up exception */
+#endif
+
+/*
  * mcp_init - set up the hardware, then install the drivers
  * Input:  none
  * Output: none
@@ -100,10 +141,15 @@ int main(int argc, char * argv[]) {
     short result;
     short i;
 
+    BOOT_STEP(BOOT_SKY_BLUE);
+
     /* 2.2.0: lvboot's boot option (caches, MMU), before anything can write over its record */
     bootopt_read();
 
     mcp_init();
+#if MODEL == MODEL_FOENIX_A2560U && defined(__CALYPSI_CC__)
+    mcp_console_ready = 1;      /* from now on an exception shows the panic screen */
+#endif
     buzzer_off();
 
     if (bootopt_mmu_off()) {
@@ -155,34 +201,6 @@ const char* VolumeStr[FF_VOLUMES] = { "sd", "fd", "hd" };
 t_sys_info info;
 
 /*
- * BOOT_STEP - show how far the start got, as the screen's border colour (2.2.x, A2560U only)
- *
- * The A2560U has no debug screen and a test image runs on a board we cannot see: when the start
- * stops before the text screen works, the border colour tells the tester where. The colours, in
- * order (the start-up code sets the first two, m68k/calypsi/startup_m68k.s):
- *   green   the start-up code ran           yellow  the C library's start-up ran
- *   cyan    the log and system information  magenta the interrupt system
- *   orange  the timers                      white   the real-time clock
- *   purple  the sound chips (muted)         red     the PS/2 keyboard and mouse
- *   grey    the text system                 pink    the printer, MIDI and serial drivers
- * Then the text screen driver sets its own border (dark blue) and the screen takes over.
- * On the other machines BOOT_STEP is empty, so their images do not change.
- */
-#if MODEL == MODEL_FOENIX_A2560U
-#define BOOT_STEP(rgb)  (*BorderColorReg = (rgb))
-#else
-#define BOOT_STEP(rgb)
-#endif
-#define BOOT_CYAN       0x0000FFFFUL
-#define BOOT_MAGENTA    0x00FF00FFUL
-#define BOOT_ORANGE     0x00FF8000UL
-#define BOOT_WHITE      0x00FFFFFFUL
-#define BOOT_PURPLE     0x008000FFUL
-#define BOOT_RED        0x00FF0000UL
-#define BOOT_GREY       0x00808080UL
-#define BOOT_PINK       0x00FF80C0UL
-
-/*
  * hw_initialize - set the hardware and the memory up: the LPC bus and SuperIO, the log, the top
  * of RAM and the SDRAM, the network pool, the MMU, indicators, interrupts, timers, the real-time
  * clock, the sound chips (muted), the keyboards and the text screens; then interrupts on
@@ -203,6 +221,7 @@ static void hw_initialize(void) {
 #endif
 
     log_init();
+    BOOT_STEP(BOOT_BROWN);
     /* Fill out the system information */
     sys_get_information(&info);
     BOOT_STEP(BOOT_CYAN);
