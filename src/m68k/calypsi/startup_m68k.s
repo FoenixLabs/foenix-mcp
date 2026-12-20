@@ -28,6 +28,7 @@
             .extern g_int_handler
             .extern int_vicky_channel_a
             .extern syscall_dispatch
+            .extern mcp_console_ready, mcp_exc_boot
             .extern __program_start
 
             .public __program_root_section
@@ -60,6 +61,29 @@ PENDING_GRP1:   .equ 0x00B00102
 PENDING_GRP2:   .equ 0x00B00104
 
 BORDER_COLOUR:  .equ 0x00B40008     ; VICKY II border colour: shows how far the start got
+
+;
+; The crash record (2.3.0, A2560U): call_panic writes every exception here (exc_record), so it can
+; be read over the debug port without COM1 or a screen: FoenixMgr --dump 3FFB00 --count 40.
+; 64 bytes of longs, kept out of the MCP's RAM by calypsi/a2560u_flash.scm; not cleared at start-up,
+; so it also survives a reset.
+;   +$00 "EXC!"   +$04 exception (vector) number   +$08 PC   +$0C failed address (bus/address error)
+;   +$10 SSW (bit 8 = 1: a read)   +$14 SR   +$18 the border colour at that moment (start-up step)
+;   +$1C the stack pointer before the exception   +$20 32 bytes from that stack (return addresses)
+;
+EXC_RECORD:     .equ 0x003FFB00
+EXC_MAGIC:      .equ 0x45584321     ; "EXC!"
+
+;
+; COM1, the A2560U's 16550 UART, for the exception report (exc_report): registers one byte apart
+;
+UART_BASE:      .equ 0x00B028F8
+UART_THR:       .equ 0                ; transmit holding register (DLL with DLAB = 1)
+UART_DLM:       .equ 1                ; divisor high byte (DLAB = 1)
+UART_FCR:       .equ 2                ; FIFO control
+UART_LCR:       .equ 3                ; line control
+UART_LSR:       .equ 5                ; line status: bit 5 = room to send
+UART_DIVISOR:   .equ 10               ; the C driver's UART_115200 for the A2560U (include/uart_reg.h)
 
 ;
 ; The MCP info record in vectors 16-19 (see the 68040 version). The 68000 does not use vectors
@@ -206,6 +230,8 @@ __program_root_section:
 coldboot:   move.w #0x2700,sr       ; Supervisor mode, disable all interrupts
             move.l #0xff00ff00,(BORDER_COLOUR).l ; green border: the MCP has started
             lea (MCP_STACK).l,sp
+            clr.b (mcp_console_ready).l ; no console yet: exceptions are reported on COM1 (call_panic)
+            clr.b (mcp_exc_boot).l
             ;
             ; Copy the vector table from the flash to address 0. At reset the hardware copies
             ; (part of) the flash there, at least the stack and start address the 68000 reads;
@@ -438,6 +464,21 @@ handle_spurious:
 ; new supervisor stack (restart_cli), in supervisor mode with all interrupts allowed (the exception
 ; may have come in the middle of an interrupt handler)
 call_panic:
+            ; 2.3.0 (A2560U): every exception is written to the crash record (exc_record, read
+            ; over the debug port) and to COM1 (exc_report) first. Before the console works
+            ; (mcp_console_ready, set by main) the panic screen cannot be shown: the machine then
+            ; stops and flashes the exception number in red, with a pause in the start-up step's
+            ; colour (exc_halt). mcp_exc_boot catches an exception inside the report: it stops
+            ; at once.
+            tst.b (mcp_exc_boot).l
+            bne exc_halt
+            bsr exc_record          ; first the record: it needs nothing but RAM
+            tst.b (mcp_console_ready).l
+            bne cp_report
+            move.b #1,(mcp_exc_boot).l
+cp_report:  bsr exc_report
+            tst.b (mcp_console_ready).l
+            beq exc_halt
             ; From user mode (a program) it is the program's fault: program_fault ends only the
             ; program (it does not come back). From supervisor mode (the MCP, an interrupt, a
             ; program after sys_proc_elevate), or when program_fault comes back, the panic screen.
@@ -447,6 +488,166 @@ call_panic:
 cp_panic:   jsr (panic).l
             move.w #0x2000,sr
             bra restart_cli
+
+;
+; exc_halt - stop the machine after an exception during the start (no console to show it), and
+; show the crash record on the screen for ever: the exception number as red flashes (2 = bus
+; error, 3 = address error, 4 = illegal instruction, ...; at most 31), then a long pause in the
+; colour the screen had when it happened (the start-up step it reached). Reads the record, not
+; panic_number: an exception in the COM1 report would have changed that. Does not return.
+;
+exc_halt:   move.w #0x2700,sr
+            lea (EXC_RECORD).l,a0
+            move.l (4,a0),d3        ; the exception number: the number of red flashes
+            beq eh_one
+            cmpi.l #31,d3
+            bls eh_loop
+eh_one:     moveq #1,d3             ; 0 or more than 31: one long flash says "out of range"
+eh_loop:    move.l d3,d2
+eh_flash:   move.l #0x00FF0000,(BORDER_COLOUR).l     ; red
+            moveq #3,d1
+            bsr eh_wait
+            move.l #0x00000000,(BORDER_COLOUR).l     ; black
+            moveq #3,d1
+            bsr eh_wait
+            subq.l #1,d2
+            bne eh_flash
+            move.l (24,a0),(BORDER_COLOUR).l         ; the start-up step's colour
+            moveq #20,d1
+            bsr eh_wait
+            bra eh_loop
+
+; eh_wait - wait d1 units of about 0.1 s (68000 at 20 MHz); uses d0 and d1
+eh_wait:    move.l #100000,d0
+eh_count:   subq.l #1,d0
+            bne eh_count
+            subq.l #1,d1
+            bne eh_wait
+            rts
+
+;
+; exc_record - write the crash record (EXC_RECORD, see the top of this file)
+; Input:  the exception frame at 4(sp) (status register, return address), panic_* set
+; Output: none; all registers kept
+;
+exc_record:
+            movem.l d0-d1/a0-a1,-(sp)
+            lea (EXC_RECORD).l,a0
+            move.l #EXC_MAGIC,(a0)
+            moveq #0,d0
+            move.w (panic_number).l,d0
+            move.l d0,(4,a0)
+            move.l (panic_pc).l,(8,a0)
+            move.l (panic_address).l,(12,a0)
+            moveq #0,d0
+            move.w (panic_ssw).l,d0
+            move.l d0,(16,a0)
+            moveq #0,d0
+            move.w (20,sp),d0               ; the saved SR: 16 bytes of registers, the return address
+            move.l d0,(20,a0)
+            move.l (BORDER_COLOUR).l,(24,a0)
+            lea (26,sp),a1                  ; the stack pointer before the exception (6-byte frame)
+            move.l a1,(28,a0)
+            lea (32,a0),a0
+            moveq #7,d1
+erc_copy:   move.l (a1)+,(a0)+
+            dbra d1,erc_copy
+            movem.l (sp)+,d0-d1/a0-a1
+            rts
+
+;
+; exc_report - write the exception to COM1, without the C code (which may not work yet):
+;   "*** EXCEPTION nnnn PC xxxxxxxx ADDR xxxxxxxx SSW xxxx SR xxxx"
+; nnnn = the vector number (2 bus error, 3 address error, 4 illegal instruction, ...), PC = where
+; it happened, ADDR and SSW = the address that failed and bit 8 = 1 for a read (bus and address
+; errors only), SR = the saved status register (bit 13 set: supervisor mode, the MCP itself).
+; Sets COM1 up first (115200 bps as the C driver, 8N1), in case the C code never got that far.
+; Input:  the exception frame at 4(sp) (status register, return address), panic_* set
+; Output: none; all registers kept
+;
+exc_report:
+            movem.l d0-d2/a0-a1,-(sp)
+            lea (UART_BASE).l,a1
+            move.b #0x83,(UART_LCR,a1)      ; DLAB on, 8N1
+            move.b #UART_DIVISOR,(UART_THR,a1)
+            move.b #0,(UART_DLM,a1)
+            move.b #0x03,(UART_LCR,a1)      ; DLAB off, 8N1
+            move.b #0x07,(UART_FCR,a1)      ; FIFOs on and empty
+            lea (er_text1,pc),a0
+            bsr er_string
+            move.w (panic_number).l,d1
+            moveq #4,d2
+            bsr er_hex
+            lea (er_text2,pc),a0
+            bsr er_string
+            move.l (panic_pc).l,d1
+            moveq #8,d2
+            bsr er_hex
+            lea (er_text3,pc),a0
+            bsr er_string
+            move.l (panic_address).l,d1
+            moveq #8,d2
+            bsr er_hex
+            lea (er_text4,pc),a0
+            bsr er_string
+            move.w (panic_ssw).l,d1
+            moveq #4,d2
+            bsr er_hex
+            lea (er_text5,pc),a0
+            bsr er_string
+            move.w (24,sp),d1               ; the saved SR: 20 bytes of registers, the return address
+            moveq #4,d2
+            bsr er_hex
+            lea (er_text6,pc),a0
+            bsr er_string
+            movem.l (sp)+,d0-d2/a0-a1
+            rts
+
+; er_string - send the 0-terminated text at a0 (a1 = UART)
+er_string:  move.b (a0)+,d0
+            beq er_done
+            bsr er_char
+            bra er_string
+er_done:    rts
+
+; er_hex - send the lowest d2 hex digits of d1, highest first (a1 = UART)
+er_hex:     move.l d2,d0
+            subq.l #1,d0
+            lsl.l #2,d0                     ; bit position of the first digit
+er_digit:   move.l d1,-(sp)
+            lsr.l d0,d1
+            andi.w #15,d1
+            addi.b #'0',d1
+            cmpi.b #'9',d1
+            bls er_dec
+            addq.b #7,d1                    ; 'A'-'F'
+er_dec:     move.l d0,-(sp)
+            move.b d1,d0
+            bsr er_char
+            move.l (sp)+,d0
+            move.l (sp)+,d1
+            subq.l #4,d0
+            bpl er_digit
+            rts
+
+; er_char - send the byte in d0 (a1 = UART); gives up after a while if the UART never has room
+er_char:    move.l d1,-(sp)
+            move.l #20000,d1
+er_wait:    btst #5,(UART_LSR,a1)
+            bne er_send
+            subq.l #1,d1
+            bne er_wait
+er_send:    move.b d0,(UART_THR,a1)
+            move.l (sp)+,d1
+            rts
+
+er_text1:   .asciz "\r\n*** EXCEPTION "
+er_text2:   .asciz " PC "
+er_text3:   .asciz " ADDR "
+er_text4:   .asciz " SSW "
+er_text5:   .asciz " SR "
+er_text6:   .asciz "\r\n"
+            .align 2
 
 ;
 ; Make a system call based on the number of the system function:
