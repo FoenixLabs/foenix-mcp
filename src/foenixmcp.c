@@ -93,8 +93,10 @@ static void os_devices_initialize(void);
  *   purple  the sound chips (muted)         red     the PS/2 keyboard and mouse
  *   grey    the text system                 pink    the printer, MIDI and serial drivers
  * Then the text screen driver sets its own border (dark blue) and the screen takes over.
- * A screen that blinks red and white: an exception before the console was ready; the start-up
- * code wrote its number and address to COM1 (m68k/calypsi/startup_m68k.s, call_panic).
+ * Red flashes with a pause in one of these colours: an exception before the console was ready.
+ * The number of flashes is the exception (2 bus error, 3 address error, 4 illegal instruction),
+ * the pause colour the step it reached; the start-up code also wrote a crash record at $3FFB00
+ * (read it with FoenixMgr --dump) and a line on COM1 (m68k/calypsi/startup_m68k.s, call_panic).
  * On the other machines BOOT_STEP is empty, so their images do not change.
  */
 #if MODEL == MODEL_FOENIX_A2560U

@@ -63,6 +63,18 @@ PENDING_GRP2:   .equ 0x00B00104
 BORDER_COLOUR:  .equ 0x00B40008     ; VICKY II border colour: shows how far the start got
 
 ;
+; The crash record (2.3.0, A2560U): call_panic writes every exception here (exc_record), so it can
+; be read over the debug port without COM1 or a screen: FoenixMgr --dump 3FFB00 --count 40.
+; 64 bytes of longs, kept out of the MCP's RAM by calypsi/a2560u_flash.scm; not cleared at start-up,
+; so it also survives a reset.
+;   +$00 "EXC!"   +$04 exception (vector) number   +$08 PC   +$0C failed address (bus/address error)
+;   +$10 SSW (bit 8 = 1: a read)   +$14 SR   +$18 the border colour at that moment (start-up step)
+;   +$1C the stack pointer before the exception   +$20 32 bytes from that stack (return addresses)
+;
+EXC_RECORD:     .equ 0x003FFB00
+EXC_MAGIC:      .equ 0x45584321     ; "EXC!"
+
+;
 ; COM1, the A2560U's 16550 UART, for the exception report (exc_report): registers one byte apart
 ;
 UART_BASE:      .equ 0x00B028F8
@@ -452,13 +464,15 @@ handle_spurious:
 ; new supervisor stack (restart_cli), in supervisor mode with all interrupts allowed (the exception
 ; may have come in the middle of an interrupt handler)
 call_panic:
-            ; 2.3.0 (A2560U): every exception is written to COM1 first (exc_report). Before the
-            ; console works (mcp_console_ready, set by main) the panic screen cannot be shown:
-            ; the machine then stops and blinks the screen red and white (exc_halt), so the
-            ; tester sees that it was an exception, and COM1 says which one and where.
-            ; mcp_exc_boot catches an exception inside that report: it stops at once.
+            ; 2.3.0 (A2560U): every exception is written to the crash record (exc_record, read
+            ; over the debug port) and to COM1 (exc_report) first. Before the console works
+            ; (mcp_console_ready, set by main) the panic screen cannot be shown: the machine then
+            ; stops and flashes the exception number in red, with a pause in the start-up step's
+            ; colour (exc_halt). mcp_exc_boot catches an exception inside the report: it stops
+            ; at once.
             tst.b (mcp_exc_boot).l
             bne exc_halt
+            bsr exc_record          ; first the record: it needs nothing but RAM
             tst.b (mcp_console_ready).l
             bne cp_report
             move.b #1,(mcp_exc_boot).l
@@ -476,19 +490,69 @@ cp_panic:   jsr (panic).l
             bra restart_cli
 
 ;
-; exc_halt - stop the machine after an exception during the start (no console to show it):
-; interrupts off, then blink the screen red and white for ever (about 5 times a second at
-; 20 MHz). Does not return.
+; exc_halt - stop the machine after an exception during the start (no console to show it), and
+; show the crash record on the screen for ever: the exception number as red flashes (2 = bus
+; error, 3 = address error, 4 = illegal instruction, ...; at most 31), then a long pause in the
+; colour the screen had when it happened (the start-up step it reached). Reads the record, not
+; panic_number: an exception in the COM1 report would have changed that. Does not return.
 ;
 exc_halt:   move.w #0x2700,sr
-eh_loop:    move.l #0x00FF0000,(BORDER_COLOUR).l     ; red
+            lea (EXC_RECORD).l,a0
+            move.l (4,a0),d3        ; the exception number: the number of red flashes
+            beq eh_one
+            cmpi.l #31,d3
+            bls eh_loop
+eh_one:     moveq #1,d3             ; 0 or more than 31: one long flash says "out of range"
+eh_loop:    move.l d3,d2
+eh_flash:   move.l #0x00FF0000,(BORDER_COLOUR).l     ; red
+            moveq #3,d1
             bsr eh_wait
-            move.l #0x00FFFFFF,(BORDER_COLOUR).l     ; white
+            move.l #0x00000000,(BORDER_COLOUR).l     ; black
+            moveq #3,d1
+            bsr eh_wait
+            subq.l #1,d2
+            bne eh_flash
+            move.l (24,a0),(BORDER_COLOUR).l         ; the start-up step's colour
+            moveq #20,d1
             bsr eh_wait
             bra eh_loop
+
+; eh_wait - wait d1 units of about 0.1 s (68000 at 20 MHz); uses d0 and d1
 eh_wait:    move.l #100000,d0
 eh_count:   subq.l #1,d0
             bne eh_count
+            subq.l #1,d1
+            bne eh_wait
+            rts
+
+;
+; exc_record - write the crash record (EXC_RECORD, see the top of this file)
+; Input:  the exception frame at 4(sp) (status register, return address), panic_* set
+; Output: none; all registers kept
+;
+exc_record:
+            movem.l d0-d1/a0-a1,-(sp)
+            lea (EXC_RECORD).l,a0
+            move.l #EXC_MAGIC,(a0)
+            moveq #0,d0
+            move.w (panic_number).l,d0
+            move.l d0,(4,a0)
+            move.l (panic_pc).l,(8,a0)
+            move.l (panic_address).l,(12,a0)
+            moveq #0,d0
+            move.w (panic_ssw).l,d0
+            move.l d0,(16,a0)
+            moveq #0,d0
+            move.w (20,sp),d0               ; the saved SR: 16 bytes of registers, the return address
+            move.l d0,(20,a0)
+            move.l (BORDER_COLOUR).l,(24,a0)
+            lea (26,sp),a1                  ; the stack pointer before the exception (6-byte frame)
+            move.l a1,(28,a0)
+            lea (32,a0),a0
+            moveq #7,d1
+erc_copy:   move.l (a1)+,(a0)+
+            dbra d1,erc_copy
+            movem.l (sp)+,d0-d1/a0-a1
             rts
 
 ;
